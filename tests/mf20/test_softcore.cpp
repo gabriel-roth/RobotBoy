@@ -101,12 +101,28 @@ static void test_softcore_shelf() {
 	report(std::fabs(g50 - 4.0) <= 0.1 && std::fabs(g1k) < 0.2, "softcore_shelf", d);
 }
 
+// Fitted two-segment taper (Task 7): monotone; peak 0 has little loop gain
+// (Arturia is -5.6 dB at a 1 kHz cutoff with peak 0, results/arturia.json,
+// i.e. 1/(2-k) with k = 0.1 or less); Limit is a knob scale and stays below
+// k = 2; Limit off at knob 1 is well past the oscillation point (k = 2), as
+// the -42 cent pitch drop needs (T8).
 static void test_softcore_knob_to_k() {
 	mf20::SoftParams p;
-	bool ok = mf20::softKnobToK(0.f, false, p) == 0.f
-	       && mf20::softKnobToK(1.f, true, p) < mf20::softKnobToK(1.f, false, p)
+	bool mono = true;
+	float prev = -1.f;
+	for (int i = 0; i <= 1000; ++i) {
+		const float k = mf20::softKnobToK(i / 1000.f, false, p);
+		if (k < prev) mono = false;
+		prev = k;
+	}
+	const float k0 = mf20::softKnobToK(0.f, false, p);
+	const float k1 = mf20::softKnobToK(1.f, false, p);
+	bool ok = mono && k0 >= 0.f && k0 < 0.3f && k1 > 2.5f
+	       && mf20::softKnobToK(1.f, true, p) < 2.f
 	       && std::fabs(mf20::softKnobToK(1.f, true, p) - mf20::softKnobToK(p.limitKnobScale, false, p)) < 1e-6f;
-	report(ok, "softcore_knob_to_k");
+	char d[96];
+	snprintf(d, sizeof d, "mono %d, k(0) %.3f, k(1) %.3f", mono, k0, k1);
+	report(ok, "softcore_knob_to_k", d);
 }
 
 static void test_softcore_nan_and_denormals() {
@@ -304,6 +320,143 @@ static void test_softcore_poly_hot_cv() {
 	report(finite && worst < 4.0 && tailMax < 1e-3, "softcore_poly_hot_cv", d);
 }
 
+// ── Task 7: taper, Limit, self-oscillation, top octave ──────────────────────
+
+// One configured core at 48 kHz, HP at its 20 Hz minimum with peak 0.
+struct Rig {
+	mf20::SoftParams p;
+	mf20::SoftCore sc;
+	float gHp = 0.f, kHp = 0.f;
+	explicit Rig(bool limit, float fs = 48000.f) {
+		sc.setSampleRate(fs);
+		sc.setParams(p);
+		sc.setLimit(limit);
+		sc.reset();
+		gHp = sc.cutoffToG(20.f);
+		kHp = mf20::softKnobToK(0.f, limit, p);
+	}
+	float run(float x, const mf20::SoftCore::LpSet& lp) { return sc.process(x, gHp, kHp, lp.g, lp.k); }
+};
+
+// T9: Limit on, knob 1.0, never self-oscillates: the last 0.5 s of a 2 s
+// impulse response is below -100 dBFS at 100 Hz .. 18 kHz.
+static void test_limit_never_oscillates() {
+	const float fs = 48000.f;
+	bool ok = true;
+	char d[160] = "";
+	int len = 0;
+	for (float fc : {100.f, 1000.f, 10000.f, 18000.f}) {
+		Rig r(true, fs);
+		const auto lp = r.sc.lpSettings(fc, 1.f);
+		double tail = 0.0;
+		const int n = 2 * (int)fs;
+		for (int i = 0; i < n; ++i) {
+			const float y = r.run(i == 100 ? 0.5f : 0.f, lp);
+			if (i >= n - (int)fs / 2) tail = std::fmax(tail, std::fabs((double)y));
+		}
+		const double db = 20 * std::log10(tail + 1e-30);
+		if (!(db < -100.0)) ok = false;
+		len += snprintf(d + len, sizeof d - len, "%g Hz %.0f dB; ", fc, db);
+	}
+	report(ok, "limit_never_oscillates", d);
+}
+
+// Zero-crossing frequency of y[a, b).
+static double zcFreq(const std::vector<float>& y, int a, int b, float fs) {
+	int first = -1, last = -1, n = 0;
+	for (int i = a + 1; i < b; ++i)
+		if ((y[i - 1] < 0.f) != (y[i] < 0.f)) {
+			if (first < 0) first = i;
+			last = i;
+			++n;
+		}
+	return n > 4 ? (n - 1) / 2.0 / ((last - first) / (double)fs) : 0.0;
+}
+
+static double rmsDb(const std::vector<float>& y, int a, int b) {
+	double s = 0.0;
+	for (int i = a; i < b; ++i) s += (double)y[i] * y[i];
+	return 10 * std::log10(s / (b - a) + 1e-30);
+}
+
+// Review Focus 2: Limit off, Peak 1.0, kicked, cutoff swept 20 Hz -> 20 kHz
+// (4 s, exponential) and back: finite and bounded, the oscillation follows
+// the cutoff, it fades in the top octave (as Arturia's does, §13), and no DC
+// latches.
+static void test_selfosc_sweep_survives() {
+	const float fs = 48000.f;
+	Rig r(false, fs);
+	const int half = 4 * (int)fs, n = 2 * half;
+	std::vector<float> y(n), fc(n);
+	bool finite = true;
+	double worst = 0.0;
+	mf20::SoftCore::LpSet lp{};
+	for (int i = 0; i < n; ++i) {
+		const double t = i < half ? (double)i / half : 2.0 - (double)i / half;
+		fc[i] = (float)(20.0 * std::pow(1000.0, t));
+		// Cutoff-dependent settings every 2.5 ms (modulate rate, as in the module).
+		if (i % 120 == 0) lp = r.sc.lpSettings(fc[i], 1.f);
+		const float v = r.run(i == 100 ? 0.5f : 0.f, lp);
+		if (!std::isfinite(v)) finite = false;
+		y[i] = v;
+		worst = std::fmax(worst, std::fabs((double)v));
+	}
+	// Tracking: 20 ms windows on the way up, where the cutoff is 300 Hz, 1 kHz, 3 kHz.
+	bool tracks = true;
+	char d[256];
+	int len = snprintf(d, sizeof d, "finite %d max %.2f; ", finite, worst);
+	auto idxOf = [&](double hz) { return (int)(half * std::log(hz / 20.0) / std::log(1000.0)); };
+	for (double hz : {300.0, 1000.0, 3000.0}) {
+		const int c = idxOf(hz), w = (int)(0.02 * fs);
+		const double f = zcFreq(y, c - w / 2, c + w / 2, fs);
+		if (!(f > 0.9 * hz && f < 1.1 * hz)) tracks = false;
+		len += snprintf(d + len, sizeof d - len, "%g->%.0f ", hz, f);
+	}
+	// Fade: rms where the cutoff is 14..20 kHz at least 15 dB below 1..4 kHz.
+	const double mid = rmsDb(y, idxOf(1000.0), idxOf(4000.0));
+	const double top = rmsDb(y, idxOf(14000.0), half);
+	const bool fades = top < mid - 15.0;
+	// DC: mean of the last second (cutoff back below 40 Hz) and of the whole run.
+	double sum = 0.0, sumAll = 0.0;
+	for (int i = n - (int)fs; i < n; ++i) sum += y[i];
+	for (float v : y) sumAll += v;
+	const double dcEnd = sum / fs, dcAll = sumAll / n;
+	const bool noDc = std::fabs(dcEnd) < 0.01 && std::fabs(dcAll) < 0.01;
+	snprintf(d + len, sizeof d - len, "; mid %.1f top %.1f dB; dc %.4f/%.4f", mid, top, dcEnd, dcAll);
+	report(finite && worst < 4.0 && tracks && fades && noDc, "selfosc_sweep_survives", d);
+}
+
+// Decision 4: no self-start from silence. Zero input, Limit off, knob 1.0:
+// output exactly 0 for 3 s. Also after a ring that decayed below the
+// oscillation threshold: once snapStates() (modulate rate) has zeroed the
+// tiny leftovers, raising the knob past onset does not start it.
+static void test_no_start_from_silence() {
+	const float fs = 48000.f;
+	bool ok = true;
+	char d[160] = "";
+	int len = 0;
+	for (float hz : {100.f, 1000.f}) {
+		Rig r(false, fs);
+		const auto hi = r.sc.lpSettings(hz, 1.f), lo = r.sc.lpSettings(hz, 0.5f);
+		int nz = 0;
+		for (int i = 0; i < 3 * (int)fs; ++i) {
+			if (i % 120 == 0) r.sc.snapStates();
+			if (r.run(0.f, hi) != 0.f) ++nz;
+		}
+		// Ring at knob 0.5, 10 s of silence (snapped every 2.5 ms), then knob 1.0.
+		int nz2 = 0;
+		for (int i = 0; i < 13 * (int)fs; ++i) {
+			if (i % 120 == 0) r.sc.snapStates();
+			const float x = (i >= 100 && i < 340) ? 0.1f * (float)std::sin(2 * kPi * hz * i / fs) : 0.f;
+			const float v = r.run(x, i < 10 * (int)fs ? lo : hi);
+			if (i >= 10 * (int)fs && v != 0.f) ++nz2;
+		}
+		if (nz || nz2) ok = false;
+		len += snprintf(d + len, sizeof d - len, "%g Hz: %d/%d nonzero; ", hz, nz, nz2);
+	}
+	report(ok, "no_start_from_silence", d);
+}
+
 int main() {
 	printf("== SoftCore ==\n");
 	test_softcore_linear_lp();
@@ -316,6 +469,9 @@ int main() {
 	test_softcore_bounded();
 	test_softcore_dc_input();
 	test_softcore_poly_hot_cv();
+	test_limit_never_oscillates();
+	test_selfosc_sweep_survives();
+	test_no_start_from_silence();
 	printf("%d passed, %d failed\n", sPassed, sFailed);
 	return sFailed > 0 ? 1 : 0;
 }

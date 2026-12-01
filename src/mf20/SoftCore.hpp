@@ -90,40 +90,54 @@ struct SoftParams {
 	float shelfHz         = 210.f;   // low-shelf corner (post-filter bass lift, H6)
 	float shelfDb         = 5.f;     // low-shelf gain
 	float hpBpMix         = 0.75f;   // c in HP + c·BP (H5)
-	float pitchOffset     = 0.f;     // cents, applied to both cutoffs in SoftCore::cutoffToG
+	float pitchOffset     = 33.77f;  // cents, applied to both cutoffs in SoftCore::cutoffToG (T15: ring 2% sharp)
 	float limitKnobScale  = 0.686f;  // H3: Limit on multiplies the knob by this
 	int   oversample      = 2;       // internal rate: 1 or 2 (2: 47-tap halfband pair)
-	float loopScale       = 0.7231f; // LP level (internal units) where the feedback curve bends
-	float loopAsym        = 0.7151f; // a in h(u): asymmetry (H2), 0..1
-	float loopQuart       = 3.856f;  // q in h(u): hardness of the saturation
+	float loopScale       = 0.6962f; // LP level (internal units) where the feedback curve bends
+	float loopAsym        = 0.685f;  // a in h(u): asymmetry (H2), 0..1
+	float loopQuart       = 3.463f;  // q in h(u): hardness of the saturation
 	float outClip         = 1.191f;  // output soft-clip level (internal units)
+	// Task 7 (fitted, params/soft_v2.json)
+	float taperK0         = 0.f;     // taper: k at knob 0
+	float taperX1         = 0.72f;   // taper knee (knob), just past the onset
+	float taperK1         = 2.016f;  // taper: k at the knee
+	float taperK2         = 2.65f;   // taper: k at knob 1 (Limit off)
+	float loopScaleOff    = 1.07f;   // Limit off multiplies loopScale by this (H3)
+	float topDampHz       = 8472.f;  // top octave: LP k pulled toward topPivotK as the cutoff rises (0 = off)
+	float topDampPow      = 2.176f;  // steepness of that pull, w(hz) = 1/(1 + (hz/topDampHz)^pow)
+	float topPivotK       = 1.636f;  // k the top octave tends to
+	float topCeilHz       = 12500.f; // LP cutoff soft ceiling (0 = off), see SoftCore::lpCutoffToG
+	float topCeilPow      = 5.f;     // sharpness of the ceiling
+	float topPitchQ       = 1085.f;  // cents per unit of (2 - k)·(1 - w(hz)): low-Q peaks sit higher up top
+	float pitchQ          = 85.8f;   // cents per unit of (2 - k), all cutoffs: low-Q peaks sit higher
 };
 
-/** Resonance taper: knob [0,1] -> loop gain k (self-oscillation at k = 2).
-    PROVISIONAL (Task 5; Task 7 refits it): piecewise linear through
-    (0, 0), (0.598, k10), (0.682, k20), (0.8, 2), (1, extrapolated), where
-    k10/k20 give +10/+20 dB small-signal gain at a 1 kHz cutoff (Arturia's
-    Limit-off calibration, REPORT.md round 2) after the post shelf's gain at
-    1 kHz: |H_lp(fc)| = 1/(2 - k), so k = 2 - shelf(1 kHz) / 10^(dB/20).
-    0.8 is the measured Limit-off onset of self-oscillation (§3). Limit
-    multiplies the knob by limitKnobScale first. Call at modulate rate: it
-    uses libm. */
+/** Resonance taper: knob [0,1] -> loop gain k (small-signal self-oscillation
+    at k = 2). Two linear segments, fitted (Task 7): (0, taperK0) ->
+    (taperX1, taperK1) -> (1, taperK2). The lower segment is a straight line
+    k = 2.8·knob through the +10/+20 dB calibration (T7) and the onset at
+    about 0.715 (T8); peak 0 is k = 0 (Arturia: -5.6 dB at a 1 kHz cutoff, as
+    1/(2 - k) with the shelf gives for k = 0). The flatter upper segment sets
+    how hard the filter self-oscillates at knob 1 (T8: level and the -42 cent
+    pitch drop). Limit on multiplies the knob by limitKnobScale first (H3),
+    which keeps k <= 2.8·0.686 = 1.92, below oscillation. No libm. */
 inline float softKnobToK(float knob, bool limit, const SoftParams& p) {
 	float x = limit ? knob * p.limitKnobScale : knob;
 	x = std::clamp(x, 0.f, 1.f);
-	// Analog RBJ low shelf (Q = 1/sqrt 2) magnitude at 1 kHz.
-	const double A = std::pow(10.0, p.shelfDb / 40.0), w = 1000.0 / p.shelfHz;
-	const double sq = std::sqrt(A) * 1.4142135623730951;
-	const double nr = A - w * w, ni = sq * w;      // s² + (√A/Q)s + A, s = jw
-	const double dr = 1.0 - A * w * w, di = sq * w; // A s² + (√A/Q)s + 1
-	const double shelf = A * std::sqrt((nr * nr + ni * ni) / (dr * dr + di * di));
-	const float k10 = (float)(2.0 - shelf / std::pow(10.0, 0.5));
-	const float k20 = (float)(2.0 - shelf / 10.0);
-	constexpr float n10 = 0.598f, n20 = 0.682f, nOn = 0.8f;
-	if (x <= n10) return k10 * x / n10;
-	if (x <= n20) return k10 + (k20 - k10) * (x - n10) / (n20 - n10);
-	const float slope = (2.f - k20) / (nOn - n20);
-	return k20 + slope * (x - n20);
+	const float x1 = std::clamp(p.taperX1, 1e-3f, 1.f - 1e-3f);
+	if (x <= x1) return p.taperK0 + (p.taperK1 - p.taperK0) * x / x1;
+	return p.taperK1 + (p.taperK2 - p.taperK1) * (x - x1) / (1.f - x1);
+}
+
+/** Pivot weight w(hz) = 1/(1 + (hz/topDampHz)^topDampPow) (1 = no top-octave effect). */
+inline float softTopWeight(float hz, const SoftParams& p) {
+	if (!(p.topDampHz > 0.f)) return 1.f;
+	return 1.f / (1.f + std::pow(std::max(hz, 0.f) / p.topDampHz, p.topDampPow));
+}
+
+inline float softTopK(float k, float hz, const SoftParams& p) {
+	if (!(p.topDampHz > 0.f)) return k;
+	return p.topPivotK + (k - p.topPivotK) * softTopWeight(hz, p);
 }
 
 class SoftCore {
@@ -132,6 +146,10 @@ public:
 	/** Section inputs are clamped to this (80 V) so absurd inputs can't push
 	    the Newton step out of float range. */
 	static constexpr float kInMax = 16.f;
+	/** Loop gain ceiling inside the solve: keeps its denominator positive. */
+	static constexpr float kMaxK = 3.5f;
+	/** snapStates() threshold (1e-9 = -180 dBFS). */
+	static constexpr float kSnapLevel = 1e-9f;
 
 	SoftCore() { updateCoefs(); }
 
@@ -155,6 +173,15 @@ public:
 
 	const SoftParams& getParams() const { return params; }
 
+	/** Limit resonance: besides the knob scale (softKnobToK), Limit on keeps
+	    the fitted loopScale and Limit off widens it by loopScaleOff (H3: at
+	    equal small-signal gain Limit on compresses up to 2.3 dB more). */
+	void setLimit(bool on) {
+		limit = on;
+		updateCoefs();
+	}
+	bool getLimit() const { return limit; }
+
 	/** Internal (oversampled) rate. */
 	float internalRate() const { return sampleRate * (float)os; }
 
@@ -164,7 +191,38 @@ public:
 		return MF20Filter::cutoffToG(hz * pitchRatio, internalRate());
 	}
 
-	/** LP section at the internal rate: g from cutoffToG, k = loop gain (0 .. ~2.2). */
+	/** Per-voice LP settings, computed at modulate rate from the cutoff label
+	    (Hz) and the Peak knob: g for the solve and the loop gain k. */
+	struct LpSet {
+		float g, k;
+	};
+	LpSet lpSettings(float hz, float knob) const {
+		LpSet s;
+		s.k = softTopK(softKnobToK(knob, limit, params), hz, params);
+		s.g = lpCutoffToG(hz, s.k);
+		return s;
+	}
+
+	/** LP cutoff for loop gain k: the label is raised by
+	    (pitchQ + topPitchQ·(1 - w(hz)))·max(0, 2 - k) cents (Arturia's
+	    moderate-Q peak sits higher than its ring, more so with rising cutoff;
+	    T5 at 300 Hz and 3 kHz, T15), then put
+	    through a soft ceiling
+	      hz' = hz / (1 + (hz/topCeilHz)^n)^(1/n),  n = topCeilPow,
+	    so the resonance stops rising near topCeilHz (H4, §13). Modulate rate. */
+	float lpCutoffToG(float hz, float k = 2.f) const {
+		if (k < 2.f) {
+			const float q = params.pitchQ + params.topPitchQ * (1.f - softTopWeight(hz, params));
+			hz *= std::exp2(q * (2.f - k) / 1200.f);
+		}
+		if (params.topCeilHz > 0.f) {
+			const float n = std::max(params.topCeilPow, 0.5f);
+			hz = hz / std::pow(1.f + std::pow(std::max(hz, 0.f) / params.topCeilHz, n), 1.f / n);
+		}
+		return cutoffToG(hz);
+	}
+
+	/** LP section at the internal rate: g and k from lpSettings(). */
 	float processLP(float in, float g, float k) {
 		float x1, x2, fb;
 		section(clampIn(in), g, k, lp1, lp2, lpX, x1, x2, fb);
@@ -218,11 +276,28 @@ public:
 			if (std::fabs(*s) < 1e-20f) *s = 0.f;
 	}
 
+	/** Self-start policy (decision 4): no dither, and once every filter state
+	    is below kSnapLevel (-180 dBFS) the loop and post-filter states are set
+	    to exactly 0, so a silent input stays silent even above the
+	    oscillation point. Call at modulate rate. Denormals are flushed too. */
+	void snapStates() {
+		float m = 0.f;
+		for (float s : {hp1, hp2, hpX, lp1, lp2, lpX, dcX, dcY, sh1, sh2})
+			m = std::max(m, std::fabs(s));
+		if (m < kSnapLevel) {
+			hp1 = hp2 = hpX = lp1 = lp2 = lpX = 0.f;
+			dcX = dcY = sh1 = sh2 = 0.f;
+		} else {
+			snapDenormals();
+		}
+	}
+
 private:
 	float sampleRate = 48000.f;
 	SoftParams params;
 	int os = 2;
 	float pitchRatio = 1.f;
+	bool limit = true;
 	float invLoopScale = 1.f, loopAsym = 0.f, loopQuart = 0.f;
 	float outClip = 1.f, invOutClip = 1.f;
 
@@ -254,9 +329,11 @@ private:
 	/** One section. Solves x1·(1+g)² - g·k·x1·h(x2/S) = s1 + g·(in - s2),
 	    x2 = s2 + g·x1, by one Newton step from the previous x1 (xp), i.e.
 	    linearising φ(x) = x·h(s2 + g·x) there. Exact for the linear case.
-	    fb = k·φ at the solution (linearised), for the HP output. */
+	    fb = k·φ at the solution (linearised), for the HP output. k is clamped
+	    to kMaxK so the denominator can't reach 0. */
 	void section(float in, float g, float k, float& s1, float& s2, float& xp,
 	             float& x1, float& x2, float& fb) const {
+		k = std::min(k, kMaxK);
 		const float A = (1.f + g) * (1.f + g);
 		const float rhs = s1 + g * (in - s2);
 		const float x0 = xp;
@@ -280,7 +357,8 @@ private:
 		const double pi = 3.14159265358979323846;
 		os = params.oversample == 2 ? 2 : 1;
 		pitchRatio = std::exp2(params.pitchOffset / 1200.f);
-		invLoopScale = 1.f / std::max(params.loopScale, 1e-3f);
+		const float scale = params.loopScale * (limit ? 1.f : std::max(params.loopScaleOff, 1e-3f));
+		invLoopScale = 1.f / std::max(scale, 1e-3f);
 		loopAsym = std::clamp(params.loopAsym, -1.f, 1.f);
 		loopQuart = std::max(params.loopQuart, 0.f);
 		outClip = std::max(params.outClip, 1e-3f);
