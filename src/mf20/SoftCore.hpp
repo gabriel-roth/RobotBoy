@@ -221,9 +221,9 @@ public:
 	    ±predistLevel, with first-order ADAA at the host rate. Drive <= 1
 	    bypasses the stage exactly. The fit (T14) put the clip level at the
 	    same place for every drive (a drive-dependent level fitted to an
-	    exponent of 0.015), so above drive 1 signals louder than predistLevel
-	    are clipped even at drive 1.01: a step at 1x for inputs above about
-	    2 V, which the bypass at exactly 1x keeps out of T1..T4. */
+	    exponent of 0.015); the level is predistLevel from drive 1.5 up and
+	    fades in from 8x that at drive 1 (updateDrive), so there is no step
+	    just above 1x. Drive exactly 1 still bypasses the stage. */
 	void setDrive(float d) {
 		drive = d;
 		updateDrive();
@@ -489,7 +489,10 @@ private:
 		if (!driveOn) return;
 		const float d = std::min(drive, 8.f);
 		pdGain = d * d;
-		pdClip = std::max(params.predistLevel, 1e-4f);
+		// The clip fades in over drive 1..1.5: at 1.01 the level is 8x the
+		// fitted one, so a hot signal that drive 1 passes isn't hard-clipped.
+		const float t = std::clamp(1.f - (d - 1.f) / 0.5f, 0.f, 1.f);
+		pdClip = std::max(params.predistLevel, 1e-4f) * (1.f + 7.f * t * t);
 	}
 
 	void updateCoefs() {

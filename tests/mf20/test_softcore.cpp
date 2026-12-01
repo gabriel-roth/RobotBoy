@@ -506,6 +506,26 @@ static void test_predist_hardclip() {
 	report(std::fabs(thd - 30.0) <= 5.0 && h2 < -60.0, "predist_hardclip", d);
 }
 
+// Review fix (Task 8): the pre-filter clip fades in between drive 1 and 1.5,
+// so drive 1.01 doesn't hard-clip a hot signal that drive 1 passes.
+static void test_predist_fade() {
+	const std::vector<float> a = openRun(1.f, false, 0.5f);
+	const std::vector<float> b = openRun(1.01f, false, 0.5f);
+	// Drive 1.01 is gain 1.01² (and ADAA's half-sample delay, ~1e-4 of the
+	// level), so compare RMS ratio to that gain: a clipped signal falls
+	// ~10 % short, an unclipped one lands within 1e-3.
+	double ea = 0, eb = 0;
+	for (size_t i = 0; i < a.size(); ++i) {
+		ea += (double)a[i] * a[i];
+		eb += (double)b[i] * b[i];
+	}
+	const double ratio = std::sqrt(eb / ea), want = 1.01 * 1.01;
+	const double rel = std::fabs(ratio / want - 1.0);
+	char d[96];
+	snprintf(d, sizeof d, "RMS ratio %.5f, want %.5f (rel err %.2e < 1e-3)", ratio, want, rel);
+	report(rel < 1e-3, "predist_fade", d);
+}
+
 // Drive 1 is exactly bypassed (T1-T4 can't move): bit-identical output.
 static void test_predist_unity() {
 	const std::vector<float> a = openRun(1.f, false, 1.5f);
@@ -626,6 +646,7 @@ int main() {
 	test_no_start_from_silence();
 	test_predist_hardclip();
 	test_predist_unity();
+	test_predist_fade();
 	test_dirty_bounded();
 	test_dirty_character();
 	test_hp_taper();
