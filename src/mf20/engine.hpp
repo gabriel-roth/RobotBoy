@@ -1,9 +1,23 @@
 #pragma once
 #include "MF20Filter.hpp"
+#include "SoftCore.hpp"
+#include "revision_json.hpp"
 #include "../shared/dsp_utils.hpp"
 #include <algorithm>
 
 namespace mf20 {
+
+// The two original models behind the classic revisions.
+inline MF20Filter::Mode classicMode(Revision r) {
+	return r == Revision::K35Classic ? MF20Filter::Mode::K35 : MF20Filter::Mode::OTA;
+}
+
+// Reference level of the new revisions (SoftCore is fitted with 1.0 = 0 dBFS
+// = 5 V): 5 V enters at -12 dBFS and the output is scaled back, one pair of
+// constants. 10^(-12/20) = 0.251189. The classic revisions are not scaled.
+inline constexpr float kSoftRefLevel = 0.2511886f;
+inline constexpr float kSoftInScale = 0.2f * kSoftRefLevel;          // volts -> internal
+inline constexpr float kSoftOutScale = 5.f / kSoftRefLevel;          // internal -> volts
 
 // One polyphonic voice: the LP and HP filters for each stereo side, plus the
 // smoothers that slew their cutoff and resonance.
@@ -28,6 +42,109 @@ struct VoiceEngine {
 	float hpGTarget = kDefaultHpG;
 	float lpResTarget = kDefaultRes;
 	float hpResTarget = kDefaultRes;
+	Revision active = kDefaultRevision;
+	bool snapPending = false;     // revision family changed: slews hold the other domain
+	bool ranSoft = false;         // the voice has run the new core since its last classic spell
+	bool freshStart = true;       // new or reset voice: slews hold defaults (new core only)
+	float softFs = 48000.f;       // the cores' construction default
+	bool softDirty = false;
+	bool softLimit = true;
+
+	// New revisions (OTA, Korg35): one SoftCore per stereo side. It runs 2x
+	// internally with about 11.5 host samples of latency from its halfbands;
+	// that is not compensated. In these revisions lpGSlew/hpGSlew carry the
+	// core's g (internal rate) and lpResSlew/hpResSlew its loop gain k
+	// directly (the classic resTaper does not apply). All g/k/settings are
+	// computed at modulate rate; per sample the cores only slew.
+	SoftCore softL, softR;
+
+	Revision revision() const { return active; }
+
+	// Called at modulate rate, before the targets are set. Entering a new
+	// revision from a classic one resets the soft cores (and the reverse
+	// resets the classic filters); OTA <-> Korg35 keeps state. The slews
+	// hold values of the other domain after a family change, so they jump
+	// to their targets in finishModulate().
+	void applyRevision(Revision r, bool limit, float fs) {
+		if (r != active) {
+			const bool wasSoft = isSoftRevision(active), nowSoft = isSoftRevision(r);
+			if (nowSoft != wasSoft) {
+				if (nowSoft) {
+					resetSoft();
+					snapPending = true;
+				} else if (ranSoft) {
+					// A voice that never ran the new core (the default is
+					// only nominal) keeps the classic start-up untouched.
+					resetFilters();
+					snapPending = true;
+				}
+			}
+			active = r;
+		}
+		if (isSoftRevision(r)) {
+			ranSoft = true;
+			if (fs != softFs) {
+				softFs = fs;
+				softL.setSampleRate(fs);
+				softR.setSampleRate(fs);
+			}
+			const bool dirty = r == Revision::K35;
+			if (dirty != softDirty) {
+				softDirty = dirty;
+				softL.setDirty(dirty);
+				softR.setDirty(dirty);
+			}
+			if (limit != softLimit) {
+				softLimit = limit;
+				softL.setLimit(limit);
+				softR.setLimit(limit);
+			}
+		}
+	}
+
+	// Targets for the new revisions from the (CV-modulated) cutoffs in Hz
+	// and the resonance knobs. Modulate rate.
+	void modulateSoft(float lpHz, float hpHz, float lpKnob, float hpKnob) {
+		const auto lp = softL.lpSettings(lpHz, lpKnob);
+		const auto hp = softL.hpSettings(hpHz, hpKnob);
+		lpGTarget = lp.g;
+		lpResTarget = lp.k;
+		hpGTarget = hp.g;
+		hpResTarget = hp.k;
+	}
+
+	void finishModulate() {
+		const bool snap = snapPending || (freshStart && isSoftRevision(active));
+		if (!isSoftRevision(active)) ranSoft = false;
+		snapPending = freshStart = false;
+		if (!snap) return;
+		lpGSlew.reset(lpGTarget);
+		hpGSlew.reset(hpGTarget);
+		lpResSlew.reset(lpResTarget);
+		hpResSlew.reset(hpResTarget);
+	}
+
+	struct SoftGains {
+		float gHp, kHp, gLp, kLp;
+	};
+	// Per host sample, once per voice (shared by both sides).
+	SoftGains softSlew() {
+		SoftGains g;
+		g.gLp = lpGSlew.process(lpGTarget);
+		g.gHp = hpGSlew.process(hpGTarget);
+		g.kLp = lpResSlew.process(lpResTarget);
+		g.kHp = hpResSlew.process(hpResTarget);
+		return g;
+	}
+
+	// One host sample of one side, in volts, through the Drive clip (drive
+	// 1..8, the knob value; at 1 the stage is bypassed) and the filter.
+	// Output saturation is the caller's.
+	float processSoft(bool right, float inVolts, const SoftGains& g, float drive) {
+		SoftCore& c = right ? softR : softL;
+		c.setDrive(drive < 1.001f ? 1.f : drive);
+		return c.process(inVolts * kSoftInScale, g.gHp, g.kHp, g.gLp, g.kLp) * kSoftOutScale;
+	}
 
 	void setAlpha(float alpha) {
 		lpGSlew.setAlpha(alpha);
@@ -40,10 +157,17 @@ struct VoiceEngine {
 	// rejoins doesn't slew toward a stale target.
 	void reset() {
 		resetFilters();
+		resetSoft();
+		freshStart = true;
 		lpGSlew.reset(lpGTarget = kDefaultLpG);
 		hpGSlew.reset(hpGTarget = kDefaultHpG);
 		lpResSlew.reset(lpResTarget = kDefaultRes);
 		hpResSlew.reset(hpResTarget = kDefaultRes);
+	}
+
+	void resetSoft() {
+		softL.reset();
+		softR.reset();
 	}
 
 	void resetFilters() {
@@ -61,6 +185,15 @@ struct VoiceEngine {
 		if (!lpFilter.stateFinite() || !hpFilter.stateFinite() ||
 		    !lpFilterR.stateFinite() || !hpFilterR.stateFinite())
 			resetFilters();
+		// stateFinite() doesn't see the halfband rings, so a bad core is
+		// reset whole. Silence stays silent: no dither in the new core, tiny
+		// states are snapped to zero (decision 4).
+		if (!softL.stateFinite() || !softR.stateFinite())
+			resetSoft();
+		else if (isSoftRevision(active)) {
+			softL.snapStates();
+			softR.snapStates();
+		}
 	}
 };
 

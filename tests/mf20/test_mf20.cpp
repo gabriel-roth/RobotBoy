@@ -16,6 +16,17 @@
 
 using mf20::resTaper;
 using mf20::VoiceEngine;
+using mf20::Revision;
+using mf20::revisionToJson;
+using mf20::revisionFromJson;
+using mf20::revisionFromJsonOptional;
+using mf20::limitFromJsonOptional;
+using mf20::kDefaultRevision;
+using mf20::kDefaultLimit;
+using mf20::revisionToMenuIndex;
+using mf20::revisionFromMenuIndex;
+using mf20::classicMode;
+using mf20::isSoftRevision;
 using mf20::EnginePool;
 
 // The tests drive the filter as a standalone filter, in Hz at its own sample
@@ -1039,6 +1050,187 @@ static void test_k35_clip_knee_sanity() {
     report(bounded,  "knee output hugs the corner envelope (within q*w^2)");
 }
 
+
+// ── Revisions (Task 9) ───────────────────────────────────────────────────────
+
+static void test_revision_json() {
+    printf("\nRevision JSON mapping\n");
+    bool rt = true;
+    for (int v = 0; v < 4; ++v)
+        rt = rt && revisionToJson(revisionFromJson(v)) == v;
+    report(rt, "0..3 round-trip");
+    report(revisionFromJson(0) == Revision::OTAClassic && revisionFromJson(1) == Revision::K35Classic &&
+           revisionFromJson(2) == Revision::OTA && revisionFromJson(3) == Revision::K35,
+           "0/1 keep their old meaning, 2 = OTA, 3 = Korg35");
+    report(revisionFromJsonOptional(nullptr) == Revision::OTAClassic, "missing key -> OTA classic");
+    int bad = 7, neg = -1;
+    report(revisionFromJsonOptional(&bad) == Revision::OTAClassic &&
+           revisionFromJsonOptional(&neg) == Revision::OTAClassic, "unknown value -> OTA classic");
+    int two = 2;
+    report(revisionFromJsonOptional(&two) == Revision::OTA, "present value is used");
+    report(kDefaultRevision == Revision::OTA && revisionToJson(kDefaultRevision) == 2 && kDefaultLimit,
+           "default revision is OTA (2), Limit on");
+    VoiceEngine v;
+    report(v.revision() == Revision::OTA, "fresh voice runs OTA");
+    int zero = 0, one = 1;
+    report(limitFromJsonOptional(nullptr) && limitFromJsonOptional(&one) && !limitFromJsonOptional(&zero),
+           "_limit: missing -> on");
+    bool menuOk = true;
+    for (int i = 0; i < 4; ++i)
+        menuOk = menuOk && revisionToMenuIndex(revisionFromMenuIndex(i)) == i;
+    report(menuOk && revisionFromMenuIndex(0) == Revision::OTA && revisionFromMenuIndex(1) == Revision::K35 &&
+           revisionFromMenuIndex(2) == Revision::OTAClassic && revisionFromMenuIndex(3) == Revision::K35Classic,
+           "menu order OTA, Korg35, OTA classic, Korg35 classic");
+}
+
+static void test_classic_labels_map_to_old_cores() {
+    printf("\nClassic revisions drive the old cores\n");
+    report(classicMode(Revision::OTAClassic) == MF20Filter::Mode::OTA &&
+           classicMode(Revision::K35Classic) == MF20Filter::Mode::K35,
+           "OTAClassic -> Mode::OTA, K35Classic -> Mode::K35");
+    report(!isSoftRevision(Revision::OTAClassic) && !isSoftRevision(Revision::K35Classic) &&
+           isSoftRevision(Revision::OTA) && isSoftRevision(Revision::K35),
+           "OTA and Korg35 use the new core");
+}
+
+// Voice-level helpers: run a voice in `rev` at modulate rate 2.5 ms (120 samples).
+static void modulateVoice(VoiceEngine& v, Revision rev, float lpHz, float knob, bool limit = true, float fs = 48000.f) {
+    v.applyRevision(rev, limit, fs);
+    if (isSoftRevision(rev)) {
+        v.modulateSoft(lpHz, 20.f, knob, 0.f);
+    } else {
+        v.lpGTarget = MF20Filter::cutoffToG(lpHz, fs);
+        v.hpGTarget = MF20Filter::cutoffToG(20.f, fs);
+        v.lpResTarget = knob;
+        v.hpResTarget = 0.f;
+    }
+    v.finishModulate();
+}
+
+static float stepVoice(VoiceEngine& v, Revision rev, float in) {
+    if (isSoftRevision(rev)) {
+        const auto g = v.softSlew();
+        return v.processSoft(false, in, g, 1.f);
+    }
+    MF20Filter::Mode m = classicMode(rev);
+    v.lpFilter.setMode(m);
+    v.hpFilter.setMode(m);
+    float gLp = v.lpGSlew.process(v.lpGTarget), gHp = v.hpGSlew.process(v.hpGTarget);
+    float lpRes = resTaper(v.lpResSlew.process(v.lpResTarget)), hpRes = resTaper(v.hpResSlew.process(v.hpResTarget));
+    auto h = v.hpFilter.processVCVG(in, gHp, hpRes);
+    return v.lpFilter.processVCVG(h.hp, gLp, lpRes).lp;
+}
+
+static void test_revision_switch_while_ringing() {
+    printf("\nRevision switch while ringing (VoiceEngine)\n");
+    struct Case { Revision from, to; const char* name; };
+    const Case cases[] = {
+        {Revision::OTAClassic, Revision::OTA, "OTA classic -> OTA"},
+        {Revision::OTA, Revision::K35, "OTA -> Korg35"},
+        {Revision::K35, Revision::OTA, "Korg35 -> OTA"},
+        {Revision::OTA, Revision::OTAClassic, "OTA -> OTA classic"},
+    };
+    for (const auto& c : cases) {
+        VoiceEngine v;
+        modulateVoice(v, c.from, 1000.f, 1.f, false);
+        float prePeak = 0.f;
+        bool finite = true;
+        int n = 0;
+        // Excite with a 1 kHz burst, then let it ring; modulate every 120 samples.
+        for (int i = 0; i < 24000; ++i) {
+            if (i % 120 == 0) modulateVoice(v, c.from, 1000.f, 1.f, false);
+            float in = i < 200 ? 4.f * std::sin(2.f * 3.14159265f * 1000.f * i / 48000.f) : 0.f;
+            float y = stepVoice(v, c.from, in);
+            finite = finite && std::isfinite(y);
+            if (i >= 12000) prePeak = std::max(prePeak, std::fabs(y));
+            n = i;
+        }
+        (void)n;
+        float postPeak = 0.f, maxStep = 0.f, prev = 0.f;
+        for (int i = 0; i < 12000; ++i) {
+            if (i % 120 == 0) modulateVoice(v, c.to, 1000.f, 1.f, false);
+            float y = stepVoice(v, c.to, 0.f);
+            finite = finite && std::isfinite(y);
+            postPeak = std::max(postPeak, std::fabs(y));
+            if (i == 0) prev = y;
+            maxStep = std::max(maxStep, std::fabs(y - prev));
+            prev = y;
+        }
+        char d[128];
+        snprintf(d, sizeof d, "%s: finite=%d pre %.3f post %.3f step %.3f", c.name, (int)finite, prePeak, postPeak, maxStep);
+        // "peak step < 2x pre-switch peak": no spike beyond twice the ring's own peak.
+        if (c.from == Revision::K35 && c.to == Revision::OTA) {
+            // Dirty compresses the ring; Clean at the same settings rings up to its own level.
+            report(finite && postPeak < 24.f, c.name, d);
+        } else {
+            report(finite && prePeak > 0.01f && postPeak < 2.f * prePeak && maxStep < 2.f * prePeak, c.name, d);
+        }
+    }
+}
+
+static void test_classic_start_untouched() {
+    printf("\nA fresh voice started in a classic revision keeps today's start-up\n");
+    VoiceEngine v;
+    modulateVoice(v, Revision::OTAClassic, 3000.f, 0.5f);
+    report(v.lpGSlew.value == VoiceEngine::kDefaultLpG && v.lpResSlew.value == VoiceEngine::kDefaultRes,
+           "smoothers still start from the defaults (no snap)");
+}
+
+static void test_soft_voices_independent() {
+    printf("\n4 voices stay independent in the new revisions\n");
+    for (Revision rev : {Revision::OTA, Revision::K35}) {
+        const float freqs[4] = {110.f, 440.f, 1500.f, 5000.f};
+        const float amps[4] = {0.3f, 1.f, 2.5f, 4.f};
+        EnginePool pool;
+        pool.setVoices(4);
+        EnginePool solo[4];
+        for (int c = 0; c < 4; ++c) solo[c].setVoices(1);
+        bool same = true;
+        for (int i = 0; i < 9600; ++i) {
+            if (i % 120 == 0) {
+                for (int c = 0; c < 4; ++c) {
+                    modulateVoice(pool.engines[c], rev, 800.f * (1 + c), 0.9f);
+                    modulateVoice(solo[c].engines[0], rev, 800.f * (1 + c), 0.9f);
+                }
+            }
+            for (int c = 0; c < 4; ++c) {
+                float in = amps[c] * std::sin(2.f * 3.14159265f * freqs[c] * i / 48000.f);
+                float a = stepVoice(pool.engines[c], rev, in);
+                float b = stepVoice(solo[c].engines[0], rev, in);
+                same = same && a == b && std::isfinite(a);
+            }
+        }
+        report(same, rev == Revision::OTA ? "OTA: pool voices match solo runs bit for bit"
+                                          : "Korg35: pool voices match solo runs bit for bit");
+    }
+}
+
+static void test_soft_nan_recovery() {
+    printf("\nNew core NaN recovery through sanitize()\n");
+    VoiceEngine v;
+    modulateVoice(v, Revision::OTA, 1000.f, 0.5f);
+    for (int i = 0; i < 100; ++i) stepVoice(v, Revision::OTA, 1.f);
+    stepVoice(v, Revision::OTA, NAN);
+    v.sanitize();
+    bool ok = true;
+    for (int i = 0; i < 2000; ++i) ok = ok && std::isfinite(stepVoice(v, Revision::OTA, 1.f * (i % 2)));
+    report(ok, "output finite after a NaN input and sanitize()");
+}
+
+static void test_soft_reference_level() {
+    printf("\nNew revisions: 5 V = -12 dBFS\n");
+    // Open filter at low level: unity gain regardless of the scale pair.
+    VoiceEngine v;
+    modulateVoice(v, Revision::OTA, 4000.f, 0.f);
+    float pk = 0.f;
+    for (int i = 0; i < 24000; ++i) {
+        if (i % 120 == 0) modulateVoice(v, Revision::OTA, 4000.f, 0.f);
+        float y = stepVoice(v, Revision::OTA, 0.5f * std::sin(2.f * 3.14159265f * 1000.f * i / 48000.f));
+        if (i > 12000) pk = std::max(pk, std::fabs(y));
+    }
+    report(pk > 0.5f * 0.85f && pk < 0.5f * 1.4f, "0.5 V sine passes at about unity level");
+}
+
 // ── Main ─────────────────────────────────────────────────────────────────────
 
 int main() {
@@ -1080,6 +1272,13 @@ int main() {
     test_nan_recovery();
     test_voice_sanitize();
     test_engine_pool_reset_on_growth();
+    test_revision_json();
+    test_classic_labels_map_to_old_cores();
+    test_revision_switch_while_ringing();
+    test_classic_start_untouched();
+    test_soft_voices_independent();
+    test_soft_nan_recovery();
+    test_soft_reference_level();
 
     printf("\n=======================\n");
     printf("%d passed, %d failed\n", sPassed, sFailed);

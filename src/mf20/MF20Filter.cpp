@@ -75,7 +75,11 @@ struct MF20Filter : Module {
 	// than an RNG, and bit-identical between the VCV and MetaModule builds.
 	float dither = 1e-9f;
 
-	mf20::MF20Filter::Mode filterMode = mf20::MF20Filter::Mode::OTA;
+	// Filter revision (JSON `_filterMode`): the new core's OTA and Korg35, or
+	// the classic OTA and Korg35 (the original filters). Limit resonance
+	// (JSON `_limit`) applies to the new revisions only.
+	mf20::Revision filterMode = mf20::kDefaultRevision;
+	bool limitResonance = mf20::kDefaultLimit;
 
 	MF20Filter() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -106,17 +110,19 @@ struct MF20Filter : Module {
 
 	json_t* dataToJson() override {
 		json_t* rootJ = json_object();
-		json_object_set_new(rootJ, "_filterMode",
-			json_integer(filterMode == mf20::MF20Filter::Mode::K35 ? 1 : 0));
+		json_object_set_new(rootJ, "_filterMode", json_integer(mf20::revisionToJson(filterMode)));
+		json_object_set_new(rootJ, "_limit", json_integer(limitResonance ? 1 : 0));
 		return rootJ;
 	}
 
 	void dataFromJson(json_t* rootJ) override {
+		// A saved patch without the key predates the revisions: OTA classic.
 		json_t* modeJ = json_object_get(rootJ, "_filterMode");
-		if (modeJ)
-			filterMode = json_integer_value(modeJ) == 1
-				? mf20::MF20Filter::Mode::K35
-				: mf20::MF20Filter::Mode::OTA;
+		int mode = modeJ ? (int)json_integer_value(modeJ) : 0;
+		filterMode = mf20::revisionFromJsonOptional(modeJ ? &mode : nullptr);
+		json_t* limitJ = json_object_get(rootJ, "_limit");
+		int limit = limitJ ? (int)json_integer_value(limitJ) : 0;
+		limitResonance = mf20::limitFromJsonOptional(limitJ ? &limit : nullptr);
 	}
 
 	void onSampleRateChange(const SampleRateChangeEvent& e) override {
@@ -150,7 +156,7 @@ struct MF20Filter : Module {
 		//        kK35FbRetentionMax, so the peak rings back up above the
 		//        saturation.
 		constexpr float r = kResRetention;
-		if (filterMode == mf20::MF20Filter::Mode::K35) {
+		if (filterMode == mf20::Revision::K35Classic) {
 			clipThreshTarget = 1.f / driveSqrtTarget;
 			fbThreshTarget = 1.f + r * (kK35FbRetentionMax - 1.f);
 		}
@@ -171,9 +177,11 @@ struct MF20Filter : Module {
 		bool hpCvConnected = inputs[HP_CUTOFF_INPUT].isConnected();
 		bool totalCvConnected = inputs[TOTAL_CUTOFF_INPUT].isConnected();
 
+		const bool soft = mf20::isSoftRevision(filterMode);
 		for (int c = 0; c < pool.activeVoices; c++) {
 			mf20::VoiceEngine& eng = pool.engines[c];
 			eng.sanitize();
+			eng.applyRevision(filterMode, limitResonance, sampleRate);
 
 			// Total cutoff CV is an octave offset (1 V/oct) added to both
 			// filters, preserving the knob spread: the MS-20 "Total" bus.
@@ -185,22 +193,28 @@ struct MF20Filter : Module {
 			if (lpCvConnected)
 				voiceLpLog += lpCvAtten * inputs[LP_CUTOFF_INPUT].getPolyVoltage(c);
 			float lpHz = clamp(std::exp2(voiceLpLog), kCutoffFloorHz, sampleRate * 0.498f);
-			eng.lpGTarget = mf20::MF20Filter::cutoffToG(lpHz, sampleRate);
 
 			float voiceHpLog = hpLog + totalOffset;
 			if (hpCvConnected)
 				voiceHpLog += hpCvAtten * inputs[HP_CUTOFF_INPUT].getPolyVoltage(c);
 			float hpHz = clamp(std::exp2(voiceHpLog), kCutoffFloorHz, sampleRate * 0.498f);
-			eng.hpGTarget = mf20::MF20Filter::cutoffToG(hpHz, sampleRate);
 
 			// Resonance: knob only (the MS-20 has no resonance modulation).
-			eng.lpResTarget = lpRes;
-			eng.hpResTarget = hpRes;
-
-			eng.lpFilter.setMode(filterMode);
-			eng.hpFilter.setMode(filterMode);
-			eng.lpFilterR.setMode(filterMode);
-			eng.hpFilterR.setMode(filterMode);
+			if (soft) {
+				eng.modulateSoft(lpHz, hpHz, lpRes, hpRes);
+			}
+			else {
+				eng.lpGTarget = mf20::MF20Filter::cutoffToG(lpHz, sampleRate);
+				eng.hpGTarget = mf20::MF20Filter::cutoffToG(hpHz, sampleRate);
+				eng.lpResTarget = lpRes;
+				eng.hpResTarget = hpRes;
+				const mf20::MF20Filter::Mode mode = mf20::classicMode(filterMode);
+				eng.lpFilter.setMode(mode);
+				eng.hpFilter.setMode(mode);
+				eng.lpFilterR.setMode(mode);
+				eng.hpFilterR.setMode(mode);
+			}
+			eng.finishModulate();
 		}
 	}
 
@@ -210,7 +224,7 @@ struct MF20Filter : Module {
 	// as a lower, steeper diode clip. K35 mode does both in its forward-path
 	// clip, so it gets no pre-gain.
 	float otaPreGain(float x) const {
-		if (filterMode != mf20::MF20Filter::Mode::OTA)
+		if (filterMode != mf20::Revision::OTAClassic)
 			return x;
 		float d = x * driveSqrt;
 		return (d > 5.f) ? 5.f + 0.25f * (d - 5.f)
@@ -249,8 +263,23 @@ struct MF20Filter : Module {
 		fbThresh = fbThreshSlew.process(fbThreshTarget);
 		bool rConnected = inputs[AUDIO_R_INPUT].isConnected();
 
+		const bool soft = mf20::isSoftRevision(filterMode);
+		// Drive in the new revisions is the core's pre-filter clip (1x..8x).
+		const float softDrive = driveSqrt * driveSqrt;
 		for (int c = 0; c < voices; c++) {
 			mf20::VoiceEngine& eng = pool.engines[c];
+			if (soft) {
+				const auto g = eng.softSlew();
+				float outL = robotboy::outputSaturate(eng.processSoft(false,
+					inputs[AUDIO_L_INPUT].getPolyVoltage(c), g, softDrive));
+				outputs[AUDIO_L_OUTPUT].setVoltage(outL, c);
+				float outR = rConnected
+					? robotboy::outputSaturate(eng.processSoft(true,
+						inputs[AUDIO_R_INPUT].getPolyVoltage(c), g, softDrive))
+					: outL;
+				outputs[AUDIO_R_OUTPUT].setVoltage(outR, c);
+				continue;
+			}
 			float gLp = eng.lpGSlew.process(eng.lpGTarget);
 			float gHp = eng.hpGSlew.process(eng.hpGTarget);
 			float lpRes = mf20::resTaper(eng.lpResSlew.process(eng.lpResTarget));
@@ -306,11 +335,19 @@ struct MF20FilterWidget : ModuleWidget {
 
 		menu->addChild(new MenuSeparator);
 		menu->addChild(createIndexSubmenuItem("Filter revision",
-			{"OTA (revised MS-20)", "Korg35 (original MS-20)"},
-			[=]() { return module->filterMode == mf20::MF20Filter::Mode::K35 ? 1 : 0; },
+			{"OTA", "Korg35", "OTA classic", "Korg35 classic"},
+			[=]() { return mf20::revisionToMenuIndex(module->filterMode); },
 			[=](int i) {
 				withMenuUndo(module, "change filter revision", [=]() {
-					module->filterMode = i ? mf20::MF20Filter::Mode::K35 : mf20::MF20Filter::Mode::OTA;
+					module->filterMode = mf20::revisionFromMenuIndex(i);
+				});
+			}));
+		// OTA and Korg35 only.
+		menu->addChild(createBoolMenuItem("Limit resonance", "",
+			[=]() { return module->limitResonance; },
+			[=](bool on) {
+				withMenuUndo(module, on ? "enable limit resonance" : "disable limit resonance", [=]() {
+					module->limitResonance = on;
 				});
 			}));
 	}
