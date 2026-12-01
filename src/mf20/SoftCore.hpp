@@ -29,8 +29,11 @@
  * Cost per internal sample and channel: 2 + 2 (sections) + 1 (output clip)
  * divides; at 2x that is 10 per host sample per channel, 20 per stereo voice.
  *
- * Bridge note: dirty/drive are accepted by the fitting bridge
- * (local/tools/ms20-blackbox/core_bridge.cpp) but unused until later tasks.
+ * Drive (decision 2): [hard clip, ADAA] before the upsampler, host rate,
+ * 1 divide worst case. Dirty (H7): asymmetric saturation of the LP section's
+ * integrator input, 1 more divide per LP sample (sectionDirty), plus its own
+ * output clip and loop scale. Worst case per stereo voice per host sample:
+ * 2·(1 + 2·(2 + 3 + 1)) = 26 divides (Clean without drive: 20).
  */
 
 #include "MF20Filter.hpp"
@@ -89,7 +92,7 @@ inline float softSatWithSlope(float v, float& slope) {
 struct SoftParams {
 	float shelfHz         = 210.f;   // low-shelf corner (post-filter bass lift, H6)
 	float shelfDb         = 5.f;     // low-shelf gain
-	float hpBpMix         = 0.75f;   // c in HP + c·BP (H5)
+	float hpBpMix         = 0.944f;  // c in HP + c·BP (H5; refitted on T11, Task 8)
 	float pitchOffset     = 33.77f;  // cents, applied to both cutoffs in SoftCore::cutoffToG (T15: ring 2% sharp)
 	float limitKnobScale  = 0.686f;  // H3: Limit on multiplies the knob by this
 	int   oversample      = 2;       // internal rate: 1 or 2 (2: 47-tap halfband pair)
@@ -110,6 +113,15 @@ struct SoftParams {
 	float topCeilPow      = 5.f;     // sharpness of the ceiling
 	float topPitchQ       = 1085.f;  // cents per unit of (2 - k)·(1 - w(hz)): low-Q peaks sit higher up top
 	float pitchQ          = 85.8f;   // cents per unit of (2 - k), all cutoffs: low-Q peaks sit higher
+	// Task 8 (fitted, params/soft_v3.json)
+	float hpKnobScale     = 1.126f;  // HP taper: knob scaled by this before the LP taper (T11 onset 0.635)
+	float predistLevel    = 0.408f;  // pre-filter hard clip level (internal units), any drive > 1
+	float dirtyLevel      = 0.5909f; // Dirty: LP integrator-input saturation level (internal units)
+	float dirtyBias       = 0.6475f; // Dirty: asymmetry of that saturation (H2, DC)
+	float dirtyOutClip    = 0.1517f; // Dirty: output soft-clip level
+	float dirtyLoopScale  = 0.1721f; // Dirty: multiplies loopScale
+	float hpLimitScale    = 1.007f;  // HP taper with Limit on: knob scale (replaces hpKnobScale)
+	float dirtyKnee       = 0.4889f; // Dirty output clip: linear up to this fraction of dirtyOutClip
 };
 
 /** Resonance taper: knob [0,1] -> loop gain k (small-signal self-oscillation
@@ -127,6 +139,16 @@ inline float softKnobToK(float knob, bool limit, const SoftParams& p) {
 	const float x1 = std::clamp(p.taperX1, 1e-3f, 1.f - 1e-3f);
 	if (x <= x1) return p.taperK0 + (p.taperK1 - p.taperK0) * x / x1;
 	return p.taperK1 + (p.taperK2 - p.taperK1) * (x - x1) / (1.f - x1);
+}
+
+/** HP resonance taper (T11): the knob is scaled (hpKnobScale with Limit
+    off, hpLimitScale with Limit on), clamped to 1, and then goes through the
+    LP taper, so the HP oscillates earlier than the LP (Arturia: 0.635
+    against 0.715, Limit off). Limit on still multiplies the clamped knob by
+    limitKnobScale, so the HP can't reach k = 2 either (the same structural
+    guarantee as the LP, T9). No libm. */
+inline float softHpKnobToK(float knob, bool limit, const SoftParams& p) {
+	return softKnobToK(std::min(knob * (limit ? p.hpLimitScale : p.hpKnobScale), 1.f), limit, p);
 }
 
 /** Pivot weight w(hz) = 1/(1 + (hz/topDampHz)^topDampPow) (1 = no top-octave effect). */
@@ -155,6 +177,7 @@ public:
 
 	void reset() {
 		hp1 = hp2 = hpX = lp1 = lp2 = lpX = 0.f;
+		pdPrev = 0.f;
 		dcX = dcY = 0.f;
 		sh1 = sh2 = 0.f;
 		up.reset();
@@ -182,6 +205,31 @@ public:
 	}
 	bool getLimit() const { return limit; }
 
+	/** Dirty (H7): an extra asymmetric saturation at the LP section's
+	    integrator input (strong H2 and DC once the signal sits above the
+	    cutoff or rings at it; resonance collapses with level), a harder
+	    output clip and its own loop scale. Costs one more divide per LP
+	    section sample. */
+	void setDirty(bool on) {
+		dirty = on;
+		updateCoefs();
+	}
+	bool getDirty() const { return dirty; }
+
+	/** Drive (decision 2): pre-filter hard clip, the hardware's ESP order.
+	    Drive 1x..8x is gain G = drive² (0..36 dB), into a hard clip at
+	    ±predistLevel, with first-order ADAA at the host rate. Drive <= 1
+	    bypasses the stage exactly. The fit (T14) put the clip level at the
+	    same place for every drive (a drive-dependent level fitted to an
+	    exponent of 0.015), so above drive 1 signals louder than predistLevel
+	    are clipped even at drive 1.01: a step at 1x for inputs above about
+	    2 V, which the bypass at exactly 1x keeps out of T1..T4. */
+	void setDrive(float d) {
+		drive = d;
+		updateDrive();
+	}
+	float getDrive() const { return drive; }
+
 	/** Internal (oversampled) rate. */
 	float internalRate() const { return sampleRate * (float)os; }
 
@@ -196,6 +244,14 @@ public:
 	struct LpSet {
 		float g, k;
 	};
+	/** Per-voice HP settings (H5 section, own taper): g and k. Modulate rate. */
+	LpSet hpSettings(float hz, float knob) const {
+		LpSet s;
+		s.k = softHpKnobToK(knob, limit, params);
+		s.g = cutoffToG(hz);
+		return s;
+	}
+
 	LpSet lpSettings(float hz, float knob) const {
 		LpSet s;
 		s.k = softTopK(softKnobToK(knob, limit, params), hz, params);
@@ -225,7 +281,10 @@ public:
 	/** LP section at the internal rate: g and k from lpSettings(). */
 	float processLP(float in, float g, float k) {
 		float x1, x2, fb;
-		section(clampIn(in), g, k, lp1, lp2, lpX, x1, x2, fb);
+		if (dirty)
+			sectionDirty(clampIn(in), g, k, lp1, lp2, lpX, x1, x2, fb);
+		else
+			section(clampIn(in), g, k, lp1, lp2, lpX, x1, x2, fb);
 		return x2;
 	}
 
@@ -238,7 +297,14 @@ public:
 	}
 
 	/** Output soft clip (internal rate). */
-	float processClip(float in) const { return outClip * softSat(in * invOutClip); }
+	float processClip(float in) const {
+		if (!dirty) return outClip * softSat(in * invOutClip);
+		// Dirty: linear below the knee (Arturia Dirty is clean up to about
+		// -14 dBFS), softSat above it up to dirtyOutClip. C1 at the knee.
+		const float a = std::fabs(in);
+		if (a <= dKnee) return in;
+		return std::copysign(dKnee + dRange * softSat((a - dKnee) * invDRange), in);
+	}
 
 	/** DC block followed by the low shelf (host rate). */
 	float processPost(float in) {
@@ -254,6 +320,10 @@ public:
 	/** Full chain, one host sample: HP -> LP -> clip at the internal rate,
 	    then DC block -> shelf. g values from cutoffToG. */
 	float process(float in, float gHp, float kHp, float gLp, float kLp) {
+		if (driveOn)
+			in = predist(in);
+		else
+			pdPrev = in;
 		if (os == 2) {
 			float u[2];
 			up.process(in, u);
@@ -267,7 +337,8 @@ public:
 	bool stateFinite() const {
 		return std::isfinite(hp1) && std::isfinite(hp2) && std::isfinite(hpX)
 		    && std::isfinite(lp1) && std::isfinite(lp2) && std::isfinite(lpX)
-		    && std::isfinite(dcX) && std::isfinite(dcY) && std::isfinite(sh1) && std::isfinite(sh2);
+		    && std::isfinite(dcX) && std::isfinite(dcY) && std::isfinite(sh1) && std::isfinite(sh2)
+		    && std::isfinite(pdPrev);
 	}
 
 	/** Flush denormal-sized state to zero. Call occasionally (e.g. per block). */
@@ -298,8 +369,16 @@ private:
 	int os = 2;
 	float pitchRatio = 1.f;
 	bool limit = true;
+	bool dirty = false;
 	float invLoopScale = 1.f, loopAsym = 0.f, loopQuart = 0.f;
 	float outClip = 1.f, invOutClip = 1.f;
+	// Dirty: integrator-input saturation σ(v) = L·(S(v/L + b) - S(b))/S'(b), S = softSat
+	float dKnee = 0.f, dRange = 1.f, invDRange = 1.f;
+	float dL = 1.f, invDL = 1.f, dB = 0.f, dSb = 0.f, invDSlope = 1.f;
+	// Pre-filter drive (host rate): previous raw input, gain, clip level
+	bool driveOn = false;
+	float drive = 1.f;
+	float pdPrev = 0.f, pdGain = 1.f, pdClip = 1.f;
 
 	// TPT states and previous x1 (Newton start): HP section, LP section
 	float hp1 = 0.f, hp2 = 0.f, hpX = 0.f, lp1 = 0.f, lp2 = 0.f, lpX = 0.f;
@@ -312,6 +391,27 @@ private:
 	robotboy::HalfbandDown down;
 
 	static float clampIn(float v) { return std::clamp(v, -kInMax, kInMax); }
+
+	/** Hard clip at ±pdClip of G·x with first-order ADAA:
+	      y = (F(u) - F(u_prev)) / (u - u_prev),  F(u) = u²/2 (|u| <= C), C|u| - C²/2.
+	    Both samples on one side of the knee have closed forms (±C, or the
+	    midpoint inside), so the divide only runs across the knee, where F is
+	    small enough for float. One divide worst case. */
+	float predist(float x) {
+		const float C = pdClip;
+		const float u = pdGain * x, up = pdGain * pdPrev;
+		pdPrev = x;
+		if (u >= C && up >= C) return C;
+		if (u <= -C && up <= -C) return -C;
+		if (std::fabs(u) <= C && std::fabs(up) <= C) return 0.5f * (u + up);
+		const float d = u - up;
+		if (std::fabs(d) < 1e-6f) return std::clamp(0.5f * (u + up), -C, C);
+		auto F = [C](float v) {
+			const float a = std::fabs(v);
+			return a <= C ? 0.5f * v * v : C * a - 0.5f * C * C;
+		};
+		return (F(u) - F(up)) / d;
+	}
 
 	float stage(float in, float gHp, float kHp, float gLp, float kLp) {
 		return processClip(processLP(processHP(in, gHp, kHp), gLp, kLp));
@@ -353,16 +453,67 @@ private:
 		xp = x1;
 	}
 
+	/** LP section in Dirty: as section(), with the integrator input
+	    v = in - x2 - 2·x1 + fb put through σ. Linearised at the previous x1
+	    (one Newton step on both σ and the loop curve):
+	      x1 = (s1 + g·σ0 + g·σ'·x0·B) / (1 + g·σ'·B),  B = g + 2 - k·φ'
+	    which is section()'s solve when σ is the identity. σ' is clamped to
+	    [0, 1], so with φ' <= 1 and k <= kMaxK the denominator stays >= 0.43.
+	    3 divides (bell, σ, solve). */
+	void sectionDirty(float in, float g, float k, float& s1, float& s2, float& xp,
+	                  float& x1, float& x2, float& fb) const {
+		k = std::min(k, kMaxK);
+		const float x0 = xp;
+		float h, dh;
+		bell((s2 + g * x0) * invLoopScale, h, dh);
+		dh *= invLoopScale;
+		const float dphi = std::clamp(h + x0 * g * dh, -2.f, 1.f);
+		const float phi0 = x0 * h;
+		const float v0 = in - s2 - (g + 2.f) * x0 + k * phi0;
+		float sl;
+		const float sv = softSatWithSlope(v0 * invDL + dB, sl);
+		const float sig0 = dL * (sv - dSb) * invDSlope;
+		const float sig1 = std::clamp(sl * invDSlope, 0.f, 1.f);
+		const float B = g + 2.f - k * dphi;
+		const float gsB = g * sig1 * B;
+		x1 = (s1 + g * sig0 + gsB * x0) / (1.f + gsB);
+		x2 = s2 + g * x1;
+		fb = k * (phi0 + dphi * (x1 - x0));
+		s1 = 2.f * x1 - s1;
+		s2 = 2.f * x2 - s2;
+		xp = x1;
+	}
+
+	void updateDrive() {
+		driveOn = drive > 1.f;
+		if (!driveOn) return;
+		const float d = std::min(drive, 8.f);
+		pdGain = d * d;
+		pdClip = std::max(params.predistLevel, 1e-4f);
+	}
+
 	void updateCoefs() {
 		const double pi = 3.14159265358979323846;
 		os = params.oversample == 2 ? 2 : 1;
 		pitchRatio = std::exp2(params.pitchOffset / 1200.f);
-		const float scale = params.loopScale * (limit ? 1.f : std::max(params.loopScaleOff, 1e-3f));
+		const float scale = params.loopScale * (limit ? 1.f : std::max(params.loopScaleOff, 1e-3f))
+		                  * (dirty ? std::max(params.dirtyLoopScale, 1e-3f) : 1.f);
 		invLoopScale = 1.f / std::max(scale, 1e-3f);
 		loopAsym = std::clamp(params.loopAsym, -1.f, 1.f);
 		loopQuart = std::max(params.loopQuart, 0.f);
 		outClip = std::max(params.outClip, 1e-3f);
 		invOutClip = 1.f / outClip;
+		const float dClip = std::max(params.dirtyOutClip, 1e-3f);
+		dKnee = dClip * std::clamp(params.dirtyKnee, 0.f, 0.95f);
+		dRange = dClip - dKnee;
+		invDRange = 1.f / dRange;
+		dL = std::max(params.dirtyLevel, 1e-3f);
+		invDL = 1.f / dL;
+		dB = std::clamp(params.dirtyBias, -0.95f, 0.95f);
+		float slb;
+		dSb = softSatWithSlope(dB, slb);
+		invDSlope = 1.f / slb;
+		updateDrive();
 		dcR = 1.f - (float)(2.0 * pi * kDcBlockHz / sampleRate);
 		const double A = std::pow(10.0, params.shelfDb / 40.0);
 		const double hz = std::min((double)params.shelfHz, 0.45 * sampleRate);

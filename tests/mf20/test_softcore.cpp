@@ -457,6 +457,158 @@ static void test_no_start_from_silence() {
 	report(ok, "no_start_from_silence", d);
 }
 
+// ── Task 8: pre-filter drive, Dirty, HP taper ───────────────────────────────
+
+// Harmonic amplitudes h=1..nh of f0 in y[a, a+len) (Hann window, len = whole cycles).
+static std::vector<double> harmonicAmps(const std::vector<float>& y, int a, int len, double f0, double fs, int nh) {
+	std::vector<double> out;
+	for (int h = 1; h <= nh; ++h) {
+		double re = 0, im = 0;
+		const double w = 2.0 * kPi * h * f0 / fs;
+		for (int i = 0; i < len; ++i) {
+			const double win = 0.5 - 0.5 * std::cos(2.0 * kPi * i / len);
+			re += win * y[a + i] * std::cos(w * i);
+			im += win * y[a + i] * std::sin(w * i);
+		}
+		out.push_back(std::sqrt(re * re + im * im) * 4.0 / len);
+	}
+	return out;
+}
+
+// Open filter (HP 20 Hz, LP 10 kHz, peak 0), 220 Hz sine at -6 dBFS.
+static std::vector<float> openRun(float drive, bool dirty, float amp = 0.5f) {
+	const float fs = 48000.f;
+	mf20::SoftCore sc;
+	sc.setSampleRate(fs);
+	sc.setDrive(drive);
+	sc.setDirty(dirty);
+	sc.reset();
+	const auto hp = sc.hpSettings(20.f, 0.f);
+	const auto lp = sc.lpSettings(10000.f, 0.f);
+	std::vector<float> y(2 * (int)fs);
+	for (size_t i = 0; i < y.size(); ++i)
+		y[i] = sc.process(amp * (float)std::sin(2.0 * kPi * 220.0 * i / fs), hp.g, hp.k, lp.g, lp.k);
+	return y;
+}
+
+// Decision 2 / T14: Drive is a pre-filter hard clip; 30 dB of gain
+// (drive 8^(30/36)) on a -6 dBFS 220 Hz sine through the open filter gives
+// Arturia's THD plateau (30 +- 5 %, 7 harmonics) and no even harmonics.
+static void test_predist_hardclip() {
+	const std::vector<float> y = openRun(std::pow(8.f, 30.f / 36.f), false);
+	const auto h = harmonicAmps(y, 24000, 48000, 220.0, 48000.0, 7);
+	double e = 0;
+	for (int i = 1; i < 7; ++i) e += h[i] * h[i];
+	const double thd = 100.0 * std::sqrt(e) / h[0];
+	const double h2 = 20 * std::log10(h[1] / h[0] + 1e-30);
+	char d[96];
+	snprintf(d, sizeof d, "THD %.1f %%, H2 %.1f dB", thd, h2);
+	report(std::fabs(thd - 30.0) <= 5.0 && h2 < -60.0, "predist_hardclip", d);
+}
+
+// Drive 1 is exactly bypassed (T1-T4 can't move): bit-identical output.
+static void test_predist_unity() {
+	const std::vector<float> a = openRun(1.f, false, 1.5f);
+	mf20::SoftCore sc;
+	sc.setSampleRate(48000.f);
+	sc.reset();
+	const auto hp = sc.hpSettings(20.f, 0.f);
+	const auto lp = sc.lpSettings(10000.f, 0.f);
+	bool same = true;
+	for (size_t i = 0; i < a.size() && same; ++i)
+		same = a[i] == sc.process(1.5f * (float)std::sin(2.0 * kPi * 220.0 * i / 48000.0), hp.g, hp.k, lp.g, lp.k);
+	report(same, "predist_unity");
+}
+
+// Hot noise, swept cutoff, Limit off at knob 1, Dirty and drive 8: finite and bounded.
+static bool dirtyBoundedRun(int oversample, float drive, double& worstOut) {
+	const float fs = 48000.f;
+	mf20::SoftParams p;
+	p.oversample = oversample;
+	mf20::SoftCore sc;
+	sc.setSampleRate(fs);
+	sc.setParams(p);
+	sc.setLimit(false);
+	sc.setDirty(true);
+	sc.setDrive(drive);
+	sc.reset();
+	const float k = mf20::softKnobToK(1.f, false, p);
+	const auto hp = sc.hpSettings(20.f, 0.f);
+	Lcg rng(1234);
+	const int n = 10 * (int)fs;
+	bool ok = true;
+	worstOut = 0.0;
+	for (int i = 0; i < n; ++i) {
+		const double ph = std::fmod(i / (2.0 * fs), 1.0);
+		const double tri = ph < 0.5 ? 2 * ph : 2 - 2 * ph;
+		const float g = sc.cutoffToG((float)(20.0 * std::pow(1000.0, tri)));
+		const float y = sc.process(2.f * rng.next(), hp.g, hp.k, g, k);
+		if (!std::isfinite(y)) { ok = false; break; }
+		worstOut = std::fmax(worstOut, std::fabs((double)y));
+	}
+	return ok && worstOut < 4.0;
+}
+
+static void test_dirty_bounded() {
+	double w1 = 0, w2 = 0, w3 = 0;
+	bool ok1 = dirtyBoundedRun(1, 1.f, w1), ok2 = dirtyBoundedRun(2, 1.f, w2), ok3 = dirtyBoundedRun(2, 8.f, w3);
+	char d[128];
+	snprintf(d, sizeof d, "max |out| 1x %.3f, 2x %.3f, 2x drive 8 %.3f (limit 4)", w1, w2, w3);
+	report(ok1 && ok2 && ok3, "dirty_bounded", d);
+}
+
+// H7: Dirty adds even harmonics (closed filter, signal above the cutoff; the
+// fitted model reaches about -35 dB at -6 dBFS, Arturia -16), compresses the
+// open filter (output well below Clean at 0 dBFS) and stays clean at
+// -20 dBFS (Arturia: THD 0.0 %; the output clip's linear knee).
+static void test_dirty_character() {
+	const float fs = 48000.f;
+	auto closed = [&](bool dirty) {
+		mf20::SoftCore sc;
+		sc.setSampleRate(fs);
+		sc.setDirty(dirty);
+		sc.reset();
+		const auto hp = sc.hpSettings(20.f, 0.f);
+		const auto lp = sc.lpSettings(300.f, 0.f);
+		std::vector<float> y(2 * (int)fs);
+		for (size_t i = 0; i < y.size(); ++i)
+			y[i] = sc.process(0.5f * (float)std::sin(2.0 * kPi * 220.0 * i / fs), hp.g, hp.k, lp.g, lp.k);
+		const auto h = harmonicAmps(y, 24000, 48000, 220.0, fs, 3);
+		return 20 * std::log10(h[1] / h[0] + 1e-30);
+	};
+	const double h2c = closed(false), h2d = closed(true);
+	const auto yc = harmonicAmps(openRun(1.f, false, 1.f), 24000, 48000, 220.0, fs, 1);
+	const auto yd = harmonicAmps(openRun(1.f, true, 1.f), 24000, 48000, 220.0, fs, 1);
+	const double comp = 20 * std::log10(yd[0] / yc[0]);
+	const auto q = harmonicAmps(openRun(1.f, true, 0.1f), 24000, 48000, 220.0, fs, 7);
+	double e = 0;
+	for (int i = 1; i < 7; ++i) e += q[i] * q[i];
+	const double thdQuiet = 100.0 * std::sqrt(e) / q[0];
+	char d[160];
+	snprintf(d, sizeof d, "closed H2 clean %.1f dirty %.1f dB; open 0 dBFS dirty-clean %.1f dB; open -20 dBFS THD %.2f %%",
+	         h2c, h2d, comp, thdQuiet);
+	report(h2d > -45.0 && h2d - h2c > 40.0 && comp < -6.0 && thdQuiet < 1.0, "dirty_character", d);
+}
+
+// T11: the HP has its own taper (Arturia's HP oscillates from about 0.635,
+// Limit off) and, like the LP, can never self-oscillate with Limit on.
+static void test_hp_taper() {
+	mf20::SoftParams p;
+	const float kOn = mf20::softHpKnobToK(1.f, true, p);
+	const float kLp = mf20::softKnobToK(0.635f, false, p);
+	const float kHpOn = mf20::softHpKnobToK(0.62f, false, p), kHpOff = mf20::softHpKnobToK(0.65f, false, p);
+	bool mono = true;
+	float prev = -1.f;
+	for (int i = 0; i <= 1000; ++i) {
+		const float k = mf20::softHpKnobToK(i / 1000.f, false, p);
+		if (k < prev) mono = false;
+		prev = k;
+	}
+	char d[128];
+	snprintf(d, sizeof d, "k(1, limit) %.3f; k(0.62) %.3f k(0.65) %.3f; LP k(0.635) %.3f", kOn, kHpOn, kHpOff, kLp);
+	report(mono && kOn < 1.95f && kHpOn < 2.f && kHpOff > 2.f, "hp_taper", d);
+}
+
 int main() {
 	printf("== SoftCore ==\n");
 	test_softcore_linear_lp();
@@ -472,6 +624,11 @@ int main() {
 	test_limit_never_oscillates();
 	test_selfosc_sweep_survives();
 	test_no_start_from_silence();
+	test_predist_hardclip();
+	test_predist_unity();
+	test_dirty_bounded();
+	test_dirty_character();
+	test_hp_taper();
 	printf("%d passed, %d failed\n", sPassed, sFailed);
 	return sFailed > 0 ? 1 : 0;
 }
