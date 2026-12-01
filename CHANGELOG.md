@@ -2,6 +2,13 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
+## Unreleased
+
+- MF-20 has new OTA and Korg35 filter models.
+- The original MF-20 models are now called OTA classic and Korg35 classic; existing patches keep using them.
+- New MF-20 instances start on OTA.
+- MF-20 has a Limit resonance option for the new models.
+
 ## [2.5.1] — 2026-11-19
 
 - Fixed an issue where Vespid could blow up when its cutoff was modulated hard.
