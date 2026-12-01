@@ -102,6 +102,7 @@ NOINLINE wasp::WaspFilter::Out probe_wasp_core(wasp::WaspFilter& f, float in, fl
 
 #ifndef BENCH_ARM_PROBE
 #include <chrono>
+#include <initializer_list>
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -149,7 +150,7 @@ int main() {
 		printf("MF-20 %s one filter call: %.1f ns\n", k35 ? "K35" : "OTA", ns1);
 	}
 
-	for (int mask : {(int)wasp::kOutLp, wasp::kOutLp | wasp::kOutBp | wasp::kOutHp | wasp::kOutMix}) {
+	for (int mask : std::initializer_list<int>{wasp::kOutLp, wasp::kOutLp | wasp::kOutBp | wasp::kOutHp | wasp::kOutMix}) {
 		wasp::VoiceEngine eng;
 		eng.setSampleRate(48000.f);
 		eng.l.filt.setMode(wasp::kBritish);
