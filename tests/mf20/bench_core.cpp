@@ -28,6 +28,7 @@
  * disassembly: unconditional ones plus the one the branchy solver takes.
  */
 #include "../../src/mf20/engine.hpp"
+#include "../../src/mf20/SoftCore.hpp"
 #include "../../src/vespid/engine.hpp"
 
 #define NOINLINE __attribute__((noinline))
@@ -77,6 +78,13 @@ NOINLINE void probe_mf20_voice(Mf20Host& h, float inL, float inR, float* out) {
 	float hpRes = mf20::resTaper(e.hpResSlew.process(e.hpResTarget));
 	out[0] = processSide(h, e.hpFilter, e.lpFilter, inL, gHp, gLp, hpRes, lpRes);
 	out[1] = processSide(h, e.hpFilterR, e.lpFilterR, inR, gHp, gLp, hpRes, lpRes);
+}
+
+// One SoftCore stereo voice (L and R cores, HP->LP->clip at 2x, post), one host sample.
+NOINLINE void probe_soft_voice(mf20::SoftCore& l, mf20::SoftCore& r, float inL, float inR,
+                               float gHp, float kHp, float gLp, float kLp, float* out) {
+	out[0] = l.process(inL, gHp, kHp, gLp, kLp);
+	out[1] = r.process(inR, gHp, kHp, gLp, kLp);
 }
 
 // Mirrors Vespid::processVoice (smoothers + two Channels). mask: outputs selected.
@@ -148,6 +156,18 @@ int main() {
 		mf20::MF20Filter f; f.setMode(mode);
 		double ns1 = timeIt(N, [&] { for (int i = 0; i < N; i++) sink += probe_mf20_filter(f, x[i & M], 0.0491f, 0.7f).lp; });
 		printf("MF-20 %s one filter call: %.1f ns\n", k35 ? "K35" : "OTA", ns1);
+	}
+
+	{
+		mf20::SoftCore l, r;
+		mf20::SoftParams sp;
+		for (auto* c : {&l, &r}) { c->setSampleRate(48000.f); c->setParams(sp); c->reset(); }
+		const float gLp = l.cutoffToG(1000.f), gHp = l.cutoffToG(120.f);
+		const float kLp = mf20::softKnobToK(0.9f, false, sp), kHp = 0.f;
+		float o[2];
+		for (int i = 0; i < 100000; i++) probe_soft_voice(l, r, x[i & M], x[(i + 7) & M], gHp, kHp, gLp, kLp, o);
+		double ns = timeIt(N, [&] { for (int i = 0; i < N; i++) { probe_soft_voice(l, r, x[i & M], x[(i + 7) & M], gHp, kHp, gLp, kLp, o); sink += o[0]; } });
+		printf("MF-20 SoftCore stereo voice (2x, HP->LP, k=%.3f): %.1f ns/host sample\n", kLp, ns);
 	}
 
 	for (int mask : std::initializer_list<int>{wasp::kOutLp, wasp::kOutLp | wasp::kOutBp | wasp::kOutHp | wasp::kOutMix}) {
