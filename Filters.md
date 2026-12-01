@@ -34,16 +34,16 @@ Korg built it two ways: early units (1978–79) used a Korg-made chip, the **Kor
 
 ### How it works
 
-The signal passes through the **high-pass filter first, then the low-pass.** Sweeping them against each other opens a band or a notch, which is where a lot of the MS-20's vocal, wah-like sounds come from. Both filters self-oscillate cleanly at maximum resonance, so either can be played as a raw sine-ish voice.
+The signal passes through the **high-pass filter first, then the low-pass.** Sweeping them against each other opens a band or a notch, which is where a lot of the MS-20's vocal, wah-like sounds come from. Both filters self-oscillate cleanly at maximum resonance, so either can be played as a raw sine-ish voice. (OTA and Korg35 do so only with Limit resonance off.)
 
 The two cutoffs have independent knobs. To sweep them together the way the MS-20's shared cutoff modulation does, patch the **Total** cutoff input — it moves both at once, holding the band or notch shape while shifting it up and down.
 
 ### Controls
 
 - **HP Cutoff** — high-pass cutoff, default 120 Hz.
-- **HP Peak** — high-pass resonance. Self-oscillates at 100%.
+- **HP Peak** — high-pass resonance. Self-oscillates at 100% (OTA and Korg35 only with Limit resonance off).
 - **LP Cutoff** — low-pass cutoff, default 750 Hz.
-- **LP Peak** — low-pass resonance. Self-oscillates at 100%.
+- **LP Peak** — low-pass resonance. Self-oscillates at 100% (OTA and Korg35 only with Limit resonance off).
 - **Drive** — 1× to 8×. On OTA and Korg35, 1× is clean and raising it drives the input into hard clipping, up to 36 dB of gain. On the classic models, 1× is clean for OTA classic (a full-scale ±5 V signal already grazes the clipper in Korg35 classic), and raising it drives the input into soft clipping.
 
 ### I/O
@@ -57,7 +57,7 @@ Peak and Drive have no CV inputs: the MS-20 had no resonance modulation.
 
 - **Filter revision** — four models:
   - **OTA** — a newer model of the later LM13600 design. Clean, with the resonance rolling off as the level rises.
-  - **Korg35** — a newer model of the early chip. Dirtier, with strong even harmonics, a DC offset at high levels, and resonance that collapses quickly with level.
+  - **Korg35** — a newer model of the early chip. Dirtier, with strong even harmonics and resonance that collapses quickly with level.
   - **OTA classic** — the original MF-20 model of the LM13600 design (smoother, more open).
   - **Korg35 classic** — the original MF-20 model of the early chip (edgier, grittier distortion).
 - **Limit resonance** — on by default. Keeps OTA and Korg35 below self-oscillation; turn it off to let them oscillate. No effect on the classic models.

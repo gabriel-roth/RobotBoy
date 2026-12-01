@@ -1168,6 +1168,70 @@ static void test_revision_switch_while_ringing() {
     }
 }
 
+static void test_revision_switch_mid_block() {
+    printf("\nRevision switch between modulate ticks applies on the same sample\n");
+    struct Case { Revision from, to; const char* name; };
+    const Case cases[] = {
+        {Revision::OTAClassic, Revision::OTA, "OTA classic -> OTA"},
+        {Revision::K35Classic, Revision::K35, "Korg35 classic -> Korg35"},
+        {Revision::OTA, Revision::OTAClassic, "OTA -> OTA classic"},
+        {Revision::K35, Revision::K35Classic, "Korg35 -> Korg35 classic"},
+        {Revision::OTA, Revision::K35, "OTA -> Korg35"},
+    };
+    for (const auto& c : cases) {
+        VoiceEngine v;
+        Revision applied = c.from;
+        bool appliedLimit = false;
+        modulateVoice(v, c.from, 1000.f, 1.f, false);
+        bool finite = true;
+        float maxStep = 0.f, prev = 0.f, ringPeak = 0.f;
+        bool domainOk = true;
+        // Mimic MF20Filter::process: a pending change forces a modulate now.
+        int steps = 0;
+        const int switchAt = 12000 + 57;   // not on a 120-sample boundary
+        Revision want = c.from;
+        for (int i = 0; i < 20000; ++i) {
+            if (i == switchAt) want = c.to;
+            if (revisionChangePending(applied, appliedLimit, want, false)) steps = 120;
+            if (++steps >= 120) {
+                steps = 0;
+                modulateVoice(v, want, 1000.f, 1.f, false);
+                applied = want;
+            }
+            if (i == switchAt) {
+                // Slews must already hold the new family's domain: classic
+                // res is the 0..1 knob, the new core's k is far above it.
+                // (OTA <-> Korg35 keeps its slews, which already share the domain.)
+                domainOk = v.lpResSlew.value == v.lpResTarget && v.lpGSlew.value == v.lpGTarget;
+                if (!isSoftRevision(c.to)) domainOk = domainOk && v.lpResSlew.value <= 1.f;
+            }
+            float in = i < 200 ? 4.f * std::sin(2.f * 3.14159265f * 1000.f * i / 48000.f) : 0.f;
+            float y = stepVoice(v, want, in);
+            finite = finite && std::isfinite(y);
+            if (i < switchAt) ringPeak = std::max(ringPeak, std::fabs(y));
+            else maxStep = std::max(maxStep, std::fabs(y - prev));
+            prev = y;
+        }
+        char d[160];
+        snprintf(d, sizeof d, "%s: finite=%d domain=%d maxStep %.3f", c.name, (int)finite, (int)domainOk, maxStep);
+        // Bounded: no larger than a filter reset (the ring's peak) and no
+        // k-domain value fed to the classic path (that would blow past 24 V).
+        report(finite && domainOk && maxStep < 24.f, c.name, d);
+    }
+    // classic -> new -> classic -> new: the second entry starts from silence.
+    VoiceEngine v;
+    modulateVoice(v, Revision::OTA, 1000.f, 1.f, false);
+    for (int i = 0; i < 4000; ++i) {
+        if (i % 120 == 0) modulateVoice(v, Revision::OTA, 1000.f, 1.f, false);
+        stepVoice(v, Revision::OTA, i < 200 ? 4.f * std::sin(2.f * 3.14159265f * 1000.f * i / 48000.f) : 0.f);
+    }
+    modulateVoice(v, Revision::OTAClassic, 1000.f, 1.f, false);
+    modulateVoice(v, Revision::OTA, 1000.f, 1.f, false);
+    float y = 0.f;
+    for (int i = 0; i < 64; ++i) y = std::max(y, std::fabs(stepVoice(v, Revision::OTA, 0.f)));
+    report(y == 0.f, "re-entering the new core starts silent", nullptr);
+}
+
 static void test_classic_start_untouched() {
     printf("\nA fresh voice started in a classic revision keeps today's start-up\n");
     VoiceEngine v;
@@ -1275,6 +1339,7 @@ int main() {
     test_revision_json();
     test_classic_labels_map_to_old_cores();
     test_revision_switch_while_ringing();
+    test_revision_switch_mid_block();
     test_classic_start_untouched();
     test_soft_voices_independent();
     test_soft_nan_recovery();

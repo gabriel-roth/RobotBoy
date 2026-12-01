@@ -80,6 +80,9 @@ struct MF20Filter : Module {
 	// (JSON `_limit`) applies to the new revisions only.
 	mf20::Revision filterMode = mf20::kDefaultRevision;
 	bool limitResonance = mf20::kDefaultLimit;
+	// What modulate() last handed to the voices.
+	mf20::Revision appliedRevision = mf20::kDefaultRevision;
+	bool appliedLimit = mf20::kDefaultLimit;
 
 	MF20Filter() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -178,6 +181,8 @@ struct MF20Filter : Module {
 		bool totalCvConnected = inputs[TOTAL_CUTOFF_INPUT].isConnected();
 
 		const bool soft = mf20::isSoftRevision(filterMode);
+		appliedRevision = filterMode;
+		appliedLimit = limitResonance;
 		for (int c = 0; c < pool.activeVoices; c++) {
 			mf20::VoiceEngine& eng = pool.engines[c];
 			eng.sanitize();
@@ -252,6 +257,8 @@ struct MF20Filter : Module {
 		outputs[AUDIO_L_OUTPUT].setChannels(voices);
 		outputs[AUDIO_R_OUTPUT].setChannels(voices);
 
+		if (mf20::revisionChangePending(appliedRevision, appliedLimit, filterMode, limitResonance))
+			steps = modulationSteps;
 		if (++steps >= modulationSteps) {
 			steps = 0;
 			modulate();

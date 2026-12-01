@@ -19,6 +19,14 @@ inline constexpr float kSoftRefLevel = 0.2511886f;
 inline constexpr float kSoftInScale = 0.2f * kSoftRefLevel;          // volts -> internal
 inline constexpr float kSoftOutScale = 5.f / kSoftRefLevel;          // internal -> volts
 
+// True when the revision or Limit setting differs from what the voices were
+// last given, so the module must modulate on this very sample instead of
+// waiting up to 2.5 ms (the audio path would otherwise run the new core with
+// the old family's slews).
+inline bool revisionChangePending(Revision applied, bool appliedLimit, Revision want, bool wantLimit) {
+	return applied != want || appliedLimit != wantLimit;
+}
+
 // One polyphonic voice: the LP and HP filters for each stereo side, plus the
 // smoothers that slew their cutoff and resonance.
 struct VoiceEngine {
@@ -69,8 +77,10 @@ struct VoiceEngine {
 		if (r != active) {
 			const bool wasSoft = isSoftRevision(active), nowSoft = isSoftRevision(r);
 			if (nowSoft != wasSoft) {
+				// Either way the new core starts from silence: entering resets
+				// it, and leaving clears what it still holds.
+				resetSoft();
 				if (nowSoft) {
-					resetSoft();
 					snapPending = true;
 				} else if (ranSoft) {
 					// A voice that never ran the new core (the default is
@@ -142,7 +152,8 @@ struct VoiceEngine {
 	// Output saturation is the caller's.
 	float processSoft(bool right, float inVolts, const SoftGains& g, float drive) {
 		SoftCore& c = right ? softR : softL;
-		c.setDrive(drive < 1.001f ? 1.f : drive);
+		const float d = drive < 1.001f ? 1.f : drive;
+		if (d != c.getDrive()) c.setDrive(d);
 		return c.process(inVolts * kSoftInScale, g.gHp, g.kHp, g.gLp, g.kLp) * kSoftOutScale;
 	}
 
