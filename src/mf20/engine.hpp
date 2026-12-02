@@ -1,6 +1,7 @@
 #pragma once
 #include "MF20Filter.hpp"
 #include "SoftCore.hpp"
+#include "adaa_saturate.hpp"
 #include "revision_json.hpp"
 #include "../shared/dsp_utils.hpp"
 #include <algorithm>
@@ -65,6 +66,8 @@ struct VoiceEngine {
 	// directly (the classic resTaper does not apply). All g/k/settings are
 	// computed at modulate rate; per sample the cores only slew.
 	SoftCore softL, softR;
+	// Output saturator state per side (ADAA tier; not yet selected by the audio path).
+	AdaaSaturate adaaL, adaaR;
 
 	Revision revision() const { return active; }
 
@@ -194,6 +197,8 @@ struct VoiceEngine {
 	void resetSoft() {
 		softL.reset();
 		softR.reset();
+		adaaL.reset();
+		adaaR.reset();
 	}
 
 	void resetFilters() {
