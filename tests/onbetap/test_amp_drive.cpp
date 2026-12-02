@@ -78,8 +78,47 @@ static void test_full_5v_bounded() {
 	CHECK(a.process(4.f) == -a.process(-4.f));
 }
 
+// Riding the knob 0 -> 0.05 -> 0 over 100 ms with a 9 V sine, updated every
+// 2.5 ms modulate block with the module's 5 ms gain smoothing: no step. The
+// max sample-to-sample output change stays within 1.2x the input's own, and
+// once back at 0 the stage is bit-exact again.
+static void test_knob_ride_is_continuous() {
+	onbetap::AmpDrive a;
+	const float fs = 48000.f;
+	a.setAlpha(1.f - std::exp(-1.f / (0.005f * fs)));
+	const int block = 120, n = 4800, tail = 9600;
+	float prevX = 0.f, prevY = 0.f, maxDx = 0.f, maxDy = 0.f;
+	for (int i = 0; i < n + tail; i++) {
+		if (i % block == 0) {
+			float t = std::min(1.f, (float)i / n);
+			float knob = 0.05f * (1.f - std::fabs(2.f * t - 1.f));   // 0 -> 0.05 -> 0
+			a.setGain01(knob);
+		}
+		float x = 9.f * std::sin(kTwoPi * 100.f * i / fs);
+		float y = a.process(x);
+		if (i > 0) {
+			maxDx = std::max(maxDx, std::fabs(x - prevX));
+			maxDy = std::max(maxDy, std::fabs(y - prevY));
+		}
+		prevX = x; prevY = y;
+	}
+	std::printf("  knob ride 0-0.05-0, 9 V: max out step %.4f, in step %.4f\n", maxDy, maxDx);
+	CHECK(maxDy <= 1.2f * maxDx);
+	CHECK(!a.active);
+	const float xs[] = {0.f, -0.f, 1e-40f, 9.f, -9.f, 0.3f};
+	for (float x : xs) {
+		float y = a.process(x);
+		CHECK(std::memcmp(&x, &y, sizeof x) == 0);
+	}
+	// The ride's start: just above 0 the output barely differs from the input.
+	onbetap::AmpDrive b;
+	b.setGain01(1e-4f);
+	CHECK(std::fabs(b.process(9.f) - 9.f) < 0.01f);
+}
+
 int main() {
 	test_zero_is_bit_exact();
+	test_knob_ride_is_continuous();
 	test_full_small_signal_gain();
 	test_full_5v_bounded();
 	if (failures) {

@@ -99,7 +99,7 @@ struct Onbetap : Module {
 		configParam(DRIVE_PARAM, 0.f, 1.f, 0.f, "Drive", "%", 0.f, 100.f);
 		configParam(DRIVE_CV_PARAM, -1.f, 1.f, 1.f, "Drive CV", "x");
 		configParam(AMP_DRIVE_PARAM, 0.f, 1.f, 0.f, "Amp drive", "%", 0.f, 100.f);
-		configParam(AMP_DRIVE_CV_PARAM, -1.f, 1.f, 0.f, "Amp drive CV", "x");
+		configParam(AMP_DRIVE_CV_PARAM, -1.f, 1.f, 1.f, "Amp drive CV", "x");
 		configSwitch(MODE_PARAM, 0.f, 4.f, 0.f, "Mode",
 		             {"Lowpass", "Bandpass", "Highpass", "Notch", "Peak"});
 
@@ -210,8 +210,9 @@ struct Onbetap : Module {
 			float amp = ampKnob;
 			if (ampCvConnected)
 				amp += ampAtten * inputs[AMP_DRIVE_INPUT].getPolyVoltage(c) * 0.1f;
-			v.l.amp.setGain01(amp);   // clamps to [0, 1]
-			v.r.amp.setGain01(amp);
+			float ampGain = onbetap::AmpDrive::gainFor(amp);   // clamps to [0, 1]
+			v.l.amp.setGainTarget(ampGain);
+			v.r.amp.setGainTarget(ampGain);
 
 			// Character: integrator mismatch and a cutoff-scaled node offset.
 			if (vintageDrift) {
