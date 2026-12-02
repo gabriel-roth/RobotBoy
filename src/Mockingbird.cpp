@@ -25,8 +25,9 @@ static constexpr int kControlBlock = 32;
 static constexpr double kHoldSeconds = 0.5;
 // Edits coalesce into one history step once nothing has changed for this long
 static constexpr double kHistorySeconds = 0.5;
-// EDIT still counts as turned by hand this long after a drag ends or a scroll
-static constexpr double kTurnGrace = 0.15;
+// After EDIT is set without a turn, moves this soon re-reference instead of
+// editing, so the flag can be raised before the value lands
+static constexpr double kRereferenceSeconds = 0.05;
 
 static const int kStepsPerBarChoices[] = {1, 2, 3, 4, 6, 8, 12, 16};
 // Longest recording a patch may claim, in seconds
@@ -187,8 +188,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	shapes::EditMode holdMode = shapes::EditMode::Chromatic;
 	double stillSeconds = 0.0;
 	double lastEdit = 0.5;
-	double turnGrace = 0.0;
-	uint32_t seenTouches = 0;
+	double rereferenceLeft = 0.0;
 	dsp::BooleanTrigger downButton, upButton, leftButton, rightButton, endButton;
 	int controlCount = 0;
 	int sincePublish = 0;
@@ -209,10 +209,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 	Take pending;
 	bool pendingHasTake = false;
 	bool pendingClearsUndo = false;  // a patch load starts without a menu Undo
-	// UI to audio thread: EDIT is being dragged; a drag ended or a scroll
-	// (touches); EDIT moved without a turn (Initialize, a patch load)
-	std::atomic<bool> editDragging{false};
-	std::atomic<uint32_t> editTouches{0};
+	// UI to audio thread: EDIT is being set without a turn (Initialize, a
+	// typed value, a patch or undo restoring the module)
 	std::atomic<bool> rereference{false};
 	// Menu requests: Undo, and the rebuilds (1 untrimmed, 2 raw)
 	std::atomic<bool> undoRequest{false};
@@ -239,6 +237,24 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// Footer message: the UI writes it, the display reads it
 	shapes::ScreenMessage<kMessageChars> message;
 
+	// EDIT set from its context menu or by a double click (reset) isn't a turn
+	struct EditQuantity : ParamQuantity {
+		void flag() {
+			if (Mockingbird* m = dynamic_cast<Mockingbird*>(module))
+				m->rereference.store(true);
+		}
+		void setDisplayValueString(std::string text) override {
+			flag();
+			ParamQuantity::setDisplayValueString(text);
+			flag();
+		}
+		void reset() override {
+			flag();
+			ParamQuantity::reset();
+			flag();
+		}
+	};
+
 	Mockingbird() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		configButton(RECORD_PARAM, "Record");
@@ -248,7 +264,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		configButton(REVERSE_PARAM, "Reverse");
 		// Randomizing either would pick or rewrite a step
 		configParam(SELECT_PARAM, 0.f, 1.f, 0.5f, "Select")->randomizeEnabled = false;
-		configParam(EDIT_PARAM, 0.f, 1.f, 0.5f, "Edit")->randomizeEnabled = false;
+		configParam<EditQuantity>(EDIT_PARAM, 0.f, 1.f, 0.5f, "Edit")->randomizeEnabled = false;
 		configButton(DOWN_PARAM, "Down");
 		configButton(UP_PARAM, "Up");
 		configSwitch(MODE_PARAM, 0, 2, 1, "Edit mode", {"Continuous", "Chromatic", "Matching"});
@@ -288,8 +304,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 	// Settings go back to their defaults; the sequence is content, so it stays
 	void onReset(const ResetEvent& e) override {
+		// EDIT goes back to the middle: not a turn
+		rereference.store(true);
 		Module::onReset(e);
-		// EDIT went back to the middle: not a turn
 		rereference.store(true);
 		recordButtons = Buttons::Latch;
 		reverseButton = Buttons::Press;
@@ -571,19 +588,12 @@ struct Mockingbird : Module, MenuUndoFilter {
 		shapes::StepSequence& s = cur.seq;
 		double editKnobPos = params[EDIT_PARAM].getValue();
 		lastEdit = editKnobPos;
-		// Only a hand on the knob edits: an undone knob move, a typed value or
-		// Initialize just re-references. MetaModule's knobs are always a hand.
-		bool turning = true;
-#ifndef METAMODULE
-		uint32_t touches = editTouches.load(std::memory_order_relaxed);
-		if (touches != seenTouches) {
-			seenTouches = touches;
-			turnGrace = kTurnGrace;
-		}
-		turning = editDragging.load(std::memory_order_relaxed) || turnGrace > 0.0;
-		turnGrace -= dt;
-#endif
-		bool notTurned = rereference.exchange(false) || !turning;
+		// Any other move is a turn (a mouse, a MIDI mapping, MetaModule's
+		// knob): the EditKnob deadband keeps jitter out
+		if (rereference.exchange(false))
+			rereferenceLeft = kRereferenceSeconds;
+		bool notTurned = rereferenceLeft > 0.0;
+		rereferenceLeft -= dt;
 		bool down = downButton.process(button(DOWN_PARAM));
 		bool up = upButton.process(button(UP_PARAM));
 		bool left = leftButton.process(button(SHIFT_LEFT_PARAM));
@@ -802,6 +812,13 @@ struct Mockingbird : Module, MenuUndoFilter {
 		return n;
 	}
 
+	// Params restored from a patch, a preset or an undo step aren't turns
+	void fromJson(json_t* rootJ) override {
+		rereference.store(true);
+		Module::fromJson(rootJ);
+		rereference.store(true);
+	}
+
 	void dataFromJson(json_t* rootJ) override {
 		recordButtons = (Buttons) intOf(rootJ, "recordButtons", 0, 1, 0);
 		reverseButton = (Buttons) intOf(rootJ, "reverseButton", 0, 1, 1);
@@ -931,18 +948,11 @@ struct SequenceChangeAction : history::ModuleAction {
 };
 
 // EDIT is relative: where the knob sits is worth nothing to undo, so its
-// moves leave no history, and the module only edits while a hand is on it
+// moves leave no history
 struct EditKnobWidget : RoundBlackKnob {
 	EditKnobWidget() {
 		// The module reads exactly where the hand put it, with no glide after
 		smooth = false;
-	}
-	Mockingbird* mockingbird() {
-		return dynamic_cast<Mockingbird*>(module);
-	}
-	void touched() {
-		if (Mockingbird* m = mockingbird())
-			m->editTouches.fetch_add(1);
 	}
 	// Takes back the ParamChange the knob just pushed
 	void dropParamChange() {
@@ -956,24 +966,12 @@ struct EditKnobWidget : RoundBlackKnob {
 		h->actionIndex--;
 		delete pc;
 	}
-	void onDragStart(const DragStartEvent& e) override {
-		RoundBlackKnob::onDragStart(e);
-		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
-			if (Mockingbird* m = mockingbird())
-				m->editDragging.store(true);
-	}
 	void onDragEnd(const DragEndEvent& e) override {
 		RoundBlackKnob::onDragEnd(e);
-		if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
-			if (Mockingbird* m = mockingbird())
-				m->editDragging.store(false);
-			touched();
-		}
 		dropParamChange();
 	}
 	void onHoverScroll(const HoverScrollEvent& e) override {
 		RoundBlackKnob::onHoverScroll(e);
-		touched();
 		dropParamChange();
 	}
 	void onDoubleClick(const DoubleClickEvent& e) override {
