@@ -5,7 +5,7 @@
  *
  * Chain (hypotheses H2/H5/H6):
  *   [2x up] -> HP section (output HP + c·BP) -> LP section -> output soft clip
- *   -> [2x down] -> DC block -> low shelf.
+ *   [-> output saturation, High/Ultra] -> [2x down] -> DC block -> low shelf.
  *
  * Each filter section is the OTA state-variable structure of MF20Filter,
  *   x1 = s1 + g·(in - x2 - 2·x1 + fb),  x2 = s2 + g·x1   (x1 = BP, x2 = LP)
@@ -40,6 +40,7 @@
 #include <cmath>
 #include <algorithm>
 #include "../shared/halfband.hpp"
+#include "../shared/dsp_utils.hpp"
 
 namespace mf20 {
 
@@ -224,6 +225,13 @@ public:
 		ditherSign = 1.f;
 		dcX = dcY = 0.f;
 		sh1 = sh2 = 0.f;
+		resetResamplers();
+	}
+
+	/** Clears only the halfband rings: after an internal-rate change the
+	    filter and post states carry on (a self-oscillating loop keeps
+	    ringing) while the resamplers restart. */
+	void resetResamplers() {
 		up.reset();
 		down.reset();
 		up4.reset();
@@ -283,6 +291,19 @@ public:
 		updateDrive();
 	}
 	float getDrive() const { return drive; }
+
+	/** Output saturation at the internal rate (the higher Quality tiers):
+	    robotboy::outputSaturate's curve (identity to 8 V, knee to 11.7 V)
+	    applied after the output clip, before decimation, with unitVolts
+	    volts per internal unit. 0 = off (the default; the caller then
+	    saturates at the host rate). Rational knee: no libm, one divide only
+	    above the knee. */
+	void setOutputSaturation(float unitVolts) {
+		satOn = unitVolts > 0.f;
+		satScale = satOn ? unitVolts : 1.f;
+		invSatScale = 1.f / satScale;
+		satKnee = 8.f * invSatScale;
+	}
 
 	/** Internal (oversampled) rate. */
 	float internalRate() const { return sampleRate * (float)os; }
@@ -484,6 +505,8 @@ private:
 	bool selfStart = false;
 	float ditherSign = 1.f;
 	bool dirty = false;
+	bool satOn = false;
+	float satScale = 1.f, invSatScale = 1.f, satKnee = 8.f;
 	float invLoopScale = 1.f, loopAsym = 0.f, loopQuart = 0.f;
 	float outClip = 1.f, invOutClip = 1.f;
 	// Dirty: integrator-input saturation σ(v) = L·(S(v/L + b) - S(b))/S'(b), S = softSat
@@ -530,7 +553,9 @@ private:
 	}
 
 	float stage(float in, float gHp, float kHp, float gLp, float kLp) {
-		return processClip(processLP(processHP(in, gHp, kHp), gLp, kLp));
+		const float y = processClip(processLP(processHP(in, gHp, kHp), gLp, kLp));
+		if (!satOn || std::fabs(y) <= satKnee) return y;
+		return robotboy::outputSaturate(y * satScale) * invSatScale;
 	}
 
 	/** Feedback gain curve h(u) = 1/(1 + u² + a·u|u| + q·u⁴) and dh/du. One divide. */

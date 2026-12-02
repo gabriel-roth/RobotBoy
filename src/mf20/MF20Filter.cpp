@@ -83,7 +83,6 @@ struct MF20Filter : Module {
 	// Quality of the new revisions (JSON `_quality`).
 	mf20::Quality quality = mf20::kDefaultQuality;
 	mf20::Quality appliedQuality = mf20::kDefaultQuality;
-	bool rWasConnected = false;
 	// What modulate() last handed to the voices.
 	mf20::Revision appliedRevision = mf20::kDefaultRevision;
 	bool appliedLimit = mf20::kDefaultLimit;
@@ -263,14 +262,16 @@ struct MF20Filter : Module {
 
 	void process(const ProcessArgs& args) override {
 		int voices = std::max({1, inputs[AUDIO_L_INPUT].getChannels(), inputs[AUDIO_R_INPUT].getChannels()});
-		const bool voicesJoined = voices > pool.activeVoices;
+		// Joining voices modulate at once in the new revisions (their Quality
+		// and g); the classic revisions keep their usual block timing.
+		const bool voicesJoined = voices > pool.activeVoices && mf20::isSoftRevision(filterMode);
 		pool.setVoices(voices);
 		outputs[AUDIO_L_OUTPUT].setChannels(voices);
 		outputs[AUDIO_R_OUTPUT].setChannels(voices);
 
 		if (voicesJoined
 		    || mf20::revisionChangePending(appliedRevision, appliedLimit, filterMode, limitResonance)
-		    || mf20::qualityChangePending(appliedQuality, quality))
+		    || (mf20::isSoftRevision(filterMode) && mf20::qualityChangePending(appliedQuality, quality)))
 			steps = modulationSteps;
 		if (++steps >= modulationSteps) {
 			steps = 0;
@@ -282,26 +283,21 @@ struct MF20Filter : Module {
 		clipThresh = clipThreshSlew.process(clipThreshTarget);
 		fbThresh = fbThreshSlew.process(fbThreshTarget);
 		bool rConnected = inputs[AUDIO_R_INPUT].isConnected();
-		if (rConnected && !rWasConnected)
-			for (auto& e : pool.engines) e.adaaR.reset();
-		rWasConnected = rConnected;
 
 		const bool soft = mf20::isSoftRevision(filterMode);
 		// Drive in the new revisions is the core's pre-filter clip (1x..8x).
 		const float softDrive = driveSqrt * driveSqrt;
-		const bool adaa = mf20::qualityAdaa(quality);
 		for (int c = 0; c < voices; c++) {
 			mf20::VoiceEngine& eng = pool.engines[c];
 			if (soft) {
 				const auto g = eng.softSlew();
-				float rawL = eng.processSoft(false, inputs[AUDIO_L_INPUT].getPolyVoltage(c), g, softDrive);
-				float outL = adaa ? eng.adaaL.process(rawL) : robotboy::outputSaturate(rawL);
+				float outL = robotboy::outputSaturate(
+					eng.processSoft(false, inputs[AUDIO_L_INPUT].getPolyVoltage(c), g, softDrive));
 				outputs[AUDIO_L_OUTPUT].setVoltage(outL, c);
 				float outR = outL;
-				if (rConnected) {
-					float rawR = eng.processSoft(true, inputs[AUDIO_R_INPUT].getPolyVoltage(c), g, softDrive);
-					outR = adaa ? eng.adaaR.process(rawR) : robotboy::outputSaturate(rawR);
-				}
+				if (rConnected)
+					outR = robotboy::outputSaturate(
+						eng.processSoft(true, inputs[AUDIO_R_INPUT].getPolyVoltage(c), g, softDrive));
 				outputs[AUDIO_R_OUTPUT].setVoltage(outR, c);
 				continue;
 			}
@@ -367,7 +363,7 @@ struct MF20FilterWidget : ModuleWidget {
 					module->filterMode = mf20::revisionFromMenuIndex(i);
 				});
 			}));
-		// OTA and Korg35 only.
+		// Quality: shown for OTA and Korg35 only.
 		if (mf20::isSoftRevision(module->filterMode))
 			menu->addChild(createIndexSubmenuItem("Quality",
 				{"Standard", "High (more CPU)", "Ultra (most CPU)"},

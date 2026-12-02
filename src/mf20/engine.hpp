@@ -1,7 +1,6 @@
 #pragma once
 #include "MF20Filter.hpp"
 #include "SoftCore.hpp"
-#include "adaa_saturate.hpp"
 #include "revision_json.hpp"
 #include "../shared/dsp_utils.hpp"
 #include <algorithm>
@@ -62,15 +61,14 @@ struct VoiceEngine {
 	bool softDirty = false;
 	bool softLimit = true;
 
-	// New revisions (OTA, Korg35): one SoftCore per stereo side. It runs 2x
-	// internally with about 11.5 host samples of latency from its halfbands;
-	// that is not compensated. In these revisions lpGSlew/hpGSlew carry the
+	// New revisions (OTA, Korg35): one SoftCore per stereo side. It runs at
+	// 2x, 4x or 8x internally (the Quality tier); its halfbands add latency
+	// (about 11.5 host samples at 2x, a little more at 4x and 8x) that is
+	// not compensated. In these revisions lpGSlew/hpGSlew carry the
 	// core's g (internal rate) and lpResSlew/hpResSlew its loop gain k
 	// directly (the classic resTaper does not apply). All g/k/settings are
 	// computed at modulate rate; per sample the cores only slew.
 	SoftCore softL, softR;
-	// Output saturator state per side (ADAA tier; not yet selected by the audio path).
-	AdaaSaturate adaaL, adaaR;
 
 	Revision revision() const { return active; }
 
@@ -156,8 +154,11 @@ struct VoiceEngine {
 	}
 
 	// One host sample of one side, in volts, through the Drive clip (drive
-	// 1..8, the knob value; at 1 the stage is bypassed) and the filter.
-	// Output saturation is the caller's.
+	// 1..8, the knob value; at 1 the stage is bypassed) and the filter. At 4x
+	// and 8x the core also saturates its output at the internal rate; the
+	// caller's host-rate outputSaturate stays as the safety ceiling (it acts
+	// only above 8 V: the bass shelf's lift, and peaks the core has already
+	// bent past its knee).
 	float processSoft(bool right, float inVolts, const SoftGains& g, float drive) {
 		SoftCore& c = right ? softR : softL;
 		const float d = drive < 1.001f ? 1.f : drive;
@@ -178,30 +179,37 @@ struct VoiceEngine {
 		resetFilters();
 		resetSoft();
 		freshStart = true;
+		ranSoft = false;  // the cores are clean: entering a classic revision needs no reset or snap
 		lpGSlew.reset(lpGTarget = kDefaultLpG);
 		hpGSlew.reset(hpGTarget = kDefaultHpG);
 		lpResSlew.reset(lpResTarget = kDefaultRes);
 		hpResSlew.reset(hpResTarget = kDefaultRes);
 	}
 
-	/** Internal rate of both soft cores (1, 2, 4 or 8; else 2). The cores are
-	    reset only if the rate actually changes. */
+	/** Internal rate of both soft cores (1, 2, 4 or 8; else 2); 4x and 8x
+	    also saturate the output inside the core. On a change only the
+	    resamplers restart: the filter and post states carry on, so a
+	    self-oscillating filter keeps ringing through the switch. */
 	void setSoftOversample(int os) {
 		SoftParams p = softL.getParams();
 		if (os != 1 && os != 4 && os != 8) os = 2;
 		if (p.oversample == os) return;
 		p.oversample = os;
-		softL.setParams(p);
-		softR.setParams(p);
-		resetSoft();
-		snapPending = true;  // g depends on the internal rate: jump the slews at the next finishModulate
+		const float sat = os > 2 ? kSoftOutScale : 0.f;
+		for (SoftCore* c : {&softL, &softR}) {
+			c->setParams(p);
+			c->setOutputSaturation(sat);
+			c->resetResamplers();
+		}
+		// g depends on the internal rate: jump the slews at the next
+		// finishModulate. A classic voice (or one that hasn't run the new
+		// core yet) keeps its own slews; entering a new revision snaps them.
+		if (isSoftRevision(active) && ranSoft) snapPending = true;
 	}
 
 	void resetSoft() {
 		softL.reset();
 		softR.reset();
-		adaaL.reset();
-		adaaR.reset();
 	}
 
 	void resetFilters() {

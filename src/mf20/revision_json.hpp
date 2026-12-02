@@ -50,7 +50,7 @@ inline int revisionToMenuIndex(Revision r) {
 }
 
 // Quality of the new revisions (`_quality`): the internal rate of the filter
-// core and whether the output saturator is anti-aliased. Absent or unknown
+// core (High and Ultra also saturate the output inside it). Absent or unknown
 // loads as Standard.
 enum class Quality { Standard = 0, High = 1, Ultra = 2 };
 
@@ -69,7 +69,5 @@ inline int qualityOversample(Quality q) {
 		default: return 2;
 	}
 }
-
-inline bool qualityAdaa(Quality q) { return q != Quality::Standard; }
 
 } // namespace mf20

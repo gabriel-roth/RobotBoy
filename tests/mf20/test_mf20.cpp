@@ -13,6 +13,8 @@
 #include <cstdio>
 #include <cassert>
 #include <cfloat>
+#include <vector>
+#include <algorithm>
 
 using mf20::resTaper;
 using mf20::VoiceEngine;
@@ -1336,18 +1338,15 @@ static void test_quality_json() {
     report(mf20::kDefaultQuality == Quality::Standard, "default is Standard");
     report(mf20::qualityOversample(Quality::Standard) == 2 && mf20::qualityOversample(Quality::High) == 4 &&
            mf20::qualityOversample(Quality::Ultra) == 8, "oversample 2/4/8");
-    report(!mf20::qualityAdaa(Quality::Standard) && mf20::qualityAdaa(Quality::High) && mf20::qualityAdaa(Quality::Ultra),
-           "ADAA on High and Ultra");
     report(mf20::qualityChangePending(Quality::Standard, Quality::High) && !mf20::qualityChangePending(Quality::High, Quality::High),
            "qualityChangePending");
 }
 
 // One voice as the module drives it: quality applied at modulate rate (forced
-// on the sample a change is pending), output through the tier's saturator.
-static float qualityStep(VoiceEngine& v, Quality q, float in) {
+// on the sample a change is pending), output through the host-rate ceiling.
+static float qualityStep(VoiceEngine& v, Quality, float in) {
     const auto g = v.softSlew();
-    float raw = v.processSoft(false, in, g, 1.f);
-    return mf20::qualityAdaa(q) ? v.adaaL.process(raw) : robotboy::outputSaturate(raw);
+    return robotboy::outputSaturate(v.processSoft(false, in, g, 1.f));
 }
 static void qualityModulate(VoiceEngine& v, Quality q, float hz) {
     v.applyRevision(Revision::K35, true, 48000.f);
@@ -1421,6 +1420,168 @@ static void test_quality_poly16() {
     report(finite && peak > 0.1f && peak < 12.f, "16 voices x 1 s finite and bounded");
 }
 
+// One soft voice at a Quality tier, open filter (LP 20 kHz, HP 20 Hz, Peak 0,
+// Limit on), as the module drives it: modulate every 120 samples, host-rate
+// outputSaturate after the core. Returns the last n of total samples.
+static std::vector<float> runQualityOpen(Revision rev, Quality q, float amp, float hz, int total, int n,
+                                         bool coreSat = true) {
+    VoiceEngine v;
+    auto mod = [&] {
+        v.setSoftOversample(mf20::qualityOversample(q));
+        if (!coreSat) v.softL.setOutputSaturation(0.f);
+        v.applyRevision(rev, true, 48000.f);
+        v.modulateSoft(20000.f, 20.f, 0.f, 0.f);
+        v.finishModulate();
+    };
+    std::vector<float> out;
+    for (int i = 0; i < total; ++i) {
+        if (i % 120 == 0) mod();
+        const float x = amp * (float)std::sin(2.0 * 3.14159265358979 * hz * (double)i / 48000.0);
+        const float y = qualityStep(v, q, x);
+        if (i >= total - n) out.push_back(y);
+    }
+    return out;
+}
+
+static double rmsDb(const std::vector<float>& y) {
+    double acc = 0;
+    for (float v : y) acc += (double)v * v;
+    return 10.0 * std::log10(acc / y.size() + 1e-30);
+}
+
+static void test_quality_hf_level() {
+    printf("\nQuality: High/Ultra keep the top end of a quiet signal\n");
+    // 0.5 V = -20 dBFS-equivalent (5 V = 0 dBFS), far below the 8 V knee.
+    // 10 kHz: within 0.3 dB. 15 kHz: no loss beyond 0.3 dB; the faster core
+    // itself is up to 0.8 dB brighter there (the 2x core's bilinear warp
+    // steepens the open LP's slope above its 12.5 kHz ceiling), so the
+    // saturator's own share is checked separately: bit-transparent.
+    bool ok = true, transparent = true;
+    char d[400];
+    int len = 0;
+    for (Revision rev : {Revision::OTA, Revision::K35})
+        for (float hz : {10000.f, 15000.f}) {
+            const double s = rmsDb(runQualityOpen(rev, Quality::Standard, 0.5f, hz, 24000, 9600));
+            const double h = rmsDb(runQualityOpen(rev, Quality::High, 0.5f, hz, 24000, 9600));
+            const double u = rmsDb(runQualityOpen(rev, Quality::Ultra, 0.5f, hz, 24000, 9600));
+            const double hi = hz < 12000.f ? 0.3 : 1.0;
+            for (double t : {h, u})
+                if (t - s < -0.3 || t - s > hi) ok = false;
+            len += snprintf(d + len, sizeof d - len, "%s %gk: H %+.2f U %+.2f dB; ",
+                            rev == Revision::OTA ? "OTA" : "K35", hz / 1000.f, h - s, u - s);
+            for (Quality q : {Quality::High, Quality::Ultra})
+                if (runQualityOpen(rev, q, 0.5f, hz, 24000, 9600) != runQualityOpen(rev, q, 0.5f, hz, 24000, 9600, false))
+                    transparent = false;
+        }
+    printf("    %s\n", d);
+    report(ok, "10 kHz within 0.3 dB of Standard, 15 kHz no more than 0.3 dB down", d);
+    report(transparent, "in-core saturation leaves a 0.5 V signal bit-identical");
+}
+
+// Strongest non-harmonic bin below 20 kHz relative to the fundamental (dB),
+// 4800-sample DFT (10 Hz bins, 4.1 kHz = 410 cycles exactly).
+static double worstAliasRelDb(const std::vector<float>& y) {
+    const int N = 4800;
+    auto bin = [&](int k) {
+        double re = 0, im = 0;
+        for (int n = 0; n < N; ++n) {
+            const double a = 2 * 3.14159265358979 * (double)((long long)k * n % N) / N;
+            re += y[n] * std::cos(a);
+            im -= y[n] * std::sin(a);
+        }
+        return std::sqrt(re * re + im * im);
+    };
+    const double fund = bin(410);
+    double worst = 0;
+    for (int k = 1; k < 2000; ++k)
+        if (k % 410 != 0) worst = std::max(worst, bin(k));
+    return 20.0 * std::log10(worst / fund + 1e-30);
+}
+
+static void test_quality_hot_alias() {
+    printf("\nQuality: hot 4.1 kHz tone aliases less at High\n");
+    // 14 V into an open filter: the output runs well past the 8 V knee.
+    bool ok = true;
+    char d[200];
+    int len = 0;
+    for (Revision rev : {Revision::OTA, Revision::K35}) {
+        const auto ys = runQualityOpen(rev, Quality::Standard, 14.f, 4100.f, 14400, 4800);
+        const auto yh = runQualityOpen(rev, Quality::High, 14.f, 4100.f, 14400, 4800);
+        float pk = 0.f;
+        for (float v : ys) pk = std::max(pk, std::fabs(v));
+        const double as = worstAliasRelDb(ys), ah = worstAliasRelDb(yh);
+        if (!(ah <= as - 3.0)) ok = false;
+        if (rev == Revision::OTA && !(pk > 8.5f)) ok = false;  // Korg35's Dirty clip keeps it lower
+        len += snprintf(d + len, sizeof d - len, "%s peak %.1f V, Standard %.1f dB, High %.1f dB; ",
+                        rev == Revision::OTA ? "OTA" : "K35", pk, as, ah);
+    }
+    printf("    %s\n", d);
+    report(ok, "strongest alias at High at least 3 dB below Standard", d);
+}
+
+static void test_quality_switch_keeps_oscillation() {
+    printf("\nQuality switch while self-oscillating (Limit off)\n");
+    bool ok = true;
+    char d[400];
+    int len = 0;
+    for (Revision rev : {Revision::OTA, Revision::K35}) {
+        VoiceEngine v;
+        Quality q = Quality::Standard;
+        auto mod = [&] {
+            v.setSoftOversample(mf20::qualityOversample(q));
+            v.applyRevision(rev, false, 48000.f);
+            v.modulateSoft(1000.f, 20.f, 1.f, 0.f);
+            v.finishModulate();
+        };
+        const int win = 960;  // 20 ms
+        const int sw[] = {48000, 72000};
+        const Quality to[] = {Quality::Ultra, Quality::High};
+        std::vector<float> y;
+        bool finite = true;
+        float peak = 0.f;
+        for (int i = 0; i < 96000; ++i) {
+            bool force = false;
+            for (int j = 0; j < 2; ++j)
+                if (i == sw[j]) { q = to[j]; force = true; }
+            if (force || i % 120 == 0) mod();
+            const float o = qualityStep(v, q, 0.f);
+            finite = finite && std::isfinite(o);
+            peak = std::max(peak, std::fabs(o));
+            y.push_back(o);
+        }
+        len += snprintf(d + len, sizeof d - len, "%s:", rev == Revision::OTA ? "OTA" : "K35");
+        for (int j = 0; j < 2; ++j) {
+            const std::vector<float> before(y.begin() + sw[j] - win, y.begin() + sw[j]);
+            const std::vector<float> after(y.begin() + sw[j], y.begin() + sw[j] + win);
+            const double b = rmsDb(before), a = rmsDb(after);
+            if (!(b > -20.0 && std::fabs(a - b) <= 3.0)) ok = false;
+            len += snprintf(d + len, sizeof d - len, " %.1f->%.1f dB", b, a);
+        }
+        len += snprintf(d + len, sizeof d - len, " peak %.2f V; ", peak);
+        if (!finite || peak > 11.7f) ok = false;
+    }
+    printf("    %s\n", d);
+    report(ok, "Standard->Ultra->High: rms within 3 dB in the 20 ms after each switch, bounded", d);
+}
+
+static void test_quality_classic_untouched() {
+    printf("\nQuality on a classic voice\n");
+    // A patch loaded as Korg35 classic with Quality Ultra: the module applies
+    // Quality before the revision. The classic slews must not jump.
+    VoiceEngine a, b;
+    bool same = true;
+    for (int i = 0; i < 4800; ++i) {
+        if (i % 120 == 0) {
+            b.setSoftOversample(8);
+            modulateVoice(a, Revision::K35Classic, 2000.f, 0.6f);
+            modulateVoice(b, Revision::K35Classic, 2000.f, 0.6f);
+        }
+        const float x = 0.5f * (float)std::sin(0.05 * i);
+        same = same && stepVoice(a, Revision::K35Classic, x) == stepVoice(b, Revision::K35Classic, x);
+    }
+    report(same, "Korg35 classic output bit-identical with Quality Ultra applied");
+}
+
 int main() {
     printf("MF20Filter test suite\n");
     printf("=======================\n");
@@ -1468,6 +1629,10 @@ int main() {
     test_quality_switch_no_nan();
     test_quality_pool_propagation();
     test_quality_poly16();
+    test_quality_hf_level();
+    test_quality_hot_alias();
+    test_quality_switch_keeps_oscillation();
+    test_quality_classic_untouched();
     test_classic_start_untouched();
     test_soft_voices_independent();
     test_soft_nan_recovery();
