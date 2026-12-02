@@ -25,11 +25,12 @@ static constexpr int kControlBlock = 32;
 static constexpr double kHoldSeconds = 0.5;
 // Edits coalesce into one history step once nothing has changed for this long
 static constexpr double kHistorySeconds = 0.5;
-// A move of EDIT this large in one control block is a jump (Initialize, a
-// typed value, an undone knob move), not a turn: it re-references instead
-static constexpr double kEditJump = 0.1;
+// EDIT still counts as turned by hand this long after a drag ends or a scroll
+static constexpr double kTurnGrace = 0.15;
 
 static const int kStepsPerBarChoices[] = {1, 2, 3, 4, 6, 8, 12, 16};
+// Longest recording a patch may claim, in seconds
+static constexpr double kMaxLogSeconds = 1e5;
 
 // A value one thread writes and others read whole: readers retry while a
 // write is under way.
@@ -63,27 +64,37 @@ struct Published {
 	}
 };
 
-// The sequence and what it was built from: one recording's log and the two
-// other ways of reading it, for the rebuild items
-struct Take {
-	shapes::StepSequence seq;
+// What a sequence was built from: one recording's log and the two other
+// ways of reading it, for the rebuild items
+struct Sources {
 	shapes::StepSequence untrimmed, raw;
 	shapes::EventLog log;
 	double logEnd = 0.0;
-	bool haveSources = false;
+	bool have = false;
+	uint32_t serial = 0;  // sourcesSerial when published
 };
 
-// The recording behind the sequence, for the patch
-struct KeptLog {
-	shapes::EventLog log;
-	double end = 0.0;
-	bool have = false;
+struct Take {
+	shapes::StepSequence seq;
+	Sources src;
 };
+
+// The same recording (the rebuilds are worked out from the log)
+static bool sameSources(const Sources& a, const Sources& b) {
+	if (a.have != b.have || a.log.count != b.log.count || a.logEnd != b.logEnd)
+		return false;
+	int n = clamp(a.log.count, 0, shapes::kMaxEvents);
+	for (int i = 0; i < n; i++)
+		if (a.log.times[i] != b.log.times[i] || a.log.values[i] != b.log.values[i])
+			return false;
+	return true;
+}
 
 // What the display and the history read, written by the audio thread
 struct MockingbirdSnapshot {
 	shapes::StepSequence seq;
 	uint32_t serial = 0;  // changeSerial when published
+	uint32_t sourcesSerial = 0;
 	int playhead = 0;
 	int selection = 0;
 	shapes::EditMode editMode = shapes::EditMode::Chromatic;
@@ -161,7 +172,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	bool recording = false;
 	bool recPrev = false, resetPrev = false, reversePrev = false;
 	bool recFull = false;
-	long recSamples = 0;
+	double recTime = 0.0;  // seconds since recording started
 	// Recording has stopped and its analysis isn't back yet
 	bool analysing = false;
 	bool handOffPending = false;
@@ -176,6 +187,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 	shapes::EditMode holdMode = shapes::EditMode::Chromatic;
 	double stillSeconds = 0.0;
 	double lastEdit = 0.5;
+	double turnGrace = 0.0;
+	uint32_t seenTouches = 0;
 	dsp::BooleanTrigger downButton, upButton, leftButton, rightButton, endButton;
 	int controlCount = 0;
 	int sincePublish = 0;
@@ -189,11 +202,18 @@ struct Mockingbird : Module, MenuUndoFilter {
 	std::atomic<bool> stopWorker{false};
 	std::thread worker;
 
-	// UI to audio thread: a whole sequence (history steps) or a whole take
-	// (patch load). 0 empty, 1 being written, 2 ready, 3 being taken.
+	// UI to audio thread: a sequence (edits), or a whole take (history steps
+	// that change the recording, patch load). 0 empty, 1 being written, 2
+	// ready, 3 being taken.
 	std::atomic<int> pendingState{0};
 	Take pending;
 	bool pendingHasTake = false;
+	bool pendingClearsUndo = false;  // a patch load starts without a menu Undo
+	// UI to audio thread: EDIT is being dragged; a drag ended or a scroll
+	// (touches); EDIT moved without a turn (Initialize, a patch load)
+	std::atomic<bool> editDragging{false};
+	std::atomic<uint32_t> editTouches{0};
+	std::atomic<bool> rereference{false};
 	// Menu requests: Undo, and the rebuilds (1 untrimmed, 2 raw)
 	std::atomic<bool> undoRequest{false};
 	std::atomic<int> rebuildRequest{0};
@@ -201,15 +221,20 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// Audio thread to UI
 	std::atomic<uint32_t> changeSerial{0};
 	Published<MockingbirdSnapshot> snapshot;
-	Published<KeptLog> kept;
+	Published<Sources> sources;
+	uint32_t sourcesSerial = 0;
 	std::atomic<uint32_t> statusSerial{0};
 	std::atomic<int> statusCode{0}, statusLoop{0}, statusSwing{50};
 
-	// UI thread: the state of the last history step, and the analysis of a
-	// patch's recording
+	// UI thread: the state of the last history step (its sources shared with
+	// the steps that have the same recording), and the analysis of a patch's
+	// recording
 	shapes::StepSequence committed;
+	std::shared_ptr<const Sources> committedSources = std::make_shared<Sources>();
+	uint32_t committedSourcesSerial = 0;
 	shapes::Analysis loadAnalysis;
 	Take loadTake;
+	Take historyTake;
 
 	// Footer message: the UI writes it, the display reads it
 	shapes::ScreenMessage<kMessageChars> message;
@@ -264,6 +289,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// Settings go back to their defaults; the sequence is content, so it stays
 	void onReset(const ResetEvent& e) override {
 		Module::onReset(e);
+		// EDIT went back to the middle: not a turn
+		rereference.store(true);
 		recordButtons = Buttons::Latch;
 		reverseButton = Buttons::Press;
 		reversed = false;
@@ -311,15 +338,15 @@ struct Mockingbird : Module, MenuUndoFilter {
 			if (!stop) {
 				detector.slew = slew;
 				detector.unstepped = unstepped;
-				detector.process(log, recSamples * (double) args.sampleTime, in, trigConnected, trigHigh, tick);
-				recSamples++;
+				recTime += args.sampleTime;
+				detector.process(log, recTime, in, trigConnected, trigHigh, tick);
 				if (detector.full()) {
 					recFull = true;
 					stop = true;
 				}
 			}
 			if (stop)
-				stopRecording(recSamples * (double) args.sampleTime);
+				stopRecording(recTime);
 		}
 		else if (recRise && !analysing) {
 			// A new recording waits for the last one's analysis (a few ms)
@@ -332,7 +359,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			// Its first sample, so a trigger already high is logged at 0
 			tick = ticker.process(timebase, bpm, stepsPerBar, args.sampleTime);
 			detector.process(log, 0.0, in, trigConnected, trigHigh, tick);
-			recSamples = 1;
+			recTime = 0.0;
 			changed = true;
 		}
 		handOff();
@@ -382,6 +409,12 @@ struct Mockingbird : Module, MenuUndoFilter {
 			controlCount = 0;
 			if (!busy)
 				edit(kControlBlock * (double) args.sampleTime);
+			else {
+				// Moves while recording never become edits, and no hold carries over
+				lastEdit = params[EDIT_PARAM].getValue();
+				editKnob.reference(lastEdit);
+				stillSeconds = 0.0;
+			}
 			lights[RECORD_LIGHT].setBrightness(recording ? 1.f : 0.f);
 			lights[REVERSE_LIGHT].setBrightness(reverse ? 1.f : 0.f);
 			if (changed || ++sincePublish * kControlBlock >= shapeui::kPublishInterval) {
@@ -445,11 +478,11 @@ struct Mockingbird : Module, MenuUndoFilter {
 		}
 		saveUndo();
 		cur.seq = a.trimmed;
-		cur.untrimmed = a.untrimmed;
-		cur.raw = a.raw;
-		cur.log = requestLog;
-		cur.logEnd = requestEnd;
-		cur.haveSources = true;
+		cur.src.untrimmed = a.untrimmed;
+		cur.src.raw = a.raw;
+		cur.src.log = requestLog;
+		cur.src.logEnd = requestEnd;
+		cur.src.have = true;
 		int swingPct = (int) std::lround(a.grid.swing * 100.0);
 		if (recFull || a.truncated)
 			postStatus(StatusCode::Full);
@@ -474,16 +507,17 @@ struct Mockingbird : Module, MenuUndoFilter {
 		lastCount = -1;
 		editKnob.reference(lastEdit);
 		if (sources)
-			publishKept();
+			publishSources();
 		bump();
 	}
 
-	void publishKept() {
-		kept.begin();
-		kept.data.log = cur.log;
-		kept.data.end = cur.logEnd;
-		kept.data.have = cur.haveSources;
-		kept.end();
+	// Before the bump, so a snapshot naming these sources finds them published
+	void publishSources() {
+		sourcesSerial++;
+		sources.begin();
+		sources.data = cur.src;
+		sources.data.serial = sourcesSerial;
+		sources.end();
 	}
 
 	void takePending() {
@@ -493,8 +527,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		bool whole = pendingHasTake;
 		if (whole) {
 			cur = pending;
-			// A loaded patch starts without a menu Undo
-			haveUndo = false;
+			if (pendingClearsUndo)
+				haveUndo = false;
 		}
 		else
 			cur.seq = pending.seq;
@@ -514,9 +548,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 			undoSlot = swapTemp;
 			sequenceReplaced(true);
 		}
-		if (r != 0 && cur.haveSources) {
+		if (r != 0 && cur.src.have) {
 			saveUndo();
-			cur.seq = r == 1 ? cur.untrimmed : cur.raw;
+			cur.seq = r == 1 ? cur.src.untrimmed : cur.src.raw;
 			// The set goes back to the recorded values
 			shapes::resetMatchingSet(cur.seq);
 			sequenceReplaced(false);
@@ -536,8 +570,20 @@ struct Mockingbird : Module, MenuUndoFilter {
 	void edit(double dt) {
 		shapes::StepSequence& s = cur.seq;
 		double editKnobPos = params[EDIT_PARAM].getValue();
-		bool jump = std::fabs(editKnobPos - lastEdit) > kEditJump;
 		lastEdit = editKnobPos;
+		// Only a hand on the knob edits: an undone knob move, a typed value or
+		// Initialize just re-references. MetaModule's knobs are always a hand.
+		bool turning = true;
+#ifndef METAMODULE
+		uint32_t touches = editTouches.load(std::memory_order_relaxed);
+		if (touches != seenTouches) {
+			seenTouches = touches;
+			turnGrace = kTurnGrace;
+		}
+		turning = editDragging.load(std::memory_order_relaxed) || turnGrace > 0.0;
+		turnGrace -= dt;
+#endif
+		bool notTurned = rereference.exchange(false) || !turning;
 		bool down = downButton.process(button(DOWN_PARAM));
 		bool up = upButton.process(button(UP_PARAM));
 		bool left = leftButton.process(button(SHIFT_LEFT_PARAM));
@@ -569,7 +615,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			lastMode = mode;
 			changed = true;
 		}
-		if (jump)
+		if (notTurned)
 			endHold(editKnobPos);
 
 		// EDIT: from the step's value when it took hold
@@ -627,14 +673,15 @@ struct Mockingbird : Module, MenuUndoFilter {
 		p.triggerConnected = trigConnected;
 		p.reversed = reverse;
 		p.haveUndo = haveUndo;
-		p.haveSources = cur.haveSources;
+		p.haveSources = cur.src.have;
+		p.sourcesSerial = sourcesSerial;
 		p.logCount = recording ? log.count : 0;
 		snapshot.end();
 	}
 
 	// UI thread: hands a sequence, or a whole take, to the audio thread. A
 	// post it hasn't taken yet is replaced (a take keeps its sources).
-	void post(const shapes::StepSequence* seq, const Take* take) {
+	void post(const shapes::StepSequence* seq, const Take* take, bool clearsUndo = false) {
 		for (;;) {
 			int s = pendingState.load(std::memory_order_acquire);
 			if (s == 1 || s == 3) {
@@ -643,13 +690,16 @@ struct Mockingbird : Module, MenuUndoFilter {
 			}
 			if (!pendingState.compare_exchange_weak(s, 1, std::memory_order_acq_rel))
 				continue;
+			bool keep = s == 2 && pendingHasTake;
 			if (take) {
 				pending = *take;
 				pendingHasTake = true;
+				pendingClearsUndo = clearsUndo || (keep && pendingClearsUndo);
 			}
 			else {
 				pending.seq = *seq;
-				pendingHasTake = s == 2 && pendingHasTake;
+				pendingHasTake = keep;
+				pendingClearsUndo = keep && pendingClearsUndo;
 			}
 			pendingState.store(2, std::memory_order_release);
 			return;
@@ -658,7 +708,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 	// UI thread scratch, kept off the stack
 	MockingbirdSnapshot uiSnapshot;
-	KeptLog uiKept;
+	Sources uiSources;
 
 	// Menu undo snapshots leave the sequence out: undoing a settings change
 	// restores the settings, never an older sequence
@@ -692,20 +742,16 @@ struct Mockingbird : Module, MenuUndoFilter {
 		// patch loaded with the engine stopped, say); else the snapshot
 		shapes::StepSequence& s = jsonSeq;
 		s = shapes::StepSequence();
-		const KeptLog* k = nullptr;
+		const Sources* k = nullptr;
 		if (pendingState.load(std::memory_order_acquire) == 2) {
 			s = pending.seq;
-			if (pendingHasTake) {
-				uiKept.log = pending.log;
-				uiKept.end = pending.logEnd;
-				uiKept.have = pending.haveSources;
-				k = &uiKept;
-			}
+			if (pendingHasTake)
+				k = &pending.src;
 		}
 		else if (snapshot.read(uiSnapshot))
 			s = uiSnapshot.seq;
-		if (!k && kept.read(uiKept))
-			k = &uiKept;
+		if (!k && sources.read(uiSources))
+			k = &uiSources;
 		int n = clamp(s.count, 0, shapes::kMaxSteps);
 		json_object_set_new(rootJ, "values", floatArray(s.values, n));
 		json_object_set_new(rootJ, "durations", floatArray(s.durations, n));
@@ -719,7 +765,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 				json_array_append_new(timesJ, json_real(k->log.times[i]));
 			json_object_set_new(rootJ, "logTimes", timesJ);
 			json_object_set_new(rootJ, "logValues", floatArray(k->log.values, c));
-			json_object_set_new(rootJ, "logEnd", json_real(k->end));
+			json_object_set_new(rootJ, "logEnd", json_real(k->logEnd));
 		}
 		return rootJ;
 	}
@@ -777,18 +823,21 @@ struct Mockingbird : Module, MenuUndoFilter {
 		Take& t = loadTake;
 		t = Take();
 		parseSequence(rootJ, t.seq);
-		parseLog(rootJ, t);
+		parseLog(rootJ, t.src);
 		// The rebuild items' sequences come from the recording
-		if (t.log.count > 0) {
-			shapes::analyze(t.log, t.logEnd, loadAnalysis);
+		if (t.src.log.count > 0) {
+			shapes::analyze(t.src.log, t.src.logEnd, loadAnalysis);
 			if (loadAnalysis.status != shapes::AnalysisStatus::NotStepped) {
-				t.untrimmed = loadAnalysis.untrimmed;
-				t.raw = loadAnalysis.raw;
-				t.haveSources = true;
+				t.src.untrimmed = loadAnalysis.untrimmed;
+				t.src.raw = loadAnalysis.raw;
+				t.src.have = true;
 			}
 		}
+		// Loads aren't history steps of ours (Rack makes its own where they are)
 		committed = t.seq;
-		post(nullptr, &t);
+		committedSources = std::make_shared<Sources>(t.src);
+		post(nullptr, &t, true);
+		rereference.store(true);
 	}
 
 	// Missing or bad data gives an empty sequence; longer arrays are cut to fit
@@ -814,8 +863,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 			shapes::addToSet(s, clamp((float) buf[i], -10.f, 10.f));
 	}
 
-	// A log whose times run backward or past its end is dropped
-	void parseLog(json_t* rootJ, Take& t) {
+	// A log whose times run backward is dropped; times are capped at a day-ish
+	void parseLog(json_t* rootJ, Sources& t) {
 		std::vector<double> times(shapes::kMaxEvents), values(shapes::kMaxEvents);
 		int nt = readArray(rootJ, "logTimes", times.data(), shapes::kMaxEvents);
 		int nv = readArray(rootJ, "logValues", values.data(), shapes::kMaxEvents);
@@ -824,7 +873,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 		for (int i = 0; i < n; i++) {
 			if (times[i] < 0.0 || (i > 0 && times[i] < times[i - 1]))
 				return;
+			times[i] = std::min(times[i], kMaxLogSeconds);
 		}
+		end = std::min(end, kMaxLogSeconds);
 		if (n > 0 && end < times[n - 1])
 			end = times[n - 1];
 		for (int i = 0; i < n; i++) {
@@ -851,22 +902,83 @@ static bool sameSequence(const shapes::StepSequence& a, const shapes::StepSequen
 	return true;
 }
 
-// The whole sequence before and after a run of changes
+// The whole sequence, and its recording, before and after a run of changes
 struct SequenceChangeAction : history::ModuleAction {
 	shapes::StepSequence before, after;
-	void apply(const shapes::StepSequence& s) {
+	std::shared_ptr<const Sources> beforeSources, afterSources;
+	void apply(const shapes::StepSequence& s, const std::shared_ptr<const Sources>& src) {
 		Mockingbird* m = dynamic_cast<Mockingbird*>(APP->engine->getModule(moduleId));
-		if (!m)
+		if (!m || !src)
 			return;
 		// Set first, so the change it causes isn't pushed again
 		m->committed = s;
-		m->post(&s, nullptr);
+		m->committedSources = src;
+		// Edits leave the recording alone; a new recording or a menu Undo doesn't
+		if (beforeSources == afterSources)
+			m->post(&s, nullptr);
+		else {
+			m->historyTake.seq = s;
+			m->historyTake.src = *src;
+			m->post(nullptr, &m->historyTake);
+		}
 	}
 	void undo() override {
-		apply(before);
+		apply(before, beforeSources);
 	}
 	void redo() override {
-		apply(after);
+		apply(after, afterSources);
+	}
+};
+
+// EDIT is relative: where the knob sits is worth nothing to undo, so its
+// moves leave no history, and the module only edits while a hand is on it
+struct EditKnobWidget : RoundBlackKnob {
+	EditKnobWidget() {
+		// The module reads exactly where the hand put it, with no glide after
+		smooth = false;
+	}
+	Mockingbird* mockingbird() {
+		return dynamic_cast<Mockingbird*>(module);
+	}
+	void touched() {
+		if (Mockingbird* m = mockingbird())
+			m->editTouches.fetch_add(1);
+	}
+	// Takes back the ParamChange the knob just pushed
+	void dropParamChange() {
+		history::State* h = APP->history;
+		if (!module || h->actions.empty() || h->actionIndex != (int) h->actions.size())
+			return;
+		history::ParamChange* pc = dynamic_cast<history::ParamChange*>(h->actions.back());
+		if (!pc || pc->moduleId != module->id || pc->paramId != paramId)
+			return;
+		h->actions.pop_back();
+		h->actionIndex--;
+		delete pc;
+	}
+	void onDragStart(const DragStartEvent& e) override {
+		RoundBlackKnob::onDragStart(e);
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT)
+			if (Mockingbird* m = mockingbird())
+				m->editDragging.store(true);
+	}
+	void onDragEnd(const DragEndEvent& e) override {
+		RoundBlackKnob::onDragEnd(e);
+		if (e.button == GLFW_MOUSE_BUTTON_LEFT) {
+			if (Mockingbird* m = mockingbird())
+				m->editDragging.store(false);
+			touched();
+		}
+		dropParamChange();
+	}
+	void onHoverScroll(const HoverScrollEvent& e) override {
+		RoundBlackKnob::onHoverScroll(e);
+		touched();
+		dropParamChange();
+	}
+	void onDoubleClick(const DoubleClickEvent& e) override {
+		RoundBlackKnob::onDoubleClick(e);
+		dropParamChange();
 	}
 };
 
@@ -914,7 +1026,7 @@ struct MockingbirdWidget : ModuleWidget {
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c5, r2)), module, M::REVERSE_INPUT));
 
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(c1, r3)), module, M::SELECT_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(c2, r3)), module, M::EDIT_PARAM));
+		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(c2, r3)), module, M::EDIT_PARAM));
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(c3, r3)), module, M::DOWN_PARAM));
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(c4, r3)), module, M::UP_PARAM));
 		addParam(createParamCentered<CKSSThree>(mm2px(Vec(c5, r3)), module, M::MODE_PARAM));
@@ -949,15 +1061,27 @@ struct MockingbirdWidget : ModuleWidget {
 		MockingbirdSnapshot& snap = m->uiSnapshot;
 		if (!m->snapshot.read(snap) || snap.serial != serial)
 			return;
+		// The recording, when it has changed since the last step
+		std::shared_ptr<const Sources> src = m->committedSources;
+		if (snap.sourcesSerial != m->committedSourcesSerial) {
+			if (!m->sources.read(m->uiSources) || m->uiSources.serial != snap.sourcesSerial)
+				return;
+			if (!sameSources(m->uiSources, *src))
+				src = std::make_shared<Sources>(m->uiSources);
+			m->committedSourcesSerial = snap.sourcesSerial;
+		}
 		settling = false;
-		if (sameSequence(snap.seq, m->committed))
+		if (sameSequence(snap.seq, m->committed) && src == m->committedSources)
 			return;
 		SequenceChangeAction* h = new SequenceChangeAction;
 		h->name = "edit Mockingbird sequence";
 		h->moduleId = m->id;
 		h->before = m->committed;
+		h->beforeSources = m->committedSources;
 		h->after = snap.seq;
+		h->afterSources = src;
 		m->committed = snap.seq;
+		m->committedSources = src;
 		APP->history->push(h);
 	}
 
@@ -1038,6 +1162,8 @@ struct MockingbirdWidget : ModuleWidget {
 		MockingbirdSnapshot& snap = module->uiSnapshot;
 		bool known = module->snapshot.read(snap);
 		bool hasSeq = known && !snap.seq.empty();
+		// A recording's result is on its way: it replaces the sequence
+		bool idle = known && !snap.recording && !snap.analysing;
 		menu->addChild(new MenuSeparator);
 		// INT at the recorded step rate: a recorded step is a 16th at seq.tempoBpm
 		double recordedBpm = hasSeq ? snap.seq.tempoBpm : 120.0;
@@ -1050,11 +1176,11 @@ struct MockingbirdWidget : ModuleWidget {
 		}, !hasSeq));
 		// The sequence changes as history steps of their own (see the widget's step())
 		menu->addChild(createMenuItem("Undo loop trim", "", [=]() { module->rebuildRequest.store(1); },
-			!(known && snap.haveSources)));
+			!(idle && snap.haveSources)));
 		menu->addChild(createMenuItem("Use raw detection", "", [=]() { module->rebuildRequest.store(2); },
-			!(known && snap.haveSources)));
+			!(idle && snap.haveSources)));
 		menu->addChild(createMenuItem("Undo", "", [=]() { module->undoRequest.store(true); },
-			!(known && snap.haveUndo)));
+			!(idle && snap.haveUndo)));
 	}
 };
 
