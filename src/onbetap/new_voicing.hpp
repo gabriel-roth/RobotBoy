@@ -38,16 +38,31 @@ struct NewVoicing {
 	static constexpr float kOscKnob = 0.95f;
 	// Low: BP centre on the label at res 0. Mid: the response peak's flat
 	// offset at +12 dB. Osc: cancels the loop's own flat pitch at the
-	// limiter level (about −131 cents, from the integrator windows; less at
-	// the top at 2x) and lands on the reference's −22…−97 cents. The discretisation's share
-	// differs by oversampling above 2.5 kHz, hence the 4x row.
+	// limiter level (about −131 cents, from the integrator windows) and
+	// lands on the reference's −22…−97 cents. Above 2.5 kHz the
+	// discretisation shares in that pitch, so the osc row depends on the
+	// oversampled rate fsOs: one row per octave of fsOs from 96 kHz, linear
+	// in log2(fsOs) between them, extrapolated below 96 kHz (44.1 kHz at 2x)
+	// and held above 768 kHz.
 	static constexpr float centsLow[kPitchN] = { 0.f, 0.f, 0.f, 0.f, 20.f, 15.f, 30.f, 15.f, 0.f };
 	static constexpr float centsMid[kPitchN] = {
 		10.f, -20.f, -28.f, -45.f, -49.f, -48.f, -48.f, -48.f, -48.f };
-	static constexpr float centsOsc[kPitchN] = {
-		109.3f, 109.3f, 97.1f, 82.4f, 74.1f, 54.7f, 32.1f, -13.2f, -13.2f };
-	static constexpr float centsOsc4[kPitchN] = {
-		109.3f, 109.3f, 97.1f, 82.4f, 74.1f, 58.8f, 45.9f, 28.6f, 28.6f };
+	static constexpr int kOscRows = 4;   // fsOs 96k, 192k, 384k, 768k
+	static constexpr float kOscFsLog0 = 16.550747f;   // log2(96000)
+	static constexpr float centsOsc[kOscRows][kPitchN] = {
+		{ 109.1f, 109.1f, 96.9f, 82.4f, 74.7f, 49.6f, 30.7f, -15.1f, -59.3f },
+		{ 109.1f, 109.1f, 96.9f, 82.2f, 74.2f, 58.8f, 44.5f,  25.8f, -12.0f },
+		{ 109.1f, 109.1f, 96.9f, 82.1f, 74.0f, 58.0f, 49.4f,  42.9f,  38.2f },
+		{ 109.1f, 109.1f, 96.9f, 82.1f, 74.0f, 57.8f, 48.6f,  46.1f,  57.2f } };
+
+	// Osc-anchor cents at labelLog for oversampled rate fsOs (Hz).
+	static float oscCents(float labelLog, float fsOs) {
+		float t = std::clamp(std::log2(fsOs) - kOscFsLog0, -1.f, float(kOscRows - 1));
+		int r = std::min(int(std::max(t, 0.f)), kOscRows - 2);
+		float a = interp(kPitchLog, centsOsc[r], kPitchN, labelLog);
+		float b = interp(kPitchLog, centsOsc[r + 1], kPitchN, labelLog);
+		return a + (b - a) * (t - float(r));
+	}
 
 	// ---- O4: Drive gain law (dB) and the output stage. -------------------
 	static constexpr float kDriveBaseDb = -0.2f;   // gain at Drive 0
@@ -72,10 +87,10 @@ struct NewVoicing {
 		return interp(kTaperKnob, taperK, kTaperN, std::clamp(knob, 0.f, 1.f));
 	}
 
-	static float pitchCents(float labelLog, float knob, bool os4) {
+	static float pitchCents(float labelLog, float knob, float fsOs) {
 		float lo = interp(kPitchLog, centsLow, kPitchN, labelLog);
 		float mid = interp(kPitchLog, centsMid, kPitchN, labelLog);
-		float osc = interp(kPitchLog, os4 ? centsOsc4 : centsOsc, kPitchN, labelLog);
+		float osc = oscCents(labelLog, fsOs);
 		if (knob <= kMidKnob)
 			return lo + (mid - lo) * (std::max(knob, 0.f) * (1.f / kMidKnob));
 		float t = std::min((knob - kMidKnob) * (1.f / (kOscKnob - kMidKnob)), 1.f);
@@ -85,8 +100,8 @@ struct NewVoicing {
 	// No explicit top-octave flattening (O6): the oversampled chain already
 	// reads below the reference above 12 kHz (label 20 kHz → BP centre
 	// 16.9 kHz against Filtomika's 18.7 kHz).
-	static float newCutoffLog(float labelLog, float knob, bool os4) {
-		return labelLog + pitchCents(labelLog, knob, os4) * (1.f / 1200.f);
+	static float newCutoffLog(float labelLog, float knob, float fsOs) {
+		return labelLog + pitchCents(labelLog, knob, fsOs) * (1.f / 1200.f);
 	}
 
 	static DriveGains newDriveGains(float drive) {

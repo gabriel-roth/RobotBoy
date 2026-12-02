@@ -33,6 +33,7 @@ struct Knobs {
 	float fc = 1000.f, res = 0.f, drive = 0.f, amp = 0.f;
 	int mode = 0;   // 0 LP 1 BP 2 HP 3 Notch 4 Peak
 	int os = 2;
+	float fs = kFs;   // host rate
 };
 
 // One side at fixed knob settings: modulate-rate laws as in Onbetap.cpp
@@ -41,14 +42,15 @@ struct Chain {
 	Side side;
 	float g, k, driveScale, makeup, push;
 	int os;
+	float fs;
 	TapMix mix;
 	float dither = 1e-9f;
 
-	explicit Chain(const Knobs& kn) : os(kn.os), mix{kn.mode, kn.mode, 1.f, false} {
-		float fsOs = kFs * os;
+	explicit Chain(const Knobs& kn) : os(kn.os), fs(kn.fs), mix{kn.mode, kn.mode, 1.f, false} {
+		float fsOs = fs * os;
 		float res = std::clamp(kn.res, 0.f, 1.f);
 		float labelLog = std::log2(kn.fc);
-		float fcLog = kNew ? NewVoicing::newCutoffLog(labelLog, res, os == 4) : labelLog;
+		float fcLog = kNew ? NewVoicing::newCutoffLog(labelLog, res, fsOs) : labelLog;
 		float fc = std::exp2(fcLog);
 		g = OnbetapFilter::cutoffToG(fc, fsOs);
 		float kBase = kNew ? NewVoicing::newResK(res)
@@ -56,7 +58,7 @@ struct Chain {
 		k = std::max(kBase - 0.25f * cutoffLagCorr(fc), -0.31f);
 		DriveGains dg = kNew ? NewVoicing::newDriveGains(kn.drive) : driveGains(kn.drive);
 		driveScale = dg.driveScale; makeup = dg.makeup; push = dg.vcaPush;
-		side.dc.setCutoff(1.6f, kFs);
+		side.dc.setCutoff(1.6f, fs);
 		side.amp.setGain01(kn.amp);
 		side.amp.snap();
 		float boost = std::clamp(OnbetapFilter::kLeakCornerHz / fc, 1.f, OnbetapFilter::kLeakBoostMax);
@@ -96,10 +98,10 @@ static double peakHeightDb(float res) {
 struct Osc { double rmsDb, cents; };
 // Silence in for `secs`: output RMS (dBFS) and pitch (cents re fc) over the
 // last 0.5 s, pitch from interpolated upward zero crossings.
-static Osc oscRun(float fc, float res, double secs) {
-	Knobs kn; kn.fc = fc; kn.res = res;
+static Osc oscRun(float fc, float res, double secs, float fs = kFs, int os = 2) {
+	Knobs kn; kn.fc = fc; kn.res = res; kn.fs = fs; kn.os = os;
 	Chain c(kn);
-	int n = int(secs * kFs), start = n - int(0.5 * kFs);
+	int n = int(secs * fs), start = n - int(0.5 * fs);
 	double sum = 0; float prev = 0;
 	double first = -1, last = -1; int crossings = 0;
 	for (int i = 0; i < n; i++) {
@@ -115,7 +117,7 @@ static Osc oscRun(float fc, float res, double secs) {
 		prev = y;
 	}
 	double rms = std::sqrt(sum / (n - start)) / 5.0;
-	double f = crossings > 0 ? crossings * kFs / (last - first) : 0.0;
+	double f = crossings > 0 ? crossings * fs / (last - first) : 0.0;
 	return { 20 * std::log10(rms + 1e-30), f > 0 ? 1200 * std::log2(f / fc) : -1e9 };
 }
 
@@ -134,6 +136,35 @@ int main() {
 		CHECK(o.rmsDb > -60.0, "self-oscillates at knob 1.0 within 2 s");
 		CHECK(std::fabs(o.cents + 60.0) <= 40.0, "osc pitch -60 +-40 cents (on fc, not 0.37 fc)");
 		CHECK(o.rmsDb >= 1.7 && o.rmsDb <= 2.4, "osc level 1.7..2.4 dBFS rms");
+	}
+	// O1 at every host rate and oversampling: the osc pitch law is keyed on
+	// the oversampled rate. Band targets (log-interpolated between the
+	// reference's 640 Hz / 2.5 kHz / 10 kHz points) +-25 cents. Pinned:
+	// 48k/2x, 96k/2x, 48k/4x, 192k/2x; the rest of the grid too.
+	{
+		const float rates[] = {44100.f, 48000.f, 96000.f, 192000.f};
+		const struct { float fc; double target; } pts[] = {
+			{640.f, -49.0}, {1000.f, -57.2}, {2500.f, -74.0}, {10000.f, -97.0} };
+		bool allOk = true;
+		for (float fs : rates)
+			for (int os : {2, 4})
+				for (auto p : pts) {
+					Osc o = oscRun(p.fc, 1.f, 2.5, fs, os);
+					bool ok = o.rmsDb > -20.0 && std::fabs(o.cents - p.target) <= 25.0;
+					if (!ok) printf("  fs %.0f %dx fc %.0f: %.1f cents (target %.1f), %.1f dBFS\n",
+					                fs, os, p.fc, o.cents, p.target, o.rmsDb);
+					bool pinned = (p.fc == 1000.f || p.fc == 10000.f) &&
+					              ((fs == 48000.f && os == 2) || (fs == 96000.f && os == 2) ||
+					               (fs == 48000.f && os == 4) || (fs == 192000.f && os == 2));
+					if (pinned) {
+						char name[96];
+						snprintf(name, sizeof name, "O1 osc pitch %.0f Hz at %.0fk/%dx: %.1f cents",
+						         p.fc, fs / 1000.f, os, o.cents);
+						CHECK(ok, name);
+					}
+					allOk = allOk && ok;
+				}
+		CHECK(allOk, "O1 osc pitch within 25 cents at 640/1k/2.5k/10k, 44.1-192 kHz, 2x and 4x");
 	}
 	// O3 onset: knob 0.94 stays silent.
 	{
@@ -214,8 +245,8 @@ int main() {
 		bool ok = true;
 		for (float l = -4.f; l <= 20.f; l += 0.25f)
 			for (float r = -1.f; r <= 2.f; r += 0.25f) {
-				float v = NewVoicing::newCutoffLog(l, r, false);
-				float v4 = NewVoicing::newCutoffLog(l, r, true);
+				float v = NewVoicing::newCutoffLog(l, r, 88200.f);
+				float v4 = NewVoicing::newCutoffLog(l, r, 768000.f);
 				ok = ok && std::isfinite(v) && std::isfinite(v4) && std::fabs(v - l) < 0.2f && std::fabs(v4 - l) < 0.2f;
 			}
 		CHECK(ok, "cutoff law finite, within 240 cents of the label for any CV");

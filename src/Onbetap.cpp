@@ -204,7 +204,7 @@ struct Onbetap : Module {
 
 			// New: a resonance-dependent pitch offset on the label
 			// (new_voicing.hpp).
-			float fcLog = New ? onbetap::NewVoicing::newCutoffLog(voiceLog, res, activeOversample == 4) : voiceLog;
+			float fcLog = New ? onbetap::NewVoicing::newCutoffLog(voiceLog, res, fsOs) : voiceLog;
 			float fc = std::exp2(fcLog + dL);
 			v.gTarget = onbetap::OnbetapFilter::cutoffToG(fc, fsOs);
 
