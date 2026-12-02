@@ -90,22 +90,27 @@ Its filter is famous for an extreme, slightly unstable resonance and a thick, bu
 
 ### Behavior worth knowing
 
-These four behaviors run counter to what most filters do, and they are the heart of the Polivoks sound:
+These behaviors run counter to what most filters do, and they are the heart of the Polivoks sound:
 
-- **Drive fights resonance.** On most filters, pushing the input harder makes the resonance ring louder. Here it's the reverse: a loud signal rings *less* than a quiet one at the same resonance setting. Play softly and it howls; push hard and the peak ducks while the tone thickens.
-- **The self-oscillation point moves with cutoff.** Oscillation begins earlier on the resonance knob when the cutoff is high, so the filter feels more on-edge in its upper range.
-- **It can turn suddenly harsh at the top of resonance,** dropping into a lower, harsher tone than the resonant frequency.
+- **Drive fights resonance.** On most filters, pushing the input harder makes the resonance ring louder. Here it's the reverse: a loud signal rings *less* than a quiet one at the same resonance setting. Play softly and it howls; push hard and the peak ducks while the tone thickens. (Strongest in Classic; the New voicing's Drive is gentler.)
+- **Resonance builds gradually.** In the New voicing the resonance grows smoothly across the knob and the filter self-oscillates only at the very top. The oscillation is a clean, near-sine tone that tracks the cutoff. At very low cutoffs (below about 30 Hz) it is slow to start.
 - **No bass loss at high resonance.** The low end stays present under the sound even with resonance pushed hard.
+
+In Classic, the self-oscillation point moves with cutoff (earlier on the knob when the cutoff is high), and the filter can turn suddenly harsh at the top of resonance, dropping into a lower, harsher tone than the resonant frequency. The New voicing does neither.
 
 ### Controls
 
-- **Cutoff** — default 750 Hz.
-- **Q** (resonance) — Self-oscillation begins in the top fifth of the knob at typical cutoffs (earlier at high cutoff — see above). Its CV input covers the full range from a 0–5 V envelope at full attenuverter.
-- **Drive** — 0–100%, roughly −12 to +24 dB into the core. Adds asymmetric-clipping grit and, characteristically, suppresses resonance as you push it.
-- **Mode** — a five-position knob: **Lowpass** (12 dB/oct), **Bandpass** (6 dB/oct — the circuit's two native outputs), **Highpass**, **Notch**, and **Peak**. Lowpass and Bandpass match the original hardware; the other three are new, from the same core. Mode changes crossfade over 5 ms to avoid clicks (except in Vintage — see below), and Mode has no CV input.
+Each knob has an attenuverter and a CV input beside it, laid out in rows. Cutoff and Q share one plate, Drive and Amp drive another, and Mode has its own row.
+
+- **Cutoff** — default 750 Hz. The range follows the reference filter in the New voicing.
+- **Q** (resonance) — New: self-oscillation only at the very top of the knob. Classic: begins in the top fifth of the knob at typical cutoffs (earlier at high cutoff). Its CV input covers the full range from a 0–5 V envelope at full attenuverter.
+- **Drive** — 0–100% into the filter core. Adds asymmetric-clipping grit and, in Classic, suppresses resonance as you push it (roughly −12 to +24 dB). In New it is gentler.
+- **Amp drive** — 0–100%, a gain stage after the filter that adds the grit in the New voicing. At 0 it is transparent.
+- **Mode** — a five-position knob: **Lowpass** (12 dB/oct), **Bandpass** (6 dB/oct — the circuit's two native outputs), **Highpass**, **Notch**, and **Peak**. Lowpass and Bandpass match the original hardware; the other three are new, from the same core. The New voicing's notch is shallower. Mode changes crossfade over 5 ms to avoid clicks (except in Vintage — see below), and Mode has no CV input.
 
 ### Context menu
 
+- **Voicing** — **New** (default for new instances): the behavior described above. **Classic**: the original model; patches saved before the New voicing open on it.
 - **Character** — **Tamed** (default), a calibrated, stable version of the circuit; or **Vintage**, which layers in the imperfections of a real, aging unit: a slow drift of cutoff (independent per channel), a fixed mismatch between the two filter stages, a per-unit DC offset that produces a thump on fast cutoff sweeps, and a hard (unfaded) mode switch.
 - **Oversampling** — **CPU efficient** (2×, default) or **high quality** (4×). The Polivoks core's own distortion stage generates harmonics that can alias back into the audible range at high drive and resonance; 4× pushes that aliasing further down at the cost of more CPU.
 
