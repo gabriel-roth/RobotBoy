@@ -61,6 +61,15 @@ struct Vespid : Module {
 
 	float sampleRate = 44100.f;   // host rate
 
+	// A Character change swaps mode, makeup, hpScale and seed together: force
+	// an immediate modulate so they don't land ~2.5 ms apart, and drop the
+	// new German level tracker so a return to it doesn't use a stale level.
+	void onCharacterChanged() {
+		steps = modulationSteps;
+		for (wasp::VoiceEngine& eng : pool.engines)
+			eng.l.lpLevel = 0.f;
+	}
+
 	// Self-oscillation pitch tracking: false = hardware-accurate (drifts flat
 	// at high resonance in German mode), true = corrected to track the knob.
 	bool oscPitchCorrected = false;
@@ -228,8 +237,9 @@ struct Vespid : Module {
 			// Drive: knob 0..1 -> 2x..64x (2x fixed pre-gain, 30 dB span),
 			// times the per-mode hardware level staging (mode.inGain). At
 			// drive 0 a 5 V signal lands at German mode's Euro-hot staging
-			// (10 V eq., clean, onset ~6% up the knob) and British mode's
-			// EDP-nominal 2.5 V (the original's light rasp, ~12% THD).
+			// (10 V eq., clean, onset ~6% up the knob) and classic British's
+			// EDP-nominal 2.5 V (the original's light rasp, ~12% THD). New
+			// British has its own staging (0.96x total, see kBritishNew).
 			float drive01 = driveKnob;
 			if (driveCvConnected)
 				drive01 += driveCvAtten * inputs[DRIVE_INPUT].getPolyVoltage(c) / 10.f;
@@ -359,6 +369,7 @@ struct Vespid : Module {
 		json_t* voicingJ = json_object_get(rootJ, "voicing");
 		int voicing = voicingJ ? int(json_integer_value(voicingJ)) : 0;
 		character = wasp::characterFromJson(german, voicingJ ? &voicing : nullptr);
+		onCharacterChanged();
 		// A patch with neither key predates Character entirely: British classic.
 #if !defined(METAMODULE)
 		// MetaModule is locked to charcoal, so it ignores the key.
@@ -445,10 +456,10 @@ struct VespidWidget : ModuleWidget {
 			{"British", "German", "British classic", "German classic"},
 			[=]() { return wasp::characterToMenuIndex(module->character); },
 			[=](int i) {
-				withMenuUndo(module, "change character", [=]() { module->character = wasp::characterFromMenuIndex(i); });
+				withMenuUndo(module, "change character", [=]() { module->character = wasp::characterFromMenuIndex(i); module->onCharacterChanged(); });
 			}));
 		if (module->character == wasp::Character::GermanClassic)
-			menu->addChild(createIndexSubmenuItem("Self-oscillation pitch (German)",
+			menu->addChild(createIndexSubmenuItem("Self-oscillation pitch (German classic)",
 				{"Hardware (drifts flat)", "Corrected (tracks knob)"},
 				[=]() { return module->oscPitchCorrected ? 1 : 0; },
 				[=](int i) {

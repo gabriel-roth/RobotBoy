@@ -52,6 +52,8 @@ inline const ModeConfig& modeFor(Character c) {
 	}
 }
 
+// Used by tests; Vespid::modulateImpl duplicates modeFor/fPoleFor inline for
+// codegen reasons (classic bit-identity).
 inline float fPoleFor(Character c) {
 	switch (c) {
 		case Character::British: return kFPoleBritishNew;

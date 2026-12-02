@@ -136,7 +136,7 @@ Its filter is famous for *how* it was built: to save money, EDP used cheap digit
 
 Vespid is a multimode state-variable filter, giving you **low-pass, band-pass, and high-pass** as a stereo pair each, plus a **Mix** output whose **Blend** knob crossfades from low-pass, through a notch at center, to high-pass. So you can pull three responses at once, or morph between low and high on one control (with CV).
 
-The original Wasp sits right at the verge of self-oscillation — enough to whistle and chirp, but it never quite runs away. Doepfer's clone added a mod that pushes it over. Vespid models both, switchable in the context menu.
+The original Wasp sits right at the verge of self-oscillation — enough to whistle and chirp, but the classic British never quite runs away. Doepfer's clone added a mod that pushes it over, and the new British gives a quiet oscillation at the very top of Res. Vespid models both, switchable in the context menu.
 
 ### Controls
 
@@ -161,7 +161,7 @@ Alone among the three filters, Vespid has four outputs, each a stereo pair and a
 
 ### Under the hood
 
-Vespid models the Wasp's CMOS-inverter state-variable filter — the logic chips run as amplifiers, plus the diode resonance limiter and supply-rail clipping that shape its sound — following the DAFx-2022 model by Köper, Holters, Esqueda, and Parker. **British** runs the circuit on a +5 V supply (as the original Wasp did); **German** raises it to +12 V, which is what tips it into self-oscillation, bounded by the rails.
+Vespid models the Wasp's CMOS-inverter state-variable filter — the logic chips run as amplifiers, plus the diode resonance limiter and supply-rail clipping that shape its sound — following the DAFx-2022 model by Köper, Holters, Esqueda, and Parker. **British** runs the circuit on a +5 V supply (as the original Wasp did); **German** raises it to +12 V, which lets it self-oscillate at lower Res, bounded by the rails.
 
 ### Sources
 
