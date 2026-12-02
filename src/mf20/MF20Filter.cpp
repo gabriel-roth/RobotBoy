@@ -80,6 +80,9 @@ struct MF20Filter : Module {
 	// (JSON `_limit`) applies to the new revisions only.
 	mf20::Revision filterMode = mf20::kDefaultRevision;
 	bool limitResonance = mf20::kDefaultLimit;
+	// Quality of the new revisions (JSON `_quality`).
+	mf20::Quality quality = mf20::kDefaultQuality;
+	mf20::Quality appliedQuality = mf20::kDefaultQuality;
 	// What modulate() last handed to the voices.
 	mf20::Revision appliedRevision = mf20::kDefaultRevision;
 	bool appliedLimit = mf20::kDefaultLimit;
@@ -115,6 +118,7 @@ struct MF20Filter : Module {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "_filterMode", json_integer(mf20::revisionToJson(filterMode)));
 		json_object_set_new(rootJ, "_limit", json_integer(limitResonance ? 1 : 0));
+		json_object_set_new(rootJ, "_quality", json_integer(mf20::qualityToJson(quality)));
 		return rootJ;
 	}
 
@@ -126,6 +130,9 @@ struct MF20Filter : Module {
 		json_t* limitJ = json_object_get(rootJ, "_limit");
 		int limit = limitJ ? (int)json_integer_value(limitJ) : 0;
 		limitResonance = mf20::limitFromJsonOptional(limitJ ? &limit : nullptr);
+		json_t* qualityJ = json_object_get(rootJ, "_quality");
+		int q = qualityJ ? (int)json_integer_value(qualityJ) : 0;
+		quality = mf20::qualityFromJsonOptional(qualityJ ? &q : nullptr);
 	}
 
 	void onSampleRateChange(const SampleRateChangeEvent& e) override {
@@ -183,10 +190,12 @@ struct MF20Filter : Module {
 		const bool soft = mf20::isSoftRevision(filterMode);
 		appliedRevision = filterMode;
 		appliedLimit = limitResonance;
+		appliedQuality = quality;
 		for (int c = 0; c < pool.activeVoices; c++) {
 			mf20::VoiceEngine& eng = pool.engines[c];
 			eng.sanitize();
 			eng.applyRevision(filterMode, limitResonance, sampleRate);
+			eng.setSoftOversample(mf20::qualityOversample(quality));
 
 			// Total cutoff CV is an octave offset (1 V/oct) added to both
 			// filters, preserving the knob spread: the MS-20 "Total" bus.
@@ -257,7 +266,8 @@ struct MF20Filter : Module {
 		outputs[AUDIO_L_OUTPUT].setChannels(voices);
 		outputs[AUDIO_R_OUTPUT].setChannels(voices);
 
-		if (mf20::revisionChangePending(appliedRevision, appliedLimit, filterMode, limitResonance))
+		if (mf20::revisionChangePending(appliedRevision, appliedLimit, filterMode, limitResonance)
+		    || mf20::qualityChangePending(appliedQuality, quality))
 			steps = modulationSteps;
 		if (++steps >= modulationSteps) {
 			steps = 0;
@@ -273,17 +283,19 @@ struct MF20Filter : Module {
 		const bool soft = mf20::isSoftRevision(filterMode);
 		// Drive in the new revisions is the core's pre-filter clip (1x..8x).
 		const float softDrive = driveSqrt * driveSqrt;
+		const bool adaa = mf20::qualityAdaa(quality);
 		for (int c = 0; c < voices; c++) {
 			mf20::VoiceEngine& eng = pool.engines[c];
 			if (soft) {
 				const auto g = eng.softSlew();
-				float outL = robotboy::outputSaturate(eng.processSoft(false,
-					inputs[AUDIO_L_INPUT].getPolyVoltage(c), g, softDrive));
+				float rawL = eng.processSoft(false, inputs[AUDIO_L_INPUT].getPolyVoltage(c), g, softDrive);
+				float outL = adaa ? eng.adaaL.process(rawL) : robotboy::outputSaturate(rawL);
 				outputs[AUDIO_L_OUTPUT].setVoltage(outL, c);
-				float outR = rConnected
-					? robotboy::outputSaturate(eng.processSoft(true,
-						inputs[AUDIO_R_INPUT].getPolyVoltage(c), g, softDrive))
-					: outL;
+				float outR = outL;
+				if (rConnected) {
+					float rawR = eng.processSoft(true, inputs[AUDIO_R_INPUT].getPolyVoltage(c), g, softDrive);
+					outR = adaa ? eng.adaaR.process(rawR) : robotboy::outputSaturate(rawR);
+				}
 				outputs[AUDIO_R_OUTPUT].setVoltage(outR, c);
 				continue;
 			}
@@ -350,6 +362,15 @@ struct MF20FilterWidget : ModuleWidget {
 				});
 			}));
 		// OTA and Korg35 only.
+		if (mf20::isSoftRevision(module->filterMode))
+			menu->addChild(createIndexSubmenuItem("Quality",
+				{"Standard", "High (more CPU)", "Ultra (most CPU)"},
+				[=]() { return (int)module->quality; },
+				[=](int i) {
+					withMenuUndo(module, "change quality", [=]() {
+						module->quality = mf20::qualityFromJsonOptional(&i);
+					});
+				}));
 		menu->addChild(createBoolMenuItem("Limit resonance", "",
 			[=]() { return module->limitResonance; },
 			[=](bool on) {

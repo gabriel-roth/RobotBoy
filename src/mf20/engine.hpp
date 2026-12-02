@@ -28,6 +28,9 @@ inline bool revisionChangePending(Revision applied, bool appliedLimit, Revision 
 	return applied != want || appliedLimit != wantLimit;
 }
 
+// True when the Quality setting differs from what the voices were last given.
+inline bool qualityChangePending(Quality applied, Quality want) { return applied != want; }
+
 // One polyphonic voice: the LP and HP filters for each stereo side, plus the
 // smoothers that slew their cutoff and resonance.
 struct VoiceEngine {

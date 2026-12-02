@@ -28,6 +28,7 @@ using mf20::revisionFromMenuIndex;
 using mf20::classicMode;
 using mf20::isSoftRevision;
 using mf20::EnginePool;
+using mf20::Quality;
 
 // The tests drive the filter as a standalone filter, in Hz at its own sample
 // rate and with Drive as a gain; the module precomputes g and the drive
@@ -1323,6 +1324,82 @@ static void test_soft_oversample_switch_snaps_slews() {
            "first sample after os 2 -> 8 uses the new target g (no glide)");
 }
 
+static void test_quality_json() {
+    printf("\nQuality JSON / menu mapping\n");
+    bool rt = true;
+    for (int v = 0; v < 3; ++v) { int x = v; rt = rt && mf20::qualityToJson(mf20::qualityFromJsonOptional(&x)) == v; }
+    report(rt, "0..2 round-trip");
+    int bad = 9, neg = -1;
+    report(mf20::qualityFromJsonOptional(nullptr) == Quality::Standard &&
+           mf20::qualityFromJsonOptional(&bad) == Quality::Standard &&
+           mf20::qualityFromJsonOptional(&neg) == Quality::Standard, "absent/unknown -> Standard");
+    report(mf20::kDefaultQuality == Quality::Standard, "default is Standard");
+    report(mf20::qualityOversample(Quality::Standard) == 2 && mf20::qualityOversample(Quality::High) == 4 &&
+           mf20::qualityOversample(Quality::Ultra) == 8, "oversample 2/4/8");
+    report(!mf20::qualityAdaa(Quality::Standard) && mf20::qualityAdaa(Quality::High) && mf20::qualityAdaa(Quality::Ultra),
+           "ADAA on High and Ultra");
+    report(mf20::qualityChangePending(Quality::Standard, Quality::High) && !mf20::qualityChangePending(Quality::High, Quality::High),
+           "qualityChangePending");
+}
+
+// One voice as the module drives it: quality applied at modulate rate (forced
+// on the sample a change is pending), output through the tier's saturator.
+static float qualityStep(VoiceEngine& v, Quality q, float in) {
+    const auto g = v.softSlew();
+    float raw = v.processSoft(false, in, g, 1.f);
+    return mf20::qualityAdaa(q) ? v.adaaL.process(raw) : robotboy::outputSaturate(raw);
+}
+static void qualityModulate(VoiceEngine& v, Quality q, float hz) {
+    v.applyRevision(Revision::K35, true, 48000.f);
+    v.setSoftOversample(mf20::qualityOversample(q));
+    v.modulateSoft(hz, 20.f, 0.9f, 0.f);
+    v.finishModulate();
+}
+
+static void test_quality_switch_no_nan() {
+    printf("\nQuality switching (VoiceEngine)\n");
+    VoiceEngine v;
+    Quality applied = Quality::Standard, want = Quality::Standard;
+    qualityModulate(v, want, 2000.f);
+    int steps = 0, k = 0;
+    bool finite = true;
+    float maxStep = 0.f, prev = 0.f, phase = 0.f, peak = 0.f;
+    const Quality seq[] = {Quality::Standard, Quality::Ultra, Quality::Standard};
+    for (int i = 0; i < 96000; ++i) {
+        if (i > 0 && i % 4800 == 0) want = seq[(++k) % 3];
+        if (mf20::qualityChangePending(applied, want)) steps = 120;
+        if (++steps >= 120) { steps = 0; qualityModulate(v, want, 2000.f); applied = want; }
+        phase += 220.f / 48000.f; phase -= std::floor(phase);
+        float y = qualityStep(v, applied, 4.f * (2.f * phase - 1.f));
+        finite = finite && std::isfinite(y);
+        peak = std::max(peak, std::fabs(y));
+        if (i % 4800 < 240 && i > 4800) maxStep = std::max(maxStep, std::fabs(y - prev));
+        prev = y;
+    }
+    char d[120];
+    snprintf(d, sizeof d, "finite=%d peak %.2f maxStep after switch %.3f", (int)finite, peak, maxStep);
+    report(finite && maxStep < 10.f && peak > 0.1f, "Standard<->Ultra every 4800 samples: finite, no jump over 10 V", d);
+}
+
+static void test_quality_poly16() {
+    printf("\nQuality poly16 at Ultra\n");
+    EnginePool pool;
+    pool.setVoices(16);
+    for (int c = 0; c < 16; ++c) qualityModulate(pool.engines[c], Quality::Ultra, 500.f + 300.f * c);
+    bool finite = true;
+    float phase = 0.f, peak = 0.f;
+    for (int i = 0; i < 48000; ++i) {
+        phase += 110.f / 48000.f; phase -= std::floor(phase);
+        float in = 5.f * (2.f * phase - 1.f);
+        for (int c = 0; c < 16; ++c) {
+            float y = qualityStep(pool.engines[c], Quality::Ultra, in);
+            finite = finite && std::isfinite(y);
+            peak = std::max(peak, std::fabs(y));
+        }
+    }
+    report(finite && peak > 0.1f && peak < 12.f, "16 voices x 1 s finite and bounded");
+}
+
 int main() {
     printf("MF20Filter test suite\n");
     printf("=======================\n");
@@ -1366,6 +1443,9 @@ int main() {
     test_classic_labels_map_to_old_cores();
     test_revision_switch_while_ringing();
     test_revision_switch_mid_block();
+    test_quality_json();
+    test_quality_switch_no_nan();
+    test_quality_poly16();
     test_classic_start_untouched();
     test_soft_voices_independent();
     test_soft_nan_recovery();

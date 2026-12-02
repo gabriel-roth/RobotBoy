@@ -49,4 +49,27 @@ inline int revisionToMenuIndex(Revision r) {
 	}
 }
 
+// Quality of the new revisions (`_quality`): the internal rate of the filter
+// core and whether the output saturator is anti-aliased. Absent or unknown
+// loads as Standard.
+enum class Quality { Standard = 0, High = 1, Ultra = 2 };
+
+inline constexpr Quality kDefaultQuality = Quality::Standard;
+
+inline int qualityToJson(Quality q) { return (int)q; }
+
+inline Quality qualityFromJsonOptional(const int* v) {
+	return (v && *v >= 0 && *v <= 2) ? (Quality)*v : kDefaultQuality;
+}
+
+inline int qualityOversample(Quality q) {
+	switch (q) {
+		case Quality::High: return 4;
+		case Quality::Ultra: return 8;
+		default: return 2;
+	}
+}
+
+inline bool qualityAdaa(Quality q) { return q != Quality::Standard; }
+
 } // namespace mf20
