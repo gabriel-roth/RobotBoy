@@ -1,11 +1,11 @@
 #include "shapes/StepDetector.hpp"
+#include <algorithm>
 #include <cmath>
 
 namespace shapes {
 
 namespace {
-constexpr float kWindow = 0.003f;  // settle window, +-volts
-constexpr float kMove = 0.010f;  // departure that counts as a move
+constexpr float kTriggerWindow = 0.003f;  // trigger capture settle window, +-volts
 constexpr double kTriggerCapture = 0.005;  // s after the edge
 
 float sanitize(float v) {
@@ -14,6 +14,10 @@ float sanitize(float v) {
 	return v < -10.f ? -10.f : (v > 10.f ? 10.f : v);
 }
 }  // namespace
+
+float StepDetector::window() const {
+	return std::max(0.003f, threshold / 4.f);
+}
 
 double StepDetector::settleTime() const {
 	switch (slew) {
@@ -85,7 +89,7 @@ void StepDetector::processTrigger(EventLog& log, double t, float x, bool high) {
 			log.values[capIndex] = x;
 			capturing = false;
 		} else {
-			if (std::fabs(x - capAnchor) > kWindow) {
+			if (std::fabs(x - capAnchor) > kTriggerWindow) {
 				capAnchor = x;
 				capWinStart = t;
 			}
@@ -107,9 +111,10 @@ void StepDetector::processTrigger(EventLog& log, double t, float x, bool high) {
 }
 
 void StepDetector::processChange(EventLog& log, double t, float x, bool clockTick) {
+	const float w = window();
 	if (settled) {
 		float value = log.values[lastIndex];
-		if (std::fabs(x - value) > kMove && log.count < kMaxEvents) {
+		if (std::fabs(x - value) > threshold && log.count < kMaxEvents) {
 			// Moving: this sample starts both the move and a fresh settle window
 			settled = false;
 			moveStamped = true;
@@ -118,14 +123,14 @@ void StepDetector::processChange(EventLog& log, double t, float x, bool clockTic
 			anchor = x;
 			sum = x;
 			n = 1;
-		} else if (std::fabs(x - anchor) <= kWindow) {
+		} else if (std::fabs(x - anchor) <= w) {
 			// Settled stretch: its mean is the step's value
 			sum += x;
 			n++;
 			log.values[lastIndex] = (float)(sum / (double)n);
 		}
 	} else {
-		if (std::fabs(x - anchor) > kWindow) {
+		if (std::fabs(x - anchor) > w) {
 			anchor = x;
 			winStart = t;
 			sum = x;
@@ -141,7 +146,7 @@ void StepDetector::processChange(EventLog& log, double t, float x, bool clockTic
 					lastIndex = log.count;
 					push(log, moveStart, mean);
 				}
-			} else if (winStart > log.times[lastIndex] && std::fabs(mean - log.values[lastIndex]) > kWindow) {
+			} else if (winStart > log.times[lastIndex] && std::fabs(mean - log.values[lastIndex]) > w) {
 				// A clock tick logged part of this move before the input settled: the settled value gets its own
 				// event. lastIndex only moves when the push lands, so a full log never leaves it out of bounds.
 				if (log.count < kMaxEvents) {
@@ -161,7 +166,7 @@ void StepDetector::processChange(EventLog& log, double t, float x, bool clockTic
 		// Only a move that began at or before the previous tick has gone a whole clock step without settling.
 		// A younger one is an ordinary step still settling, logged at its start once it settles.
 		if (unstepped == Unstepped::SampleOnClock && !settled && moveStart <= prevTick && log.count < kMaxEvents
-		    && std::fabs(x - log.values[lastIndex]) > kWindow) {
+		    && std::fabs(x - log.values[lastIndex]) > w) {
 			lastIndex = log.count;
 			push(log, t, x);
 			moveStamped = false;

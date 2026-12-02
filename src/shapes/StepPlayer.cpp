@@ -53,8 +53,20 @@ void StepPlayer::moveTo(int s) {
 }
 
 int StepPlayer::next(int count, const PlayerInput& in) {
+	// count is the play length. A playhead past it (the length shrank) finishes its step, then re-enters.
 	if (count <= 1)
 		return 0;
+	if (cur >= count) {
+		switch (in.direction) {
+			case Direction::Reverse:
+				return count - 1;
+			case Direction::PingPong:
+				bounceDir = -1;
+				return count - 1;
+			default:
+				return 0;
+		}
+	}
 	switch (in.direction) {
 		case Direction::Random: {
 			// Uniform over the other steps
@@ -62,18 +74,20 @@ int StepPlayer::next(int count, const PlayerInput& in) {
 			return r >= cur ? r + 1 : r;
 		}
 		case Direction::PingPong: {
-			int dir = in.reverse ? -bounceDir : bounceDir;
+			int dir = bounceDir;
 			int n = cur + dir;
 			if (n < 0 || n >= count) {
 				dir = -dir;
 				n = cur + dir;
 			}
-			bounceDir = in.reverse ? -dir : dir;
+			bounceDir = dir;
 			return n;
 		}
+		case Direction::Reverse:
+			return (cur + count - 1) % count;
 		case Direction::Forward:
 		default:
-			return in.reverse ? (cur + count - 1) % count : (cur + 1) % count;
+			return (cur + 1) % count;
 	}
 }
 
@@ -119,7 +133,8 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 			double dt = std::isfinite(in.sampleTime) && in.sampleTime > 0.0 ? in.sampleTime : 0.0;
 			// A zero or bad duration counts as one sample, so time always moves on
 			double d = seq.durations[cur];
-			d = std::isfinite(d) ? std::max((double) d, dt) : dt;
+			double scale = std::isfinite(in.durationScale) && in.durationScale > 0.0 ? in.durationScale : 1.0;
+			d = std::isfinite(d) ? std::max((double) d * scale, dt) : dt;
 			elapsed += dt;
 			// Carry the remainder so rounding doesn't drift
 			if (elapsed >= d - 1e-12) {
@@ -131,7 +146,8 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 	}
 	if (!advance)
 		return {cur, false};
-	int n = next(count, in);
+	int len = in.length > 0 ? std::min(in.length, count) : count;
+	int n = next(len, in);
 	cur = n;
 	return {cur, true};
 }

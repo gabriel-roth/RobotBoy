@@ -37,9 +37,9 @@ struct StepSchmitt {
 // on the same edge).
 //
 // Without one, a step is an input that moves, then settles. The input at start()
-// is step 1. A move is a sample more than 10 mV from the current step's value;
+// is step 1. A move is a sample more than `threshold` (default 10 mV) from the current step's value;
 // the event is stamped at that sample. It is logged once the input has stayed
-// within +-3 mV of a reference sample for the settle time, and its value is the
+// within +-max(3 mV, threshold / 4) of a reference sample for the settle time, and its value is the
 // mean of the settled stretch, updated in place until the next move.
 //
 // Unstepped input (SampleOnClock): on a clock tick, an event with the current
@@ -58,6 +58,9 @@ class StepDetector {
 public:
 	SlewTolerance slew = SlewTolerance::Short;
 	Unstepped unstepped = Unstepped::SampleOnClock;
+	// Volts a sample must differ from the current step's value to count as a move. The settle window is
+	// +-max(3 mV, threshold / 4).
+	float threshold = 0.010f;
 
 	// Clears the log. Without a trigger cable, logs the input as step 1 at time 0;
 	// with one, every event comes from a trigger, so the log starts empty. A gate already
@@ -73,6 +76,7 @@ public:
 private:
 	void push(EventLog& log, double t, float v);
 	double settleTime() const;
+	float window() const;
 	void processTrigger(EventLog& log, double t, float x, bool high);
 	void processChange(EventLog& log, double t, float x, bool clockTick);
 

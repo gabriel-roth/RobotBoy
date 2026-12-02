@@ -283,6 +283,42 @@ static void nanAndRange() {
 	assert(log.count == 2 && log.values[1] == 10.f);
 }
 
+static void thresholdIgnoresSmallJumps() {
+	StepDetector d;
+	d.threshold = 1.f / 12.f;
+	EventLog log;
+	runChange(d, log, 0.3, [](double t) { return t < 0.1 ? 0.f : (t < 0.15 ? 0.05f : (t < 0.2 ? 0.2f : 0.2f)); });
+	assert(log.count == 2);
+	assert(near(log.values[0], 0.0, 1e-3));
+	assert(near(log.values[1], 0.2, 1e-3));
+}
+
+static void thresholdDefaultUnchanged() {
+	StepDetector d;
+	EventLog log;
+	runChange(d, log, 0.3, [](double t) { return t < 0.1 ? 0.f : (t < 0.15 ? 0.05f : 0.2f); });
+	assert(log.count == 3);
+}
+
+static void thresholdSettlesWithNoise() {
+	auto noisy = [](double t) {
+		long i = (long) (t * kSr);
+		return (t < 0.1 ? 0.f : 0.5f) + ((i & 1) ? 0.01f : -0.01f);
+	};
+	StepDetector d;
+	d.threshold = 1.f / 12.f;
+	EventLog log;
+	runChange(d, log, 0.4, noisy, nullptr);
+	assert(log.count == 2);
+	assert(near(log.values[1], 0.5, 0.005));
+	// Default threshold: +-10 mV noise never settles within +-3 mV
+	StepDetector d2;
+	d2.unstepped = Unstepped::Ignore;
+	EventLog log2;
+	runChange(d2, log2, 0.4, noisy);
+	assert(log2.count == 1);
+}
+
 int main() {
 	podCopy();
 	triggerPerEdge();
@@ -301,5 +337,8 @@ int main() {
 	stopsWhenFull();
 	fillsDuringMoveStaysInBounds();
 	nanAndRange();
+	thresholdIgnoresSmallJumps();
+	thresholdDefaultUnchanged();
+	thresholdSettlesWithNoise();
 	puts("step detector: ok");
 }

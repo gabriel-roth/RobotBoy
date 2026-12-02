@@ -8,7 +8,7 @@
 namespace shapes {
 
 enum class ClockMode { Trigger, Internal, Recorded };
-enum class Direction { Forward, PingPong, Random };
+enum class Direction { Forward, PingPong, Random, Reverse };
 
 // Ticks once per 1/stepsPerBar of a bar from a Timebase that runs on tempo
 // alone. The first call after reset() ticks, then a full step passes.
@@ -30,10 +30,11 @@ struct PlayerInput {
 	bool triggerConnected = false;
 	bool triggerHigh = false;  // Schmitt-processed level; the player finds the edges
 	bool resetEvent = false;
-	bool reverse = false;
 	bool internalTick = false;
 	double sampleTime = 1.0 / 48000.0;
 	Direction direction = Direction::Forward;
+	int length = 0;  // steps played; 0 or >= count means the whole sequence
+	double durationScale = 1.0;  // Recorded: multiplies each duration; non-finite or <= 0 means 1
 };
 
 class StepPlayer {
@@ -59,7 +60,7 @@ public:
 
 private:
 	void moveTo(int s);
-	int next(int count, const PlayerInput& in);
+	int next(int length, const PlayerInput& in);
 
 	int cur = 0;
 	int bounceDir = 1;
