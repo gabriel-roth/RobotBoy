@@ -2,6 +2,7 @@
 // Per-voice DSP state for Onbetap polyphony, the decimation FIRs, and the
 // Vintage drift walker.
 #include "OnbetapFilter.hpp"
+#include "amp_drive.hpp"
 #include "../shared/dsp_utils.hpp"
 #include <algorithm>
 #include <cmath>
@@ -74,12 +75,14 @@ struct Side {
 	robotboy::DcBlocker dc;
 	DecimFir13 firLp, firBp, firHp;      // 2x decimators; stage B on the 4x path
 	DecimFir9 fir4Lp, fir4Bp, fir4Hp;    // stage A, 4x path only
+	AmpDrive amp;                        // post-filter Amp drive
 
 	void resetSignal() {
 		filter.reset();
 		dc.reset();
 		firLp.reset(); firBp.reset(); firHp.reset();
 		fir4Lp.reset(); fir4Bp.reset(); fir4Hp.reset();
+		amp.snap();
 	}
 };
 
@@ -110,6 +113,8 @@ struct OnbetapVoice {
 		driveSlew.setAlpha(alpha);
 		makeupSlew.setAlpha(alpha);
 		pushSlew.setAlpha(alpha);
+		l.amp.setAlpha(alpha);
+		r.amp.setAlpha(alpha);
 		l.dc.setCutoff(dcHz, sampleRate);
 		r.dc.setCutoff(dcHz, sampleRate);
 	}

@@ -1,25 +1,20 @@
-# Onbetap panel spec (vcv-panel-gen) — generates res/Onbetap.svg with the
-# component-center and label-path layout of the shipped panel. Regenerate
+# Onbetap panel spec (vcv-panel-gen) — generates res/Onbetap.svg. Regenerate
 # with (see panel-specs/README.md for setup):
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/onbetap.yaml --out res/Onbetap.svg
 #
 # Component `name`s are the FULL C++ enum names (helper.py reads the id
-# verbatim, splitting off "#Widget"), matching Onbetap.cpp.
+# verbatim, splitting off "#Widget"), matching Onbetap.cpp. Positions here
+# must match the mm2px(Vec) positions in src/Onbetap.cpp.
 #
-# All x/y values below (grid columns/rows, absolute positions, label
-# baselines) are the exact centers/baselines of the shipped panel — this
-# spec reproduces the RESULTING layout, not any particular band-math
-# derivation.
-#
-# Layout intent (carried forward from the panel's original design): Cutoff
-# hero at top-center, flanked a little below by Q/Resonance (left) and Drive
-# (right) — three aligned columns, each knob -> attenuverter -> CV jack.
-# Cutoff's label sits above it at the row's nominal (un-nudged) line; Q and
-# Drive sit at that same nominal baseline even though their knobs were
-# dropped 7mm to flank the hero, so all three labels read as one line above
-# the cluster. Mode is a hero snap knob below, with its five filter
-# responses ringed around it and "Mode" labelled below. Stereo In/Out below
-# that.
+# Layout (approved 2026-12-01, card "N. Rows, Mode as a row" in
+# local/panel-rounds/onbetap-approved-N.yaml): one row per control on two
+# red plates. Filter plate: Cutoff (regular knob) and Q (small knob). Drive
+# plate: Drive and Amp (Amp drive, after the filter), both regular knobs.
+# Each row reads left to right: label (x 7.8), knob (x 21), attenuverter
+# (x 34), CV jack (x 44), joined by horizontal 0.3 mm grey bars. The bars
+# are drawn as zones, since panelgen's connectors are vertical only. Mode is
+# a row too: label at left, the hero snap knob at (30, 90) with its five
+# filter responses ringed around it. Stereo In/Out below that.
 slug: Onbetap
 name: ONBETAP
 hp: 10
@@ -35,55 +30,53 @@ title:
     - {pair: TA, em: -0.06}   # diagonal+diagonal — two wedges, tighten hard
     - {pair: AP, em: -0.02}   # A's apex overhangs; tuck P in
 
-# Soviet-red control zone tint behind the whole control cluster; the I/O row
-# sits below it.
 theme:
   title_color: "#e8e8e8"  # softer than the white labels (white at 88% over #3d3d3d)
 
+# Two Soviet-red plates (filter, drive), then the row bars: knob ->
+# attenuverter and attenuverter -> CV jack, per row. Q's first bar starts
+# further left because its knob is the small one.
 zones:
-  - {x: 1.5, y: 15, w: 47.8, h: 92, fill: "#9e2b25", opacity: 0.25}
-
-grids:
-  # 3-column control grid, same columns as MF-20's: Q (col 1) | Cutoff/Mode
-  # (col 2) | Drive (col 3).
-  main:
-    cols: [11.8, 25.4, 39.0]
-    rows:
-      hero:   33.5     # Cutoff hero knob (RoundBigBlackKnob), center column only
-      flank:  40.5     # Q / Drive knobs (RoundBlackKnob), outer columns —
-                       # dropped 7mm below the row's nominal line to flank
-                       # the taller hero knob
-      atten:  52.5     # Q/Cutoff/Drive CV attenuverters (Trimpot)
-      cv_jack: 64.5    # CV input jacks, raised to sit 12mm below the
-                       # attenuverters (same gap as knob->attenuverter)
-      mode:   86.333333333333  # Mode hero snap knob
+  - {x: 1.5, y: 15.5, w: 47.8, h: 27.0, fill: "#9e2b25", opacity: 0.25}   # filter plate: Cutoff, Q
+  - {x: 1.5, y: 45.5, w: 47.8, h: 27.0, fill: "#9e2b25", opacity: 0.25}   # drive plate: Drive, Amp
+  - {x: 25.8,  y: 22.6, w: 5.17, h: 0.3, fill: "#808080", opacity: 1}    # Cutoff knob -> atten
+  - {x: 37.03, y: 22.6, w: 2.96, h: 0.3, fill: "#808080", opacity: 1}    # Cutoff atten -> jack
+  - {x: 24.84, y: 35.1, w: 6.13, h: 0.3, fill: "#808080", opacity: 1}    # Q knob -> atten
+  - {x: 37.03, y: 35.1, w: 2.96, h: 0.3, fill: "#808080", opacity: 1}    # Q atten -> jack
+  - {x: 25.8,  y: 52.6, w: 5.17, h: 0.3, fill: "#808080", opacity: 1}    # Drive knob -> atten
+  - {x: 37.03, y: 52.6, w: 2.96, h: 0.3, fill: "#808080", opacity: 1}    # Drive atten -> jack
+  - {x: 25.8,  y: 65.1, w: 5.17, h: 0.3, fill: "#808080", opacity: 1}    # Amp knob -> atten
+  - {x: 37.03, y: 65.1, w: 2.96, h: 0.3, fill: "#808080", opacity: 1}    # Amp atten -> jack
 
 elements:
-  # Row 1 — Cutoff hero (center) flanked by Q and Drive (outer columns,
-  # dropped 7mm below the hero to visually flank it).
-  - {name: CUTOFF_PARAM, widget: RoundBigBlackKnob, grid: main, col: 2, row: hero}
-  - {name: RES_PARAM, grid: main, col: 1, row: flank}
-  - {name: DRIVE_PARAM, grid: main, col: 3, row: flank}
-  - {text: Q, x: 11.8, y: 30.5}
-  - {text: Cutoff, x: 25.4, y: 23.5}
-  - {text: Drive, x: 39.0, y: 30.5}
+  # Filter plate. Cutoff row, then Q (Resonance) row.
+  - {text: Cutoff, x: 7.8, y: 23.7, size: 2.7}
+  - {name: CUTOFF_PARAM, widget: RoundBlackKnob, x: 21.0, y: 22.75}
+  - {name: CUTOFF_CV_PARAM, widget: Trimpot, x: 34.0, y: 22.75}
+  - {name: CUTOFF_INPUT, x: 44.0, y: 22.75}
 
-  # Row 2 — attenuverters (Trimpot), one per column, unlabelled.
-  - {name: RES_CV_PARAM, widget: Trimpot, grid: main, col: 1, row: atten}
-  - {name: CUTOFF_CV_PARAM, widget: Trimpot, grid: main, col: 2, row: atten}
-  - {name: DRIVE_CV_PARAM, widget: Trimpot, grid: main, col: 3, row: atten}
+  - {text: Q, x: 7.8, y: 36.2, size: 2.7}
+  - {name: RES_PARAM, widget: RoundSmallBlackKnob, x: 21.0, y: 35.25}
+  - {name: RES_CV_PARAM, widget: Trimpot, x: 34.0, y: 35.25}
+  - {name: RES_INPUT, x: 44.0, y: 35.25}
 
-  # Row 3 — CV jacks, one per column, unlabelled (each column is named by
-  # the knob label at the top of its stack).
-  - {name: RES_INPUT, grid: main, col: 1, row: cv_jack}
-  - {name: CUTOFF_INPUT, grid: main, col: 2, row: cv_jack}
-  - {name: DRIVE_INPUT, grid: main, col: 3, row: cv_jack}
+  # Drive plate. Drive (filter input drive) row, then Amp (post-filter amp
+  # drive) row.
+  - {text: Drive, x: 7.8, y: 53.7, size: 2.7}
+  - {name: DRIVE_PARAM, widget: RoundBlackKnob, x: 21.0, y: 52.75}
+  - {name: DRIVE_CV_PARAM, widget: Trimpot, x: 34.0, y: 52.75}
+  - {name: DRIVE_INPUT, x: 44.0, y: 52.75}
 
-  # Mode: hero snap knob (center column) with its five filter responses
-  # ringed around it, labelled below.
-  - {name: MODE_PARAM, widget: RoundBigBlackKnob, grid: main, col: 2, row: mode}
+  - {text: Amp, x: 7.8, y: 66.2, size: 2.7}
+  - {name: AMP_DRIVE_PARAM, widget: RoundBlackKnob, x: 21.0, y: 65.25}
+  - {name: AMP_DRIVE_CV_PARAM, widget: Trimpot, x: 34.0, y: 65.25}
+  - {name: AMP_DRIVE_INPUT, x: 44.0, y: 65.25}
+
+  # Mode row: label at left, hero snap knob right of it with room for its
+  # ring of five filter responses.
+  - {text: Mode, x: 7.8, y: 90.95, size: 2.7}
+  - {name: MODE_PARAM, widget: RoundBigBlackKnob, x: 30.0, y: 90.0}
   - {ring: [LP, BP, HP, N, P], around: MODE_PARAM}
-  - {text: Mode, x: 25.4, y: 100.333333333333}
 
   # Stereo audio I/O, sharing one centered label each.
   - {name: AUDIO_INPUT, x: 9.35, y: 114.016666666667}
@@ -92,12 +85,3 @@ elements:
   - {name: AUDIO_OUTPUT_R, kind: output, x: 41.45, y: 114.016666666667}
   - {text: In, x: 14.2, y: 122.366666666667}
   - {text: Out, x: 36.6, y: 122.366666666667}
-
-# Vertical bars: each column's knob -> attenuverter -> CV jack.
-connectors:
-  - [RES_PARAM, RES_CV_PARAM]
-  - [RES_CV_PARAM, RES_INPUT]
-  - [CUTOFF_PARAM, CUTOFF_CV_PARAM]
-  - [CUTOFF_CV_PARAM, CUTOFF_INPUT]
-  - [DRIVE_PARAM, DRIVE_CV_PARAM]
-  - [DRIVE_CV_PARAM, DRIVE_INPUT]
