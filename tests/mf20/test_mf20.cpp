@@ -1203,8 +1203,14 @@ static void test_revision_switch_mid_block() {
             if (i == switchAt) {
                 // Slews must already hold the new family's domain: classic
                 // res is the 0..1 knob, the new core's k is far above it.
-                // (OTA <-> Korg35 keeps its slews, which already share the domain.)
-                domainOk = v.lpResSlew.value == v.lpResTarget && v.lpGSlew.value == v.lpGTarget;
+                // (OTA <-> Korg35 keeps its slews, which already share the
+                // domain: with Limit off their targets differ slightly, Task 3,
+                // so the slews are only checked to be near them.)
+                if (isSoftRevision(c.from) && isSoftRevision(c.to))
+                    domainOk = std::fabs(v.lpResSlew.value - v.lpResTarget) < 0.05f
+                            && std::fabs(v.lpGSlew.value - v.lpGTarget) < 0.01f * v.lpGTarget;
+                else
+                    domainOk = v.lpResSlew.value == v.lpResTarget && v.lpGSlew.value == v.lpGTarget;
                 if (!isSoftRevision(c.to)) domainOk = domainOk && v.lpResSlew.value <= 1.f;
             }
             float in = i < 200 ? 4.f * std::sin(2.f * 3.14159265f * 1000.f * i / 48000.f) : 0.f;

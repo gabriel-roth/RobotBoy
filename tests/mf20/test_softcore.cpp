@@ -103,9 +103,9 @@ static void test_softcore_shelf() {
 
 // Fitted two-segment taper (Task 7): monotone; peak 0 has little loop gain
 // (Arturia is -5.6 dB at a 1 kHz cutoff with peak 0, results/arturia.json,
-// i.e. 1/(2-k) with k = 0.1 or less); Limit is a knob scale and stays below
-// k = 2; Limit off at knob 1 is well past the oscillation point (k = 2), as
-// the -42 cent pitch drop needs (T8).
+// i.e. 1/(2-k) with k = 0.1 or less); Limit is a knob scale on the
+// two-segment taper and stays below k = 2; Limit off at knob 1 is past the
+// oscillation point (k = 2; Task 3: only just, as The Drop).
 static void test_softcore_knob_to_k() {
 	mf20::SoftParams p;
 	bool mono = true;
@@ -117,12 +117,38 @@ static void test_softcore_knob_to_k() {
 	}
 	const float k0 = mf20::softKnobToK(0.f, false, p);
 	const float k1 = mf20::softKnobToK(1.f, false, p);
-	bool ok = mono && k0 >= 0.f && k0 < 0.3f && k1 > 2.5f
+	bool ok = mono && k0 >= 0.f && k0 < 0.3f && k1 > 2.f
 	       && mf20::softKnobToK(1.f, true, p) < 2.f
-	       && std::fabs(mf20::softKnobToK(1.f, true, p) - mf20::softKnobToK(p.limitKnobScale, false, p)) < 1e-6f;
+	       && std::fabs(mf20::softKnobToK(1.f, true, p)
+	                    - (p.taperK0 + (p.taperK1 - p.taperK0) * p.limitKnobScale / p.taperX1)) < 1e-6f;
 	char d[96];
 	snprintf(d, sizeof d, "mono %d, k(0) %.3f, k(1) %.3f", mono, k0, k1);
 	report(ok, "softcore_knob_to_k", d);
+}
+
+// Task 3 (The Drop): with Limit off the taper is monotone and reaches
+// self-oscillation (k = 2) only at the knob top: below 2 at 0.96, at or
+// above it at 0.99, in both Clean and Dirty.
+static void test_limit_off_taper_points() {
+	mf20::SoftParams p;
+	bool ok = true;
+	char d[160];
+	int len = 0;
+	for (bool dirty : {false, true}) {
+		bool mono = true;
+		float prev = -1.f;
+		for (int i = 0; i <= 1000; ++i) {
+			const float k = mf20::softKnobToK(i / 1000.f, false, p, dirty);
+			if (k < prev) mono = false;
+			prev = k;
+		}
+		const float k96 = mf20::softKnobToK(0.96f, false, p, dirty);
+		const float k99 = mf20::softKnobToK(0.99f, false, p, dirty);
+		if (!(mono && k96 < 2.f && k99 >= 2.f)) ok = false;
+		len += snprintf(d + len, sizeof d - len, "%s: mono %d k(0.96) %.3f k(0.99) %.3f; ",
+		                dirty ? "Dirty" : "Clean", mono, k96, k99);
+	}
+	report(ok, "limit_off_taper_points", d);
 }
 
 static void test_softcore_nan_and_denormals() {
@@ -381,8 +407,8 @@ static double rmsDb(const std::vector<float>& y, int a, int b) {
 
 // Review Focus 2: Limit off, Peak 1.0, kicked, cutoff swept 20 Hz -> 20 kHz
 // (4 s, exponential) and back: finite and bounded, the oscillation follows
-// the cutoff, it fades in the top octave (as Arturia's does, §13), and no DC
-// latches.
+// the cutoff, it keeps going in the top octave (Task 3: The Drop's level is
+// constant with cutoff; Arturia's faded, §13), and no DC latches.
 static void test_selfosc_sweep_survives() {
 	const float fs = 48000.f;
 	Rig r(false, fs);
@@ -412,10 +438,10 @@ static void test_selfosc_sweep_survives() {
 		if (!(f > 0.9 * hz && f < 1.1 * hz)) tracks = false;
 		len += snprintf(d + len, sizeof d - len, "%g->%.0f ", hz, f);
 	}
-	// Fade: rms where the cutoff is 14..20 kHz at least 15 dB below 1..4 kHz.
+	// Top octave: rms where the cutoff is 14..20 kHz within 8 dB of 1..4 kHz.
 	const double mid = rmsDb(y, idxOf(1000.0), idxOf(4000.0));
 	const double top = rmsDb(y, idxOf(14000.0), half);
-	const bool fades = top < mid - 15.0;
+	const bool fades = std::fabs(top - mid) < 8.0;
 	// DC: mean of the last second (cutoff back below 40 Hz) and of the whole run.
 	double sum = 0.0, sumAll = 0.0;
 	for (int i = n - (int)fs; i < n; ++i) sum += y[i];
@@ -487,13 +513,12 @@ static void test_start_from_silence_limit_off() {
 }
 
 // Limit off below the onset: the dither decays, output stays below 1e-6.
-// (0.6 is below today's onset of about 0.715; Task 3 will raise this to 0.9
-// once the taper moves.)
+// (0.9 is below the Drop-fitted onset of about 0.98, Task 3.)
 static void test_limit_off_below_onset_stays_silent() {
 	const float fs = 48000.f;
 	Rig r(false, fs);
 	r.sc.setSelfStart(true);
-	const auto lp = r.sc.lpSettings(1000.f, 0.6f);
+	const auto lp = r.sc.lpSettings(1000.f, 0.9f);
 	double mx = 0.0;
 	for (int i = 0; i < 3 * (int)fs; ++i) {
 		if (i % 32 == 0) r.sc.snapStates();
@@ -685,23 +710,82 @@ static void test_dirty_character() {
 	report(h2d > -45.0 && h2d - h2c > 40.0 && comp < -6.0 && thdQuiet < 1.0, "dirty_character", d);
 }
 
-// T11: the HP has its own taper (Arturia's HP oscillates from about 0.635,
-// Limit off) and, like the LP, can never self-oscillate with Limit on.
+// T11: the HP can never self-oscillate with Limit on. Limit off (Task 3) it
+// follows the LP's Drop taper, knob unscaled: monotone, onset at the knob
+// top like the LP, in Clean and Dirty.
 static void test_hp_taper() {
 	mf20::SoftParams p;
 	const float kOn = mf20::softHpKnobToK(1.f, true, p);
-	const float kLp = mf20::softKnobToK(0.635f, false, p);
-	const float kHpOn = mf20::softHpKnobToK(0.62f, false, p), kHpOff = mf20::softHpKnobToK(0.65f, false, p);
-	bool mono = true;
-	float prev = -1.f;
-	for (int i = 0; i <= 1000; ++i) {
-		const float k = mf20::softHpKnobToK(i / 1000.f, false, p);
-		if (k < prev) mono = false;
-		prev = k;
+	bool ok = kOn < 1.95f;
+	char d[160];
+	int len = snprintf(d, sizeof d, "k(1, limit) %.3f; ", kOn);
+	for (bool dirty : {false, true}) {
+		bool mono = true, same = true;
+		float prev = -1.f;
+		for (int i = 0; i <= 1000; ++i) {
+			const float k = mf20::softHpKnobToK(i / 1000.f, false, p, dirty);
+			if (k < prev) mono = false;
+			if (k != mf20::softKnobToK(i / 1000.f, false, p, dirty)) same = false;
+			prev = k;
+		}
+		const float k96 = mf20::softHpKnobToK(0.96f, false, p, dirty), k99 = mf20::softHpKnobToK(0.99f, false, p, dirty);
+		if (!(mono && same && k96 < 2.f && k99 >= 2.f)) ok = false;
+		len += snprintf(d + len, sizeof d - len, "%s mono %d same %d k(0.96) %.3f k(0.99) %.3f; ",
+		                dirty ? "Dirty" : "Clean", mono, same, k96, k99);
 	}
-	char d[128];
-	snprintf(d, sizeof d, "k(1, limit) %.3f; k(0.62) %.3f k(0.65) %.3f; LP k(0.635) %.3f", kOn, kHpOn, kHpOff, kLp);
-	report(mono && kOn < 1.95f && kHpOn < 2.f && kHpOff > 2.f, "hp_taper", d);
+	report(ok, "hp_taper", d);
+}
+
+// Review Focus 4 (Task 3): the Limit-off onset holds at other sample rates.
+// fc 1 kHz, zero input, self-start on: knob 0.99 oscillates (rms over the
+// last 0.1 s of 3 s > 0.05) and knob 0.95 stays silent (< 1e-6); Dirty's
+// oscillation (zero crossings over the last second) is within 25 cents of
+// 1 kHz.
+static void test_limit_off_onset_sample_rates() {
+	bool ok = true;
+	char d[512];
+	int len = 0;
+	for (float fs : {44100.f, 96000.f, 192000.f}) {
+		for (bool dirty : {false, true}) {
+			double rms[2] = {0, 0}, cents = 0;
+			const float knobs[2] = {0.99f, 0.95f};
+			for (int j = 0; j < 2; ++j) {
+				mf20::SoftCore sc;
+				sc.setSampleRate(fs);
+				sc.setLimit(false);
+				sc.setDirty(dirty);
+				sc.setSelfStart(true);
+				sc.reset();
+				const auto hp = sc.hpSettings(20.f, 0.f);
+				const auto lp = sc.lpSettings(1000.f, knobs[j]);
+				const int n = 3 * (int)fs, tail = (int)fs / 10, sec = (int)fs;
+				double e = 0;
+				int crossings = 0;
+				double first = -1, last = -1;
+				float prev = 0.f;
+				for (int i = 0; i < n; ++i) {
+					if (i % 32 == 0) sc.snapStates();
+					const float y = sc.process(0.f, hp.g, hp.k, lp.g, lp.k);
+					if (i >= n - tail) e += (double)y * y;
+					if (i >= n - sec && prev < 0.f && y >= 0.f) {
+						const double t = i - 1 + prev / (double)(prev - y);  // interpolated crossing
+						if (first < 0) first = t;
+						else ++crossings;
+						last = t;
+					}
+					prev = y;
+				}
+				rms[j] = std::sqrt(e / tail);
+				if (j == 0 && crossings > 0)
+					cents = 1200.0 * std::log2(crossings * fs / (last - first) / 1000.0);
+			}
+			const bool okHere = rms[0] > 0.05 && rms[1] < 1e-6 && (!dirty || std::fabs(cents) <= 25.0);
+			if (!okHere) ok = false;
+			len += snprintf(d + len, sizeof d - len, "%g %s: rms %.3g / %.2g, %+.1f c; ",
+			                fs, dirty ? "Dirty" : "Clean", rms[0], rms[1], cents);
+		}
+	}
+	report(ok, "limit_off_onset_sample_rates", d);
 }
 
 int main() {
@@ -710,6 +794,7 @@ int main() {
 	test_softcore_hp_shape();
 	test_softcore_shelf();
 	test_softcore_knob_to_k();
+	test_limit_off_taper_points();
 	test_softcore_nan_and_denormals();
 	test_softsat_shape();
 	test_softcore_small_signal_k15();
@@ -728,6 +813,7 @@ int main() {
 	test_dirty_bounded();
 	test_dirty_character();
 	test_hp_taper();
+	test_limit_off_onset_sample_rates();
 	printf("%d passed, %d failed\n", sPassed, sFailed);
 	return sFailed > 0 ? 1 : 0;
 }

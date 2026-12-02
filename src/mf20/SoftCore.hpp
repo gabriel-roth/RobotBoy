@@ -104,8 +104,8 @@ struct SoftParams {
 	float taperK0         = 0.f;     // taper: k at knob 0
 	float taperX1         = 0.72f;   // taper knee (knob), just past the onset
 	float taperK1         = 2.016f;  // taper: k at the knee
-	float taperK2         = 2.65f;   // taper: k at knob 1 (Limit off)
-	float loopScaleOff    = 1.07f;   // Limit off multiplies loopScale by this (H3)
+	float taperK2         = 2.65f;   // taper: k at knob 1 (unused since Task 3: Limit on stays below taperX1)
+	float loopScaleOff    = 0.864f;  // Clean, Limit off: multiplies loopScale (Task 3: the Drop's self-osc level)
 	float topDampHz       = 8472.f;  // top octave: LP k pulled toward topPivotK as the cutoff rises (0 = off)
 	float topDampPow      = 2.176f;  // steepness of that pull, w(hz) = 1/(1 + (hz/topDampHz)^pow)
 	float topPivotK       = 1.636f;  // k the top octave tends to
@@ -114,7 +114,7 @@ struct SoftParams {
 	float topPitchQ       = 1085.f;  // cents per unit of (2 - k)·(1 - w(hz)): low-Q peaks sit higher up top
 	float pitchQ          = 85.8f;   // cents per unit of (2 - k), all cutoffs: low-Q peaks sit higher
 	// Task 8 (fitted, params/soft_v3.json)
-	float hpKnobScale     = 1.126f;  // HP taper: knob scaled by this before the LP taper (T11 onset 0.635)
+	float hpKnobScale     = 1.126f;  // unused since Task 3 (was the Limit-off HP knob scale, T11 onset 0.635)
 	float predistLevel    = 0.408f;  // pre-filter hard clip level (internal units), any drive > 1
 	float dirtyLevel      = 0.5909f; // Dirty: LP integrator-input saturation level (internal units)
 	float dirtyBias       = 0.6475f; // Dirty: asymmetry of that saturation (H2, DC)
@@ -122,6 +122,26 @@ struct SoftParams {
 	float dirtyLoopScale  = 0.1721f; // Dirty: multiplies loopScale
 	float hpLimitScale    = 1.007f;  // HP taper with Limit on: knob scale (replaces hpKnobScale)
 	float dirtyKnee       = 0.4889f; // Dirty output clip: linear up to this fraction of dirtyOutClip
+	// Task 3 (The Drop, Limit off; fitted, params/soft_drop.json). The Limit-off
+	// taper is three linear segments through (0, K0) (X1, K1) (X2, K2) (1, K3);
+	// Limit on reads none of these.
+	float offK0           = 0.f;     // Clean (OTA ~ Drop MS2)
+	float offX1           = 0.5943f;
+	float offK1           = 1.761f;
+	float offX2           = 0.975f;
+	float offK2           = 1.99f;
+	float offK3           = 2.05f;
+	float dirtyOffK0      = 0.f;     // Dirty (Korg35 ~ Drop MS1)
+	float dirtyOffX1      = 0.6897f;
+	float dirtyOffK1      = 1.7315f;
+	float dirtyOffX2      = 0.975f;
+	float dirtyOffK2      = 1.9878f;
+	float dirtyOffK3      = 2.05f;
+	float dirtyLoopScaleOff = 6.98f; // Dirty, Limit off: multiplies loopScale·dirtyLoopScale (loopScaleOff is Clean only)
+	float offPitchOffset  = 0.f;     // Limit off: replaces pitchOffset (cents; The Drop oscillates on the cutoff)
+	float dirtyOffClipScale = 4.f;   // Dirty, Limit off: multiplies dirtyLevel and dirtyOutClip (headroom for the Drop's level)
+	float offTopPitchQ    = 150000.f; // Limit off, k > 2: cutoff raised by this·(k - 2)·r^2.5 cents, r = hz / internal rate (Clean)
+	float dirtyOffTopPitchQ = 122000.f; // the same for Dirty
 };
 
 /** Resonance taper: knob [0,1] -> loop gain k (small-signal self-oscillation
@@ -132,23 +152,41 @@ struct SoftParams {
     1/(2 - k) with the shelf gives for k = 0). The flatter upper segment sets
     how hard the filter self-oscillates at knob 1 (T8: level and the -42 cent
     pitch drop). Limit on multiplies the knob by limitKnobScale first (H3),
-    which keeps k <= 2.8·0.686 = 1.92, below oscillation. No libm. */
-inline float softKnobToK(float knob, bool limit, const SoftParams& p) {
-	float x = limit ? knob * p.limitKnobScale : knob;
+    which keeps k <= 2.8·0.686 = 1.92, below oscillation. Limit off uses its
+    own three-segment taper fitted to Cytomic The Drop (Task 3,
+    softOffKnobToK): +10 / +20 dB at the Drop's knob positions, then a steep
+    last segment that crosses k = 2 at about 0.98; Clean and Dirty have
+    their own points (Drop MS2 / MS1). Taper fields taperX1/K1/K2 only
+    apply with Limit on. No libm. */
+inline float softOffKnobToK(float x, const SoftParams& p, bool dirty) {
+	const float k0 = dirty ? p.dirtyOffK0 : p.offK0, k1 = dirty ? p.dirtyOffK1 : p.offK1;
+	const float k2 = dirty ? p.dirtyOffK2 : p.offK2, k3 = dirty ? p.dirtyOffK3 : p.offK3;
+	const float x1 = std::clamp(dirty ? p.dirtyOffX1 : p.offX1, 1e-3f, 1.f - 2e-3f);
+	const float x2 = std::clamp(dirty ? p.dirtyOffX2 : p.offX2, x1 + 1e-3f, 1.f - 1e-3f);
+	if (x <= x1) return k0 + (k1 - k0) * x / x1;
+	if (x <= x2) return k1 + (k2 - k1) * (x - x1) / (x2 - x1);
+	return k2 + (k3 - k2) * (x - x2) / (1.f - x2);
+}
+
+inline float softKnobToK(float knob, bool limit, const SoftParams& p, bool dirty = false) {
+	if (!limit) return softOffKnobToK(std::clamp(knob, 0.f, 1.f), p, dirty);
+	float x = knob * p.limitKnobScale;
 	x = std::clamp(x, 0.f, 1.f);
 	const float x1 = std::clamp(p.taperX1, 1e-3f, 1.f - 1e-3f);
 	if (x <= x1) return p.taperK0 + (p.taperK1 - p.taperK0) * x / x1;
 	return p.taperK1 + (p.taperK2 - p.taperK1) * (x - x1) / (1.f - x1);
 }
 
-/** HP resonance taper (T11): the knob is scaled (hpKnobScale with Limit
-    off, hpLimitScale with Limit on), clamped to 1, and then goes through the
-    LP taper, so the HP oscillates earlier than the LP (Arturia: 0.635
-    against 0.715, Limit off). Limit on still multiplies the clamped knob by
+/** HP resonance taper. Limit on (T11): the knob is scaled by hpLimitScale,
+    clamped to 1, and goes through the LP taper, which multiplies it by
     limitKnobScale, so the HP can't reach k = 2 either (the same structural
-    guarantee as the LP, T9). No libm. */
-inline float softHpKnobToK(float knob, bool limit, const SoftParams& p) {
-	return softKnobToK(std::min(knob * (limit ? p.hpLimitScale : p.hpKnobScale), 1.f), limit, p);
+    guarantee as the LP, T9). Limit off (Task 3): the LP's Drop taper, knob
+    unscaled, so the HP too self-oscillates only at the knob top
+    (hpKnobScale, the Arturia fit's earlier HP onset, is no longer used).
+    No libm. */
+inline float softHpKnobToK(float knob, bool limit, const SoftParams& p, bool dirty = false) {
+	if (!limit) return softKnobToK(knob, false, p, dirty);
+	return softKnobToK(std::min(knob * p.hpLimitScale, 1.f), true, p);
 }
 
 /** Pivot weight w(hz) = 1/(1 + (hz/topDampHz)^topDampPow) (1 = no top-octave effect). */
@@ -172,8 +210,11 @@ public:
 	static constexpr float kMaxK = 3.5f;
 	/** snapStates() threshold (1e-9 = -180 dBFS). */
 	static constexpr float kSnapLevel = 1e-9f;
-	/** Self-start dither (internal units), alternating sign at the host rate. */
-	static constexpr float kSelfStartDither = 1e-7f;
+	/** Self-start dither (internal units, about -112 dBFS), alternating sign
+	    at the host rate. Not smaller (Task 3): Dirty's integrator saturation
+	    takes S(b + v/L) - S(b) in float, which loses inputs below about
+	    1e-7·L, and with 1e-7 the Dirty loop failed to start at some cutoffs. */
+	static constexpr float kSelfStartDither = 1e-5f;
 
 	SoftCore() { updateCoefs(); }
 
@@ -256,14 +297,17 @@ public:
 	/** Per-voice HP settings (H5 section, own taper): g and k. Modulate rate. */
 	LpSet hpSettings(float hz, float knob) const {
 		LpSet s;
-		s.k = softHpKnobToK(knob, limit, params);
+		s.k = softHpKnobToK(knob, limit, params, dirty);
 		s.g = cutoffToG(hz);
 		return s;
 	}
 
 	LpSet lpSettings(float hz, float knob) const {
 		LpSet s;
-		s.k = softTopK(softKnobToK(knob, limit, params), hz, params);
+		// Limit off skips the top-octave pivot: The Drop's taper is the same
+		// at 10 kHz as at 1 kHz, and it self-oscillates there at full level.
+		s.k = limit ? softTopK(softKnobToK(knob, true, params), hz, params)
+		            : softKnobToK(knob, false, params, dirty);
 		s.g = lpCutoffToG(hz, s.k);
 		return s;
 	}
@@ -274,8 +318,24 @@ public:
 	    T5 at 300 Hz and 3 kHz, T15), then put
 	    through a soft ceiling
 	      hz' = hz / (1 + (hz/topCeilHz)^n)^(1/n),  n = topCeilPow,
-	    so the resonance stops rising near topCeilHz (H4, §13). Modulate rate. */
+	    so the resonance stops rising near topCeilHz (H4, §13). Limit off keeps
+	    only the pitchQ term (Task 3). Modulate rate. */
 	float lpCutoffToG(float hz, float k = 2.f) const {
+		if (!limit) {
+			// Limit off (Task 3, The Drop): no top-octave terms and no ceiling;
+			// the Drop tracks its cutoff to 17 kHz. Above k = 2 the discrete
+			// loop's oscillation falls flat as the cutoff nears the internal
+			// Nyquist (about (k - 2)·r^2.5, r = hz / internal rate, the same at
+			// every sample rate); offTopPitchQ raises the cutoff to match.
+			if (k < 2.f) {
+				hz *= std::exp2(params.pitchQ * (2.f - k) / 1200.f);
+			} else {
+				const float q = dirty ? params.dirtyOffTopPitchQ : params.offTopPitchQ;
+				const float r = std::min(std::max(hz, 0.f) / internalRate(), 0.2f);
+				hz *= std::exp2(q * (k - 2.f) * r * r * std::sqrt(r) / 1200.f);
+			}
+			return cutoffToG(hz);
+		}
 		if (k < 2.f) {
 			const float q = params.pitchQ + params.topPitchQ * (1.f - softTopWeight(hz, params));
 			hz *= std::exp2(q * (2.f - k) / 1200.f);
@@ -517,19 +577,23 @@ private:
 	void updateCoefs() {
 		const double pi = 3.14159265358979323846;
 		os = params.oversample == 2 ? 2 : 1;
-		pitchRatio = std::exp2(params.pitchOffset / 1200.f);
-		const float scale = params.loopScale * (limit ? 1.f : std::max(params.loopScaleOff, 1e-3f))
-		                  * (dirty ? std::max(params.dirtyLoopScale, 1e-3f) : 1.f);
+		pitchRatio = std::exp2((limit ? params.pitchOffset : params.offPitchOffset) / 1200.f);
+		const float off = limit ? 1.f : std::max(dirty ? params.dirtyLoopScaleOff : params.loopScaleOff, 1e-3f);
+		const float scale = params.loopScale * off * (dirty ? std::max(params.dirtyLoopScale, 1e-3f) : 1.f);
 		invLoopScale = 1.f / std::max(scale, 1e-3f);
 		loopAsym = std::clamp(params.loopAsym, -1.f, 1.f);
 		loopQuart = std::max(params.loopQuart, 0.f);
 		outClip = std::max(params.outClip, 1e-3f);
 		invOutClip = 1.f / outClip;
-		const float dClip = std::max(params.dirtyOutClip, 1e-3f);
+		// Dirty, Limit off: the integrator saturation and the output clip
+		// scale together (with dirtyLoopScaleOff), so the oscillation can
+		// reach the Drop's level without bending its pitch.
+		const float dHead = limit ? 1.f : std::max(params.dirtyOffClipScale, 1e-3f);
+		const float dClip = std::max(params.dirtyOutClip * dHead, 1e-3f);
 		dKnee = dClip * std::clamp(params.dirtyKnee, 0.f, 0.95f);
 		dRange = dClip - dKnee;
 		invDRange = 1.f / dRange;
-		dL = std::max(params.dirtyLevel, 1e-3f);
+		dL = std::max(params.dirtyLevel * dHead, 1e-3f);
 		invDL = 1.f / dL;
 		dB = std::clamp(params.dirtyBias, -0.95f, 0.95f);
 		float slb;
