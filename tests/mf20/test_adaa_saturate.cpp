@@ -6,6 +6,7 @@
 #include "../../src/shared/dsp_utils.hpp"
 #include <cmath>
 #include <cstdio>
+#include <utility>
 #include <vector>
 
 static int sPassed = 0, sFailed = 0;
@@ -37,6 +38,36 @@ static void test_adaa_matches_static_dc() {
 	char buf[64];
 	snprintf(buf, sizeof buf, "worst %.3g V", worst);
 	report(worst < 1e-4, "adaa_matches_static_dc", buf);
+}
+
+static void test_adaa_matches_integral() {
+	const float k = 8.f + 3.f * 3.7f;
+	const float centers[] = {8.f, -8.f, k, -k, 0.f};
+	std::vector<std::pair<float, float>> pairs;
+	for (float c : centers)
+		for (float lo : {-3.f, -0.5f, -0.01f}) for (float hi : {0.01f, 0.5f, 3.f}) {
+			pairs.push_back({c + lo, c + hi});
+			pairs.push_back({c + hi, c + lo});
+		}
+	pairs.push_back({8.5f, 12.f}); pairs.push_back({-9.f, -11.f}); pairs.push_back({-30.f, 30.f});
+	double worst = 0.0;
+	for (auto& pr : pairs) {
+		double p = pr.first, v = pr.second;
+		const int n = 10000;
+		double h = (v - p) / n, sum = 0.0;
+		for (int i = 0; i <= n; ++i) {
+			double w = (i == 0 || i == n) ? 1.0 : (i & 1) ? 4.0 : 2.0;
+			sum += w * (double)robotboy::outputSaturate((float)(p + i * h));
+		}
+		double ref = sum * h / 3.0 / (v - p);
+		mf20::AdaaSaturate s;
+		s.reset();
+		s.process(pr.first);
+		worst = std::fmax(worst, std::fabs((double)s.process(pr.second) - ref));
+	}
+	char buf[64];
+	snprintf(buf, sizeof buf, "worst %.3g V", worst);
+	report(worst < 1e-4, "adaa_matches_integral", buf);
 }
 
 static void test_adaa_bounded() {
@@ -84,6 +115,7 @@ static void test_adaa_alias() {
 
 int main() {
 	test_adaa_matches_static_dc();
+	test_adaa_matches_integral();
 	test_adaa_bounded();
 	test_adaa_alias();
 	printf("%d passed, %d failed\n", sPassed, sFailed);

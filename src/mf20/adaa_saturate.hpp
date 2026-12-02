@@ -15,8 +15,9 @@ namespace mf20 {
 struct AdaaSaturate {
 	static constexpr double kKnee = 8.0, kW = 11.7 - 8.0;
 	float xPrev = 0.f;
+	double fPrev = 0.0;  // F(xPrev), cached
 
-	void reset() { xPrev = 0.f; }
+	void reset() { xPrev = 0.f; fPrev = 0.0; }
 
 	static double antiderivative(double v) {
 		double a = std::fabs(v);
@@ -30,11 +31,14 @@ struct AdaaSaturate {
 
 	float process(float v) {
 		float p = xPrev;
+		double fp = fPrev;
+		double fv = antiderivative(v);
 		xPrev = v;
+		fPrev = fv;
 		if (std::fabs(v) <= 8.f && std::fabs(p) <= 8.f) return 0.5f * (v + p);
 		double d = (double)v - (double)p;
 		if (std::fabs(d) < 1e-4) return robotboy::outputSaturate(0.5f * (v + p));
-		return (float)((antiderivative(v) - antiderivative(p)) / d);
+		return (float)((fv - fp) / d);
 	}
 };
 
