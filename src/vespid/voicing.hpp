@@ -5,6 +5,8 @@
 // ones carry their own ModeConfig and fPole so they can be tuned separately.
 
 #include "WaspFilter.hpp"
+#include <algorithm>
+#include <cmath>
 #include <cstdint>
 
 namespace wasp {
@@ -128,6 +130,93 @@ inline H1Jw h1AtJw(float rho, float w) {
 	float zr = Za + Zc + P * Rb, zi = P * X;
 	float d = R3 / (zr * zr + zi * zi);
 	return { zr * d, -zi * d };
+}
+
+// ── German (new) control law ───────────────────────────────────────────────
+// The classic German loop, D(s) = s^2 + lam*(H1 + kC2)*wc*s + lam*kR2*wc^2,
+// with three faults fixed and its character (taper at 1 kHz, hot eager
+// self-oscillation) kept:
+//
+// V4, HP level. The core's HP passband sits at lam*kR2 = 2.69x (+8.6 dB) the
+// LP's; kGermanNewHpScale brings the HP output and the Mix blend's HP leg
+// back to the LP level, which also puts the Mix notch back on the cutoff.
+//
+// V5, resonance rising with cutoff. kC2 = R3*C2*wc - kR2*wc/(2*pi*fPole)
+// grows more negative in proportion to wc, so at 10 kHz the same knob had
+// ~16x the Q of 1 kHz (+42 dB at res 0.5). Below res 0.5 the new law
+// evaluates kC2 at min(fc, 1 kHz), so Q no longer depends on the cutoff
+// above 1 kHz (and is unchanged below it). From res 0.5 to 0.7 the full,
+// cutoff-proportional term fades back in, so high cutoffs still scream
+// early (10 kHz from res ~0.65, 3 kHz from ~0.88) at classic's levels.
+//
+// V6, flat self-oscillation. Once the loop is unstable (1/Q < 0) the
+// oscillation is rail-bounded, and its saturation pulls the pitch flat by an
+// amount set by the oscillation level alone (the same at every cutoff: -240
+// cents at -9.5 dBFS, -560 at -5, -810 at -2.8). The new law reads the
+// voice's LP level (Channel::lpLevel) and raises the internal cutoff by the
+// matching ratio, only while 1/Q < 0. kC2 is computed before that, from the
+// uncorrected cutoff, so the correction does not change the loop's damping.
+constexpr float kGermanNewLam = kGermanNew.invA0 / (kGermanNew.nInv + kGermanNew.invA0);
+constexpr float kGermanNewHpScale = 1.f / (kGermanNewLam * kGermanNew.kR2);
+constexpr float kGermanNewFRef = 1000.f;   // V5: kC2 frozen above this cutoff...
+constexpr float kGermanNewRes0 = 0.5f;     // ...up to this resonance,
+constexpr float kGermanNewRes1 = 0.7f;     // fully cutoff-proportional from here.
+
+// V6 pitch ratio by LP level (Channel::lpLevel: mean |raw LP|, volts),
+// linear between knots.
+struct PitchKnot { float level, ratio; };
+constexpr PitchKnot kGermanNewPitch[] = {
+	{0.00f, 1.00000f},
+	{0.25f, 1.00696f},
+	{0.50f, 1.07301f},
+	{0.75f, 1.14737f},
+	{1.00f, 1.25411f},
+	{1.25f, 1.37395f},
+	{1.50f, 1.50612f},
+	{1.75f, 1.63769f},
+	{2.00f, 1.75727f},
+	{2.25f, 1.88230f},
+};
+
+inline float germanNewPitchRatio(float level) {
+	constexpr int n = sizeof(kGermanNewPitch) / sizeof(kGermanNewPitch[0]);
+	if (level <= kGermanNewPitch[0].level) return kGermanNewPitch[0].ratio;
+	for (int i = 1; i < n; i++) {
+		if (level <= kGermanNewPitch[i].level) {
+			const PitchKnot& a = kGermanNewPitch[i - 1];
+			const PitchKnot& b = kGermanNewPitch[i];
+			return a.ratio + (b.ratio - a.ratio) * (level - a.level) / (b.level - a.level);
+		}
+	}
+	return kGermanNewPitch[n - 1].ratio;
+}
+
+struct GermanNewControls { float fcInt, kC2, invQ; };
+
+// fc: knob cutoff in Hz (after CV, clamped); res: knob + CV, 0..1 (also the
+// H1 pot position, as in classic); lpLevel: the voice's Channel::lpLevel.
+// Returns the internal cutoff (before the caller's fsInt ceiling), kC2, and
+// the loop's analog 1/Q at the knob frequency (< 0: self-oscillating).
+inline GermanNewControls germanNewControls(float fc, float res, float lpLevel) {
+	const ModeConfig& m = kGermanNew;
+	const float twoPi = 2.f * float(M_PI);
+	float u = std::clamp((res - kGermanNewRes0) / (kGermanNewRes1 - kGermanNewRes0), 0.f, 1.f);
+	float fLoop = fc <= kGermanNewFRef ? fc : kGermanNewFRef + (fc - kGermanNewFRef) * u;
+	float wLoop = twoPi * fLoop * m.wcComp;
+	float kC2 = 27e3f * 100e-12f * wLoop - m.kR2 * wLoop / (twoPi * kFPoleGermanNew);
+	H1Jw h = h1AtJw(res, twoPi * fc);
+	float invQ = (h.re + kC2) * std::sqrt(kGermanNewLam / m.kR2);
+	float fcInt = fc * m.wcComp;
+	if (invQ < 0.f) {
+		float ratio = germanNewPitchRatio(lpLevel);
+		fcInt *= ratio;
+		// The raise moves the oscillation up the H1 network's C7 slope, where
+		// Re H1 is lower (strongly so at rho 1 below ~1 kHz): put back the
+		// damping it had at the uncorrected pitch so the level stays put.
+		H1Jw hOld = h1AtJw(res, twoPi * fc / ratio);
+		kC2 += hOld.re - h.re;
+	}
+	return { fcInt, kC2, invQ };
 }
 
 // Seed noise for new British: white +/-1e-5 V signs from a 32-bit LCG

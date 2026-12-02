@@ -193,7 +193,14 @@ struct Vespid : Module {
 			wasp::BritishNewControls bn{0.f, 0.f, 0.f};
 			if (britishNew)
 				bn = wasp::britishNewControls(fc, rho);
-			float fcInt = britishNew ? bn.fcInt : fc * mode.wcComp;
+			// New German keeps the classic cutoff and kC2 law with its high-
+			// cutoff resonance tamed and its self-oscillation pitch corrected
+			// (voicing.hpp, germanNewControls).
+			const bool germanNew = !Classic && german;
+			wasp::GermanNewControls gn{0.f, 0.f, 0.f};
+			if (germanNew)
+				gn = wasp::germanNewControls(fc, rho, eng.l.lpLevel);
+			float fcInt = britishNew ? bn.fcInt : germanNew ? gn.fcInt : fc * mode.wcComp;
 
 			// Self-oscillation pitch correction (German mode only): the
 			// rail-bounded limit cycle runs ~0.72x the knob's small-signal
@@ -212,6 +219,7 @@ struct Vespid : Module {
 			// mechanism) — never clamp it.
 			float wcInt = 2.f * float(M_PI) * fcInt;
 			eng.kC2Target = britishNew ? bn.kC2
+			              : germanNew ? gn.kC2
 			              : 27e3f * 100e-12f * wcInt
 			                - mode.kR2 * wcInt / (2.f * float(M_PI) * fPole);
 
@@ -248,7 +256,8 @@ struct Vespid : Module {
 	// Blend smoother is advanced once per sample in process(), not here, so
 	// every voice sees the same value. maskL/maskR select which signals each
 	// channel decimates.
-	void processVoice(int c, float m, bool rConnected, int maskL, int maskR, float makeup, float seed) {
+	void processVoice(int c, float m, bool rConnected, int maskL, int maskR, float makeup, float seed,
+	                  float hpScale) {
 		wasp::VoiceEngine& eng = pool.engines[c];
 
 		float g = eng.gSlew.process(eng.gTarget);
@@ -265,13 +274,13 @@ struct Vespid : Module {
 		};
 
 		float inL = inputs[AUDIO_L_INPUT].getPolyVoltage(c);
-		wasp::Channel::Out oL = eng.l.process(inL * drive + seed, g, h1, kC2, maskL, m, makeup);
+		wasp::Channel::Out oL = eng.l.process(inL * drive + seed, g, h1, kC2, maskL, m, makeup, hpScale);
 		// An unpatched R input is normalled to L: mirror L's outputs (maskL
 		// already includes the R jacks' needs in that case).
 		wasp::Channel::Out oR = oL;
 		if (rConnected) {
 			float inR = inputs[AUDIO_R_INPUT].getPolyVoltage(c);
-			oR = eng.r.process(inR * drive + seed, g, h1, kC2, maskR, m, makeup);
+			oR = eng.r.process(inR * drive + seed, g, h1, kC2, maskR, m, makeup, hpScale);
 		}
 
 		outputs[LP_L_OUTPUT].setVoltage(oL.lp, c);
@@ -321,8 +330,10 @@ struct Vespid : Module {
 			maskR = 0;
 		}
 		float makeup = wasp::modeFor(character).makeup;
+		// New German brings its HP (and Mix's HP leg) down to the LP level.
+		float hpScale = character == wasp::Character::German ? wasp::kGermanNewHpScale : 1.f;
 		for (int c = 0; c < channels; c++)
-			processVoice(c, m, rConnected, maskL, maskR, makeup, seed);
+			processVoice(c, m, rConnected, maskL, maskR, makeup, seed, hpScale);
 	}
 
 	json_t* dataToJson() override {

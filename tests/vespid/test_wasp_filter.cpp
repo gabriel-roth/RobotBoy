@@ -622,6 +622,111 @@ static void test_british_new_res_sweep() {
     report(finite && peak < 12.f, "outputs finite and below 12 V", buf);
 }
 
+// ── New German (voicing.hpp germanNewControls) ─────────────────────────────
+// A module voice at host rate fsHost, as britishNewVoice, with new German's
+// modulate-rate law (fed back the voice's own lpLevel), the module's
+// alternating 1e-4 V dither, its drive-0 staging and HP scale. `in` is a
+// function of the host sample index; returns the selected output.
+template <typename InFn>
+static std::vector<float> germanNewVoice(float fsHost, float fc, float res, InFn in, int n,
+                                         int out /*kOutLp/kOutHp/kOutMix*/, float blend = 0.5f) {
+    const wasp::ModeConfig& m = wasp::kGermanNew;
+    wasp::VoiceEngine eng;
+    eng.setSampleRate(fsHost);
+    eng.setAlpha(robotboy::smootherAlpha(fsHost, 0.005f));
+    eng.reset();
+    eng.l.filt.setMode(m);
+    const float fsInt = fsHost * wasp::kOversample;
+    const int modN = std::max(1, (int)(fsHost * 0.0025f));
+    float dither = 1e-4f;
+    std::vector<float> y(n);
+    for (int i = 0; i < n; ++i) {
+        if (i % modN == 0) {
+            wasp::GermanNewControls gn = wasp::germanNewControls(fc, res, eng.l.lpLevel);
+            float fcInt = std::clamp(gn.fcInt, 0.25f, wasp::kMaxCutoffRatio * fsInt);
+            eng.gTarget = std::tan(kPi * fcInt / fsInt);
+            eng.kC2Target = gn.kC2;
+            wasp::H1Coeffs h = wasp::computeH1(res, fsInt);
+            eng.beta0Target = h.beta0; eng.beta1Target = h.beta1; eng.alpha1Target = h.alpha1;
+            eng.driveTarget = 2.f * m.inGain;
+        }
+        dither = -dither;
+        float g = eng.gSlew.process(eng.gTarget);
+        float kC2 = eng.kC2Slew.process(eng.kC2Target);
+        float drive = eng.driveSlew.process(eng.driveTarget);
+        wasp::H1Coeffs h1{ eng.beta0Slew.process(eng.beta0Target),
+                           eng.beta1Slew.process(eng.beta1Target),
+                           eng.alpha1Slew.process(eng.alpha1Target) };
+        wasp::Channel::Out o = eng.l.process(in(i) * drive + dither, g, h1, kC2, out, blend,
+                                             m.makeup, wasp::kGermanNewHpScale);
+        y[i] = out == wasp::kOutLp ? o.lp : (out == wasp::kOutHp ? o.hp : o.mix);
+    }
+    return y;
+}
+
+// Small-signal gain (dB, host volts in -> output volts) of a new German voice
+// at probe fp: 10 mV sine, last 0.2 s.
+static double germanNewGainDb(float fc, float res, float fp, int out, float blend = 0.5f) {
+    const float fsHost = 48000.f, amp = 0.01f;
+    const int n = (int)(fsHost * 0.5f), a = n - (int)(fsHost * 0.2f);
+    std::vector<float> y = germanNewVoice(fsHost, fc, res,
+        [=](int i) { return amp * std::sin(2.f * kPi * fp * (float)i / fsHost); }, n, out, blend);
+    return 20.0 * std::log10(rmsOf(y, a, n) / (amp / std::sqrt(2.0)));
+}
+
+static void test_german_new_hp_mix() {
+    printf("\n15. New German HP level and Mix notch (res 0)\n");
+    char buf[160];
+    for (float fc : {300.f, 1000.f, 3000.f}) {
+        // Mirror-image probes (fc/3, 3fc): a 2-pole LP and HP read the same
+        // there, away from the input coupling and the decimators' top band.
+        double lp = germanNewGainDb(fc, 0.f, fc / 3.f, wasp::kOutLp);
+        double hp = germanNewGainDb(fc, 0.f, fc * 3.f, wasp::kOutHp);
+        snprintf(buf, sizeof(buf), "fc %.0f: HP passband %.2f dB, LP passband %.2f dB", fc, hp, lp);
+        report(withinDb(hp, lp, 1.0), "HP passband within 1 dB of LP passband", buf);
+    }
+    double best = 1e9, fBest = 0;
+    for (float fp = 500.f; fp <= 1500.f; fp += 10.f) {
+        double g = germanNewGainDb(1000.f, 0.f, fp, wasp::kOutMix, 0.5f);
+        if (g < best) { best = g; fBest = fp; }
+    }
+    snprintf(buf, sizeof(buf), "notch at %.0f Hz (%.1f dB), want 950..1100", fBest, best);
+    report(fBest >= 950.f && fBest <= 1100.f, "Mix (blend 0.5) notch at 0.95..1.10 fc", buf);
+}
+
+static void test_german_new_high_cutoff_res() {
+    printf("\n16. New German res 0.5 peak: 10 kHz within 3 dB of 1 kHz\n");
+    double pk[2] = {-999, -999};
+    float fcs[2] = {1000.f, 10000.f};
+    for (int k = 0; k < 2; ++k)
+        for (float r = 0.8f; r <= 1.2f; r += 0.01f)
+            pk[k] = std::max(pk[k], germanNewGainDb(fcs[k], 0.5f, fcs[k] * r, wasp::kOutLp));
+    char buf[128];
+    snprintf(buf, sizeof(buf), "peak 1 kHz %.2f dB, 10 kHz %.2f dB", pk[0], pk[1]);
+    report(withinDb(pk[1], pk[0], 3.0), "res 0.5 peak cutoff-independent within 3 dB", buf);
+}
+
+static void test_german_new_selfosc_pitch() {
+    printf("\n17. New German self-oscillation pitch (res 1.0, 0.5 V kick)\n");
+    const float fsHost = 48000.f;
+    // 0.25 s for the smoothers to settle, then a 2.5 V one-sample kick (the
+    // scorer's 0.5 impulse); measured over the last 0.5 s of 4 s after it.
+    const int pre = (int)(fsHost * 0.25f);
+    const int n = pre + (int)(fsHost * 4.f), a = n - (int)(fsHost * 0.5f);
+    for (float fc : {300.f, 1000.f, 3000.f, 10000.f}) {
+        std::vector<float> y = germanNewVoice(fsHost, fc, 1.f,
+            [=](int i) { return i == pre ? 2.5f : 0.f; }, n, wasp::kOutLp);
+        double rms = rmsOf(y, a, n);
+        double f = zcFreq(y, a, n, fsHost);
+        double cents = f > 0 ? 1200.0 * std::log2(f / fc) : 9999.0;
+        char buf[128];
+        snprintf(buf, sizeof(buf), "fc %.0f: rms %.3f V, %.1f Hz = %+.1f cents", fc, rms, f, cents);
+        printf("        %s\n", buf);
+        report(rms > 1.0, "res 1.0 self-oscillates hot (rms > 1 V)", buf);
+        report(std::fabs(cents) <= 25.0, "res 1.0 oscillation within 25 cents of fc", buf);
+    }
+}
+
 int main() {
     printf("Wasp filter behavioral test suite\n");
     printf("=================================\n");
@@ -640,6 +745,9 @@ int main() {
     test_british_new_open_thd();
     test_british_new_selfosc();
     test_british_new_res_sweep();
+    test_german_new_hp_mix();
+    test_german_new_high_cutoff_res();
+    test_german_new_selfosc_pitch();
     printf("\n=================================\n");
     printf("%d passed, %d failed\n", sPassed, sFailed);
     return sFailed > 0 ? 1 : 0;

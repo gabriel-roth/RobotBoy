@@ -10,6 +10,7 @@ namespace wasp {
 
 constexpr int kOversample = 4;
 constexpr float kDcBlockHz = 8.f;
+constexpr float kLpLevelTau = 0.05f;   // Channel::lpLevel time constant (s)
 
 // Cutoff ceilings. Frequency CV can't take the cutoff past the knob's own
 // maximum, and the internal (post-wcComp) cutoff never passes
@@ -48,15 +49,21 @@ struct Channel {
 	HalfbandDown downLp, downBp, downHp, downMix;               // 2x -> host
 	robotboy::DcBlocker dcLp, dcBp, dcHp, dcMix;            // host rate
 	int activeMask = 0;   // chains whose histories are currently live
+	// Mean |lp| of the raw core (one-pole, ~50 ms): new German reads it at
+	// modulate rate to correct its self-oscillation pitch (voicing.hpp,
+	// germanNewControls). Tracking it never touches the audio path.
+	float lpLevel = 0.f;
+	float lpLevelA = 1.f - 0.99958f;   // setSampleRate() sets the real value
 
 	struct Out { float lp, bp, hp, mix; };
 
 	// Returns host-rate, makeup'd, DC-blocked and saturated outputs for every
 	// signal selected in `mask` (the others read 0). g/h1/kC2 are already slewed by
 	// the caller and held across the sub-samples of one host sample, as is
-	// `m`, the Mix blend (0 = LP, 1 = HP).
+	// `m`, the Mix blend (0 = LP, 1 = HP). hpScale trims the HP output and
+	// the Mix blend's HP leg (1 = the core's own HP level).
 	Out process(float in, float g, const H1Coeffs& h1, float kC2,
-	            int mask, float m, float makeup) {
+	            int mask, float m, float makeup, float hpScale = 1.f) {
 		// A signal whose jack was just connected starts with a clean chain:
 		// its histories stopped updating while unpatched. (The ~24-sample
 		// FIR warmup is a 0.5 ms fade-in, inaudible on a patching action.)
@@ -74,8 +81,12 @@ struct Channel {
 		up4a.process(buf2[1], &buf4[2]);
 
 		WaspFilter::Out o[4];
-		for (int i = 0; i < 4; i++)
+		float lpAbs = 0.f;
+		for (int i = 0; i < 4; i++) {
 			o[i] = filt.process(buf4[i], g, h1, kC2);
+			lpAbs += std::fabs(o[i].lp);
+		}
+		lpLevel += lpLevelA * (0.25f * lpAbs - lpLevel);
 
 		Out out{0.f, 0.f, 0.f, 0.f};
 		if (mask & kOutLp)
@@ -85,12 +96,21 @@ struct Channel {
 			out.bp = robotboy::outputSaturate(makeup * dcBp.process(downBp.process(
 				downBp4a.process(o[0].bp, o[1].bp), downBp4a.process(o[2].bp, o[3].bp))));
 		if (mask & kOutHp)
-			out.hp = robotboy::outputSaturate(makeup * dcHp.process(downHp.process(
+			out.hp = robotboy::outputSaturate(makeup * hpScale * dcHp.process(downHp.process(
 				downHp4a.process(o[0].hp, o[1].hp), downHp4a.process(o[2].hp, o[3].hp))));
 		if (mask & kOutMix) {
+			// hpScale 1 keeps the original expression: folding the scale into
+			// it changed the classic voicings' Mix output in the last bits
+			// (pin_vespid.py), presumably through different FMA contraction.
 			float b[4];
-			for (int i = 0; i < 4; i++)
-				b[i] = (1.f - m) * o[i].lp + m * o[i].hp;
+			if (hpScale == 1.f) {
+				for (int i = 0; i < 4; i++)
+					b[i] = (1.f - m) * o[i].lp + m * o[i].hp;
+			} else {
+				float mh = m * hpScale;
+				for (int i = 0; i < 4; i++)
+					b[i] = (1.f - m) * o[i].lp + mh * o[i].hp;
+			}
 			out.mix = robotboy::outputSaturate(makeup * dcMix.process(downMix.process(
 				downMix4a.process(b[0], b[1]), downMix4a.process(b[2], b[3]))));
 		}
@@ -99,6 +119,7 @@ struct Channel {
 
 	void setSampleRate(float fsHost) {
 		filt.setSampleRate(fsHost * kOversample);
+		lpLevelA = robotboy::smootherAlpha(fsHost, kLpLevelTau);
 		dcLp.setCutoff(kDcBlockHz, fsHost);
 		dcBp.setCutoff(kDcBlockHz, fsHost);
 		dcHp.setCutoff(kDcBlockHz, fsHost);
@@ -108,6 +129,7 @@ struct Channel {
 	// Filter core state plus every resampler and output history.
 	void reset() {
 		filt.reset();
+		lpLevel = 0.f;
 		resetResamplers();
 		dcLp.reset(); dcBp.reset(); dcHp.reset(); dcMix.reset();
 	}
