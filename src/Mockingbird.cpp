@@ -1171,9 +1171,9 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgText(vg, gx + 0.5f * gw, gy + 0.5f * gh, "EMPTY", nullptr);
 		}
 
-		// Header: length, clock, edit mode; As recorded adds the tempo it plays at
+		// Header: length, clock, edit mode; As recorded adds the tempo it plays at, when a grid gave one
 		std::string tempo;
-		if (!rec && count > 0 && s.clockMode == shapes::ClockMode::Recorded) {
+		if (!rec && count > 0 && s.clockMode == shapes::ClockMode::Recorded && s.seq.grid) {
 			tempo = string::f("%.1f BPM", s.seq.tempoBpm);
 			int swing = (int) std::lround(s.seq.swing * 100.0);
 			if (swing != 50)

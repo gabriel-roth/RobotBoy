@@ -477,9 +477,9 @@ void analyze(const EventLog& log, double endTime, Analysis& out) {
 	// grid step make one step, with the later value.
 	bool overflow = false;
 	int m = n;
-	// Loop detection first stops after the last event's first step: its held tail is a
-	// guess that may not match the next cycle (the source may have stopped). Only when
-	// that finds nothing does the tail count (recording just over two cycles).
+	// The last event's held tail is a guess that may not match the next cycle (the
+	// source may have stopped), so when all the steps show no loop, loop detection
+	// tries again up to the last event's first step only
 	int loopN = n;
 	if (g.found) {
 		loopN = kMaxExpanded;
@@ -516,9 +516,9 @@ void analyze(const EventLog& log, double endTime, Analysis& out) {
 	loopN = std::min(loopN, m);
 
 	int start = 0;
-	int loop = findLoop(out.expandedValues, loopN, start);
+	int loop = findLoop(out.expandedValues, m, start);
 	if (loop == 0 && loopN < m)
-		loop = findLoop(out.expandedValues, m, start);
+		loop = findLoop(out.expandedValues, loopN, start);
 	out.loopLength = loop;
 	bool trimmedAll;
 	if (loop > 0)

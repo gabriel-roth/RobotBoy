@@ -433,6 +433,32 @@ static void stoppedSourceStillLoops() {
 		}
 		assert(rotation);
 	}
+	// Source still running, two cycles and a step of a two-value pattern: the last event's
+	// steps are real, so all the steps decide the loop. Dropping the tail first let a shorter
+	// wrong period win at these rotations. (At some other rotations 33 steps really do repeat
+	// with a shorter period first; findLoop takes the shortest.)
+	struct Case {
+		std::vector<int> bits;
+		std::vector<int> rotations;
+	};
+	for (const Case& c : {Case{{1, 1, 1, 1, 0, 1, 0, 1, 0, 1, 1, 1, 1, 0, 1, 0}, {1, 2, 3}},
+	                      Case{{1, 0, 0, 1, 1, 1, 1, 0, 1, 1, 0, 0, 1, 1, 0, 1}, {6}}}) {
+		for (int r = 0; r < 16; r++) {
+			std::vector<float> steps;
+			for (int j = 0; j < 33; j++)
+				steps.push_back(c.bits[(j + r) % 16] / 12.f);
+			EventLog& log = fresh();
+			double end = fromSteps(log, steps, 0.125);
+			analyze(log, end - 0.06, an);
+			assert(an.status == AnalysisStatus::Ok && an.expandedCount == 33);
+			// Never a different loop from the one all the steps show
+			int st = 0;
+			int full = findLoop(an.expandedValues, an.expandedCount, st);
+			assert(full == 0 || an.loopLength == full);
+			if (std::find(c.rotations.begin(), c.rotations.end(), r) != c.rotations.end())
+				assert(an.loopLength == 16);
+		}
+	}
 	// Without a grid the last duration is held to the longest other span
 	EventLog& log = fresh();
 	double t = 0;
