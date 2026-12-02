@@ -767,6 +767,140 @@ static void test_german_new_threshold_sweep() {
     }
 }
 
+// ── Character switching and the voice pool (Review Focus 2, 5) ─────────────
+// A module voice that can change Character on the fly, mirroring
+// Vespid::modulateImpl and processVoice for all four characters.
+struct CharVoice {
+    wasp::VoiceEngine eng;
+    wasp::SeedNoise noise;
+    float fsHost, fsInt, dither = 1e-4f;
+    int modN, step = 0;
+    explicit CharVoice(float fs = 48000.f) : fsHost(fs), fsInt(fs * wasp::kOversample) {
+        eng.setSampleRate(fs);
+        eng.setAlpha(robotboy::smootherAlpha(fs, 0.005f));
+        eng.reset();
+        modN = std::max(1, (int)(fs * 0.0025f));
+    }
+    void modulate(wasp::Character ch, float fc, float rho, float drive01) {
+        const bool classic = wasp::isClassic(ch), german = wasp::isGerman(ch);
+        const wasp::ModeConfig& m = wasp::modeFor(ch);
+        eng.sanitize();
+        eng.l.filt.setMode(m);
+        float fcInt = fc * m.wcComp, kC2;
+        float rhoH1 = rho;
+        if (!classic && !german) {
+            wasp::BritishNewControls b = wasp::britishNewControls(fc, rho);
+            fcInt = b.fcInt; kC2 = b.kC2; rhoH1 = b.rhoH1;
+        } else if (!classic) {
+            wasp::GermanNewControls g = wasp::germanNewControls(fc, rho, eng.l.lpLevel);
+            fcInt = g.fcInt; kC2 = g.kC2;
+        } else {
+            float wc = 2.f * kPi * fcInt;
+            kC2 = 27e3f * 100e-12f * wc - m.kR2 * wc / (2.f * kPi * wasp::fPoleFor(ch));
+        }
+        fcInt = std::clamp(fcInt, 0.25f, wasp::kMaxCutoffRatio * fsInt);
+        eng.gTarget = std::tan(kPi * fcInt / fsInt);
+        eng.kC2Target = kC2;
+        eng.rhoTarget = rho;
+        eng.driveTarget = 2.f * std::exp2(5.f * drive01) * m.inGain;
+        wasp::H1Coeffs h = wasp::computeH1(rhoH1, fsInt);
+        eng.beta0Target = h.beta0; eng.beta1Target = h.beta1; eng.alpha1Target = h.alpha1;
+    }
+    // One host sample; returns the four outputs.
+    wasp::Channel::Out run(wasp::Character ch, float fc, float rho, float drive01, float in) {
+        if (step++ % modN == 0) modulate(ch, fc, rho, drive01);
+        dither = -dither;
+        float seed = dither;
+        if (ch == wasp::Character::British) seed += noise.next();
+        float g = eng.gSlew.process(eng.gTarget);
+        float kC2 = eng.kC2Slew.process(eng.kC2Target);
+        float drive = eng.driveSlew.process(eng.driveTarget);
+        eng.rhoSlew.process(eng.rhoTarget);
+        wasp::H1Coeffs h1{ eng.beta0Slew.process(eng.beta0Target),
+                           eng.beta1Slew.process(eng.beta1Target),
+                           eng.alpha1Slew.process(eng.alpha1Target) };
+        const bool gn = ch == wasp::Character::German;
+        return eng.l.process(in * drive + seed, g, h1, kC2,
+                             wasp::kOutLp | wasp::kOutBp | wasp::kOutHp | wasp::kOutMix, 0.5f,
+                             wasp::modeFor(ch).makeup, gn ? wasp::kGermanNewHpScale : 1.f, gn);
+    }
+};
+
+static bool finiteOut(const wasp::Channel::Out& o, float* pk) {
+    for (float v : {o.lp, o.bp, o.hp, o.mix}) {
+        if (!std::isfinite(v)) return false;
+        *pk = std::max(*pk, std::fabs(v));
+    }
+    return true;
+}
+
+static void test_character_switch_while_oscillating() {
+    printf("\n16. Switching Character while self-oscillating (res 1)\n");
+    using C = wasp::Character;
+    const C all[4] = { C::British, C::German, C::BritishClassic, C::GermanClassic };
+    const int seg = 24000;   // 0.5 s at 48 kHz, 4 segments = 2 s
+    int bad = 0, silent = 0, cases = 0;
+    float worst = 0.f;
+    for (int a = 0; a < 4; a++) for (int b = 0; b < 4; b++) {
+        if (a == b) continue;
+        for (float fc : {300.f, 1000.f, 4000.f}) {
+            CharVoice v;
+            float pk = 0.f; bool fin = true; double tail = 0; int tn = 0;
+            const C seq[4] = { all[a], all[b], all[a], all[b] };
+            for (int s = 0; s < 4; s++)
+                for (int i = 0; i < seg; i++) {
+                    wasp::Channel::Out o = v.run(seq[s], fc, 1.f, 0.f, 0.f);
+                    if (!finiteOut(o, &pk)) fin = false;
+                    if (s == 3 && i >= seg / 2) { tail += (double)o.bp * o.bp + (double)o.lp * o.lp; ++tn; }
+                }
+            ++cases;
+            if (!fin || pk > 12.f) ++bad;
+            worst = std::max(worst, pk);
+            // Resuming means the filter still produces a signal, not stuck silence.
+            // Judged from 1 kHz up: below that, either German voicing doesn't
+            // self-oscillate from a silent start at all, switching or not.
+            if (fc >= 1000.f && std::sqrt(tail / tn) < 1e-3) ++silent;
+        }
+    }
+    char buf[160];
+    snprintf(buf, sizeof(buf), "%d cases, %d non-finite/over 12 V, worst peak %.2f V", cases, bad, worst);
+    report(bad == 0, "all character switches stay finite and below 12 V", buf);
+    snprintf(buf, sizeof(buf), "%d of %d ended silent", silent, cases);
+    report(silent == 0, "output resumes after switching (no stuck silence)", buf);
+}
+
+static void test_sixteen_voice_pool() {
+    printf("\n17. 16 voices with mixed per-voice states\n");
+    using C = wasp::Character;
+    const C all[4] = { C::British, C::German, C::BritishClassic, C::GermanClassic };
+    // One Character for all voices; per-voice state differs in cutoff,
+    // resonance, drive and input, with hard control steps, and the Character
+    // changes mid-run.
+    std::vector<CharVoice> pool;
+    for (int i = 0; i < 16; i++) pool.push_back(CharVoice());
+    unsigned rng = 12345u;
+    auto rnd = [&]() { rng = rng * 1664525u + 1013904223u; return (rng >> 8) / float(1 << 24); };
+    float pk = 0.f; bool fin = true;
+    const int n = 48000;
+    for (int ci = 0; ci < 8; ci++) {
+        C ch = all[ci % 4];
+        for (int i = 0; i < n / 4; i++) {
+            for (int v = 0; v < 16; v++) {
+                float fc = 40.f * std::exp2(float(v) * 0.5f);
+                float res = v % 4 == 0 ? 1.f : v / 16.f;
+                float drive = (v % 3) * 0.5f;
+                float in = (v % 5 == 0) ? 0.f
+                         : (v % 2 ? 5.f * std::sin(2.f * kPi * 220.f * i / 48000.f) : 10.f * (rnd() - 0.5f));
+                if (v % 2 && (i / 4800) % 2) { fc = std::min(fc * 8.f, 20000.f); res = 1.f - res; }
+                if (!finiteOut(pool[v].run(ch, fc, res, drive, in), &pk)) fin = false;
+            }
+        }
+    }
+    char buf[128];
+    snprintf(buf, sizeof(buf), "peak |out| %.2f V, finite=%d", pk, (int)fin);
+    report(fin && pk < 12.f, "16 mixed voices over all characters finite and below 12 V", buf);
+}
+
 int main() {
     printf("Wasp filter behavioral test suite\n");
     printf("=================================\n");
@@ -789,6 +923,8 @@ int main() {
     test_german_new_high_cutoff_res();
     test_german_new_selfosc_pitch();
     test_german_new_threshold_sweep();
+    test_character_switch_while_oscillating();
+    test_sixteen_voice_pool();
     printf("\n=================================\n");
     printf("%d passed, %d failed\n", sPassed, sFailed);
     return sFailed > 0 ? 1 : 0;

@@ -31,6 +31,18 @@ static void test_json_mapping() {
 	CHECK(wasp::voicingToJson(Character::GermanClassic) == 0);
 }
 
+// Legacy patches: older keys ("doepfer", "screaming") are folded into the
+// "german" flag by Vespid::dataFromJson; none carries "voicing", so each
+// lands on the classic voicing of the right character.
+static void test_legacy_patches_open_classic() {
+	CHECK(wasp::characterFromJson(false, nullptr) == Character::BritishClassic);
+	CHECK(wasp::characterFromJson(true, nullptr) == Character::GermanClassic);
+	CHECK(wasp::isClassic(wasp::characterFromJson(false, nullptr)));
+	CHECK(wasp::isClassic(wasp::characterFromJson(true, nullptr)));
+	CHECK(wasp::isGerman(wasp::characterFromJson(true, nullptr)));
+	CHECK(!wasp::isGerman(wasp::characterFromJson(false, nullptr)));
+}
+
 static void test_menu_roundtrip() {
 	for (int i = 0; i < 4; i++)
 		CHECK(wasp::characterToMenuIndex(wasp::characterFromMenuIndex(i)) == i);
@@ -65,6 +77,7 @@ static void test_mode_for() {
 
 int main() {
 	test_json_mapping();
+	test_legacy_patches_open_classic();
 	test_menu_roundtrip();
 	test_flags();
 	test_mode_for();

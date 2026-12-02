@@ -151,8 +151,12 @@ Alone among the three filters, Vespid has four outputs, each a stereo pair and a
 
 ### Context menu
 
-- **Character** — **British** (default): the original 1978 Wasp sound, riding the edge of oscillation for whistles and chirps but staying under control. **German**: a self-oscillation mod based on the Doepfer A-124, crossing into full self-oscillation.
-- **Self-oscillation pitch (German)** — **Hardware (drifts flat)** reproduces the way the real circuit's oscillation pitch sags at high resonance; **Corrected (tracks knob)** keeps it in tune so you can play the self-oscillation as a voice.
+- **Character** — four voicings:
+  - **British** (default): the original 1978 Wasp, re-voiced. Gentle minimum resonance, a smooth resonance taper, earlier saturation, and a quiet self-oscillation at the very top of Res.
+  - **German**: the A-124-style self-oscillating mod, re-voiced. HP level matches LP, resonance stays tame at high cutoffs, and self-oscillation stays in tune. It doesn't self-oscillate below about 240 Hz cutoff.
+  - **British classic**: the previous British voicing.
+  - **German classic**: the previous German voicing.
+- **Self-oscillation pitch (German classic)** — **Hardware (drifts flat)** reproduces the way the real circuit's oscillation pitch sags at high resonance; **Corrected (tracks knob)** keeps it in tune so you can play the self-oscillation as a voice. Appears only for German classic.
 - **Panel** — **Charcoal** (default) or **Gold** faceplate (VCV Rack only).
 
 ### Under the hood
