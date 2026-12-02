@@ -1,5 +1,6 @@
 // Mockingbird analysis: clock grid, swing, expansion of long steps, loop trimming
 #include "shapes/StepAnalysis.hpp"
+#include <algorithm>
 #include <cassert>
 #include <chrono>
 #include <cmath>
@@ -364,6 +365,80 @@ static void clockModuleLoops() {
 	}
 }
 
+static const float kLoop16[16] = {0, 1, 2, 3, 1, 0, 3, 2, 0.5f, 1.5f, 2.5f, 0.25f, 1.25f, 3.5f, 2.25f, 0.75f};
+
+// Three cycles of a 16-step loop, a change on every step
+static void loop16(EventLog& log, double T) {
+	for (int c = 0; c < 3; c++)
+		for (int j = 0; j < 16; j++)
+			push(log, (c * 16 + j) * T, kLoop16[j]);
+}
+
+static void strayEventKeepsGrid() {
+	// One stray event at a random point inside a step must not refine the grid
+	std::mt19937 rng(11);
+	std::uniform_real_distribution<double> at(0.05, 0.95);
+	int kept = 0, runs = 200;
+	for (int r = 0; r < runs; r++) {
+		double T = 0.125, glitch = (20 + at(rng)) * T;
+		EventLog& log = fresh();
+		for (int c = 0; c < 3; c++) {
+			for (int j = 0; j < 16; j++) {
+				double t = (c * 16 + j) * T;
+				if (log.count && log.times[log.count - 1] < glitch && t > glitch)
+					push(log, glitch, 5.f);
+				push(log, t, kLoop16[j]);
+			}
+		}
+		analyze(log, 49 * T, an);
+		assert(an.status == AnalysisStatus::Ok);
+		kept += near(an.grid.stepSeconds, 0.125, 0.002);
+	}
+	printf("stray event keeps the grid: %d/%d\n", kept, runs);
+	// Only a stray within 3% of a half step can refine it (it looks just like
+	// a genuine 1-step gap): about 3% of random positions
+	assert(kept >= runs * 93 / 100);
+}
+
+static void stoppedSourceStillLoops() {
+	// The source stopped well before recording did
+	for (int tail : {4, 20, 60}) {
+		EventLog& log = fresh();
+		loop16(log, 0.125);
+		analyze(log, (48 + tail) * 0.125, an);
+		assert(an.status == AnalysisStatus::Ok);
+		assert(an.loopLength == 16 && an.trimmed.count == 16);
+		assert(an.untrimmed.count == 48);
+	}
+	// Without a grid the last duration is held to the longest other span
+	EventLog& log = fresh();
+	double t = 0;
+	for (int i = 0; i < 10; i++) {
+		push(log, t, 0.1f * i);
+		t += 0.05 + 0.031 * (i * 7 % 10);
+	}
+	analyze(log, t + 30, an);
+	assert(an.status == AnalysisStatus::NoClock);
+	float longest = 0;
+	for (int i = 0; i < 9; i++)
+		longest = std::max(longest, an.raw.durations[i]);
+	assert(an.raw.durations[9] == longest && an.untrimmed.durations[9] == longest);
+}
+
+static void sameStepMerges() {
+	// Two events land on the same grid step: one step, the later value
+	EventLog& log = fresh();
+	for (int j = 0; j < 32; j++) {
+		push(log, j * 0.125, 0.01f * j);
+		if (j == 10)
+			push(log, j * 0.125 + 0.004, 7.f);
+	}
+	analyze(log, 32 * 0.125, an);
+	assert(an.status == AnalysisStatus::Ok);
+	assert(an.untrimmed.count == 32);
+	assert(an.untrimmed.values[10] == 7.f && an.untrimmed.values[11] == 0.01f * 11);
+}
+
 static void fastEnough() {
 	EventLog& log = fresh();
 	std::mt19937 rng(5);
@@ -413,6 +488,9 @@ int main() {
 	degenerateTimes();
 	offGridFirstEvent();
 	clockModuleLoops();
+	strayEventKeepsGrid();
+	stoppedSourceStillLoops();
+	sameStepMerges();
 	fastEnough();
 	printf("test_step_analysis: ok\n");
 	return 0;

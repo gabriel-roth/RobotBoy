@@ -15,6 +15,8 @@ constexpr double kSwingGain = 0.05;  // swing must place this much more of the e
 constexpr double kSwingVisible = 0.02;  // or, at least this far from straight...
 constexpr double kSwingTighter = 0.5;  // ...fit with at most this fraction of straight's RMS error
 constexpr int kMinOffBeats = 4;
+constexpr int kMaxDivide = 3;  // a finer grid may replace the chosen one only as its half or third
+constexpr double kSquarely = 0.03;  // of a step: how close events must sit to justify the finer grid
 constexpr int kShortSums = 10;  // shortest gaps and pair sums that seed candidates
 constexpr int kDivisions = 4;
 constexpr int kMaxCandidates = kShortSums * (kDivisions + 1);
@@ -263,6 +265,26 @@ Trial fitCandidate(const Times& ev, double T) {
 	return straight;
 }
 
+// How many events fine places and coarse doesn't, or 0 unless every one of
+// them sits within kSquarely of a fine grid step
+int gainsSquarely(const Times& ev, const Trial& fine, const Trial& coarse) {
+	double fineTol = kTolerance * fine.pair * 0.5, coarseTol = kTolerance * coarse.pair * 0.5;
+	double square = kSquarely * fine.pair * 0.5;
+	int gained = 0;
+	for (int i = 0; i < ev.n; i++) {
+		long j;
+		double rf, rc;
+		nearest(ev.t[i], fine.origin, fine.pair, fine.swing, j, rf);
+		nearest(ev.t[i], coarse.origin, coarse.pair, coarse.swing, j, rc);
+		if (std::fabs(rf) > fineTol || std::fabs(rc) <= coarseTol)
+			continue;
+		if (std::fabs(rf) > square)
+			return 0;
+		gained++;
+	}
+	return gained;
+}
+
 }  // namespace
 
 long gridIndex(const GridFit& g, double t) {
@@ -336,16 +358,21 @@ GridFit fitGrid(const EventLog& log, double endTime) {
 		if (a.pair > b.pair * 1.01 || (a.pair >= b.pair * 0.99 && better(a, b)))
 			best = i;
 	}
-	// ...but a shorter step that divides it and places more events wins: a
-	// single 1-step gap forces the 1-step grid
+	// ...but a half or third of it wins when it places events the longer step
+	// can't, all of them squarely on its grid: a single 1-step gap forces the
+	// 1-step grid, while a stray event at a random time almost never qualifies.
+	// A third needs two such events: sources that change every 3 steps are
+	// rare, so one stray must not be enough.
 	int chosen = best;
 	for (int i = 0; i < acceptedCount; i++) {
 		const Trial& a = accepted[i];
 		double ratio = accepted[best].pair / a.pair;
 		double whole = std::round(ratio);
-		if (whole < 2 || std::fabs(ratio - whole) > 0.03 * whole)
+		if (whole < 2 || whole > kMaxDivide || std::fabs(ratio - whole) > 0.03)
 			continue;
-		if (a.hits > accepted[chosen].hits || (a.hits == accepted[chosen].hits && chosen != best && a.pair > accepted[chosen].pair))
+		if (a.hits <= accepted[best].hits || gainsSquarely(L, a, accepted[best]) < (whole == 2 ? 1 : 2))
+			continue;
+		if (chosen == best || a.hits > accepted[chosen].hits || (a.hits == accepted[chosen].hits && a.pair > accepted[chosen].pair))
 			chosen = i;
 	}
 	const Trial& tr = accepted[chosen];
@@ -424,6 +451,11 @@ void analyze(const EventLog& log, double endTime, Analysis& out) {
 		double d = end - log.times[i];
 		return (float) (std::isfinite(d) && d > 0 ? d : 0);
 	};
+	// The source may stop before recording does, so the last event's span is
+	// held to the longest of the others: a long dead tail would defeat the loop
+	float longest = 0;
+	for (int i = 0; i + 1 < n; i++)
+		longest = std::max(longest, span(i));
 
 	GridFit g = fitGrid(log, endTime);
 	out.grid = g;
@@ -433,13 +465,14 @@ void analyze(const EventLog& log, double endTime, Analysis& out) {
 	// Raw: one step per event. Built in the expansion buffer, then copied.
 	for (int i = 0; i < n; i++) {
 		out.expandedValues[i] = log.values[i];
-		out.expandedDurations[i] = span(i);
+		out.expandedDurations[i] = i + 1 < n ? span(i) : std::min(span(i), longest);
 	}
 	fill(out.raw, out.expandedValues, out.expandedDurations, n, tempo, swing);
 
 	// Expansion. Without a grid the raw steps stand. With one, each event
 	// fills the grid steps up to the next event's: counting by grid index, not
-	// by span length, keeps swung spans right.
+	// by span length, keeps swung spans right. Events that land on the same
+	// grid step make one step, with the later value.
 	bool overflow = false;
 	int m = n;
 	if (g.found) {
@@ -447,9 +480,17 @@ void analyze(const EventLog& log, double endTime, Analysis& out) {
 		double on = g.swing * pair, off = (1 - g.swing) * pair;
 		m = 0;
 		long j = gridIndex(g, log.times[0]);
+		long longestSteps = 1;
 		for (int i = 0; i < n && !overflow; i++) {
-			long next = gridIndex(g, i + 1 < n ? log.times[i + 1] : endTime);
+			bool last = i + 1 == n;
+			long next = gridIndex(g, last ? endTime : log.times[i + 1]);
+			if (!last && next <= j)
+				continue;
 			long steps = std::max(1L, next - j);
+			if (last)
+				steps = std::min(steps, longestSteps);
+			else
+				longestSteps = std::max(longestSteps, steps);
 			for (long k = 0; k < steps; k++) {
 				if (m == kMaxExpanded) {
 					overflow = true;
