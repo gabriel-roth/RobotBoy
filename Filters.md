@@ -65,7 +65,7 @@ Peak and Drive have no CV inputs: the MS-20 had no resonance modulation.
 
 New modules default to OTA. Patches saved before these models existed open on OTA classic or Korg35 classic, as they were saved.
 
-OTA and Korg35 delay the signal slightly, and with Limit resonance on, do not start self-oscillating from silence; they need an input to start. The classic models are unchanged.
+OTA and Korg35 delay the signal slightly. The classic models are unchanged.
 
 ### Under the hood
 
