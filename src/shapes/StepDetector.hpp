@@ -1,0 +1,92 @@
+#pragma once
+
+namespace shapes {
+
+constexpr int kMaxEvents = 1024;
+
+// Raw events from a recording. Plain data, analysed after recording stops.
+struct EventLog {
+	int count = 0;
+	double times[kMaxEvents] = {};  // seconds since recording start
+	float values[kMaxEvents] = {};  // volts
+};
+
+enum class SlewTolerance { Short, Medium, Long };  // settle time 2 / 10 / 40 ms
+enum class Unstepped { SampleOnClock, Ignore };
+
+// Schmitt trigger with Rack's thresholds: high above 1 V, low below 0.1 V.
+// For the module to turn TRIG IN into the level StepDetector::process() takes.
+struct StepSchmitt {
+	bool state = false;
+	bool process(float v) {
+		if (state) {
+			if (v < 0.1f)
+				state = false;
+		} else if (v > 1.f) {
+			state = true;
+		}
+		return state;
+	}
+};
+
+// Turns the input into a log of events while recording, one sample at a time.
+//
+// With a trigger cable, each rising edge is an event stamped at the edge. Its
+// value is the input once it has been within +-3 mV for the settle time, or
+// the input 5 ms after the edge, whichever comes first (the source may update
+// on the same edge).
+//
+// Without one, a step is an input that moves, then settles. The input at start()
+// is step 1. A move is a sample more than 10 mV from the current step's value;
+// the event is stamped at that sample. It is logged once the input has stayed
+// within +-3 mV of a reference sample for the settle time, and its value is the
+// mean of the settled stretch, updated in place until the next move.
+//
+// Unstepped input (SampleOnClock): on a clock tick, an event with the current
+// input is logged if the last settled stretch has not covered the whole step
+// since the previous tick (a stretch that began after the previous tick, or
+// none at all) and the input is more than 3 mV from the last event's value.
+// With Ignore, nothing is logged for such input.
+//
+// Times in the log never decrease. Voltages are clamped to +-10 V and NaN is 0.
+class StepDetector {
+public:
+	SlewTolerance slew = SlewTolerance::Short;
+	Unstepped unstepped = Unstepped::SampleOnClock;
+
+	// Clears the log and logs the input as step 1 at time 0
+	void start(EventLog& log, float input);
+	void process(EventLog& log, double sampleTime, float input, bool triggerConnected, bool triggerHigh, bool clockTick);
+	// Recording is ending: a trigger whose value is still being captured takes the latest input
+	void stop(EventLog& log);
+	bool full() const {
+		return isFull;
+	}
+
+private:
+	void push(EventLog& log, double t, float v);
+	double settleTime() const;
+	void processTrigger(EventLog& log, double t, float x, bool high);
+	void processChange(EventLog& log, double t, float x, bool clockTick);
+
+	bool isFull = false;
+	float lastInput = 0.f;
+	// Trigger capture
+	bool wasHigh = false;
+	bool capturing = false;
+	int capIndex = 0;
+	double capEdge = 0.0, capWinStart = 0.0;
+	float capAnchor = 0.f;
+	// Change detection
+	bool settled = true;  // else moving
+	bool moveStamped = false;  // moving, and the move's start not yet used for an event
+	double moveStart = 0.0;
+	double winStart = 0.0;  // start of the current settle window or settled stretch
+	float anchor = 0.f;
+	double sum = 0.0;
+	long n = 0;
+	int lastIndex = 0;
+	double prevTick = 0.0;
+};
+
+}  // namespace shapes
