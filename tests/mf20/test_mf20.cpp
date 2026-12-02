@@ -1306,6 +1306,23 @@ static void test_soft_reference_level() {
 
 // ── Main ─────────────────────────────────────────────────────────────────────
 
+static void test_soft_oversample_switch_snaps_slews() {
+    printf("\nSoft oversample switch snaps the g slews\n");
+    VoiceEngine v;
+    modulateVoice(v, Revision::OTA, 1000.f, 0.8f);
+    for (int b = 0; b < 40; ++b) {
+        for (int i = 0; i < 120; ++i) stepVoice(v, Revision::OTA, 0.1f * std::sin(0.13f * (float)(b * 120 + i)));
+        modulateVoice(v, Revision::OTA, 1000.f, 0.8f);
+    }
+    const float oldG = v.lpGTarget;
+    v.setSoftOversample(8);
+    modulateVoice(v, Revision::OTA, 1000.f, 0.8f);
+    const float newG = v.lpGTarget;
+    const float g0 = v.softSlew().gLp;
+    report(std::fabs(newG - oldG) > 0.1f * oldG && std::fabs(g0 - newG) < 1e-6f * newG,
+           "first sample after os 2 -> 8 uses the new target g (no glide)");
+}
+
 int main() {
     printf("MF20Filter test suite\n");
     printf("=======================\n");
@@ -1353,6 +1370,7 @@ int main() {
     test_soft_voices_independent();
     test_soft_nan_recovery();
     test_soft_reference_level();
+    test_soft_oversample_switch_snaps_slews();
 
     printf("\n=======================\n");
     printf("%d passed, %d failed\n", sPassed, sFailed);

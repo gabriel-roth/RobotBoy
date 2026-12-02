@@ -188,6 +188,7 @@ struct VoiceEngine {
 		softL.setParams(p);
 		softR.setParams(p);
 		resetSoft();
+		snapPending = true;  // g depends on the internal rate: jump the slews at the next finishModulate
 	}
 
 	void resetSoft() {
