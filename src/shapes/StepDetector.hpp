@@ -48,14 +48,17 @@ struct StepSchmitt {
 // none at all) and the input is more than 3 mV from the last event's value.
 // With Ignore, nothing is logged for such input.
 //
+// A slow LFO's flat peaks and troughs settle under Short, so they log events there; use a longer tolerance to skip them.
+//
 // Times in the log never decrease. Voltages are clamped to +-10 V and NaN is 0.
 class StepDetector {
 public:
 	SlewTolerance slew = SlewTolerance::Short;
 	Unstepped unstepped = Unstepped::SampleOnClock;
 
-	// Clears the log and logs the input as step 1 at time 0
-	void start(EventLog& log, float input);
+	// Clears the log. Without a trigger cable, logs the input as step 1 at time 0;
+	// with one, every event comes from a trigger, so the log starts empty.
+	void start(EventLog& log, float input, bool triggerConnected);
 	void process(EventLog& log, double sampleTime, float input, bool triggerConnected, bool triggerHigh, bool clockTick);
 	// Recording is ending: a trigger whose value is still being captured takes the latest input
 	void stop(EventLog& log);

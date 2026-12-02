@@ -39,7 +39,7 @@ void StepDetector::push(EventLog& log, double t, float v) {
 		isFull = true;
 }
 
-void StepDetector::start(EventLog& log, float input) {
+void StepDetector::start(EventLog& log, float input, bool triggerConnected) {
 	float x = sanitize(input);
 	log.count = 0;
 	isFull = false;
@@ -54,8 +54,9 @@ void StepDetector::start(EventLog& log, float input) {
 	sum = x;
 	n = 1;
 	prevTick = 0.0;
-	push(log, 0.0, x);
 	lastIndex = 0;
+	if (!triggerConnected)
+		push(log, 0.0, x);
 }
 
 void StepDetector::process(EventLog& log, double t, float input, bool triggerConnected, bool triggerHigh, bool clockTick) {

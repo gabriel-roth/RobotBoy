@@ -18,7 +18,7 @@ static bool near(double a, double b, double eps) {
 // Runs a no-cable recording of the given length; f gives the input at time t
 static void runChange(StepDetector& d, EventLog& log, double seconds, const std::function<float(double)>& f,
                       const std::function<bool(long)>& tick = nullptr) {
-	d.start(log, f(0.0));
+	d.start(log, f(0.0), false);
 	long total = (long)(seconds * kSr);
 	for (long i = 1; i < total; i++) {
 		double t = i / kSr;
@@ -43,8 +43,7 @@ static void podCopy() {
 static void triggerPerEdge() {
 	StepDetector d;
 	EventLog log;
-	d.start(log, 0.f);
-	log.count = 0;  // trigger mode logs only edges
+	d.start(log, 0.f, true);
 	StepSchmitt sch;
 	double edges[8];
 	for (int k = 0; k < 8; k++)
@@ -69,8 +68,7 @@ static void triggerPerEdge() {
 static void triggerWaitsForSettle() {
 	StepDetector d;
 	EventLog log;
-	d.start(log, 0.f);
-	log.count = 0;
+	d.start(log, 0.f, true);
 	for (long i = 0; i < (long)(0.05 * kSr); i++) {
 		double t = i / kSr;
 		float in = t < 0.011 ? 0.f : 2.f;  // changes 1 ms after the edge at 10 ms
@@ -85,8 +83,7 @@ static void triggerCaptureCapsAt5ms() {
 	StepDetector d;
 	d.slew = SlewTolerance::Long;
 	EventLog log;
-	d.start(log, 0.f);
-	log.count = 0;
+	d.start(log, 0.f, true);
 	// Input keeps ramping, so it never settles: value is taken at 5 ms
 	for (long i = 0; i < (long)(0.03 * kSr); i++) {
 		double t = i / kSr;
@@ -100,8 +97,7 @@ static void triggerFinalizedByNextEdgeAndStop() {
 	StepDetector d;
 	d.slew = SlewTolerance::Long;
 	EventLog log;
-	d.start(log, 0.f);
-	log.count = 0;
+	d.start(log, 0.f, true);
 	d.process(log, 0.000, 0.f, true, false, false);
 	d.process(log, 0.001, 1.f, true, true, false);  // edge, value pending
 	d.process(log, 0.0012, 1.2f, true, false, false);
@@ -110,6 +106,16 @@ static void triggerFinalizedByNextEdgeAndStop() {
 	d.process(log, 0.0016, 4.f, true, true, false);
 	d.stop(log);  // second takes the latest input
 	assert(near(log.values[1], 4.0, 1e-6));
+}
+
+static void triggerModeStartsEmpty() {
+	StepDetector d;
+	EventLog log;
+	log.count = 5;
+	d.start(log, 1.f, true);
+	assert(log.count == 0);
+	d.start(log, 1.f, false);
+	assert(log.count == 1 && log.values[0] == 1.f && log.times[0] == 0.0);
 }
 
 static void changeDetectsSteps() {
@@ -179,7 +185,7 @@ static void settledInputNotSampledOnClock() {
 static void stopsWhenFull() {
 	StepDetector d;
 	EventLog log;
-	d.start(log, 0.f);
+	d.start(log, 0.f, false);
 	assert(!d.full());
 	long i = 1;
 	while (!d.full() && i < 48000L * 1000) {
@@ -198,7 +204,7 @@ static void stopsWhenFull() {
 static void nanAndRange() {
 	StepDetector d;
 	EventLog log;
-	d.start(log, std::numeric_limits<float>::quiet_NaN());
+	d.start(log, std::numeric_limits<float>::quiet_NaN(), false);
 	assert(log.values[0] == 0.f);
 	d.process(log, 0.1, 50.f, false, false, false);
 	for (int k = 1; k < 200; k++)
@@ -212,6 +218,7 @@ int main() {
 	triggerWaitsForSettle();
 	triggerCaptureCapsAt5ms();
 	triggerFinalizedByNextEdgeAndStop();
+	triggerModeStartsEmpty();
 	changeDetectsSteps();
 	slewedStepOneEvent();
 	creepingValueIsMean();
