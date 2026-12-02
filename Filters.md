@@ -101,7 +101,7 @@ In Classic, the self-oscillation point moves with cutoff (earlier on the knob wh
 
 ### Controls
 
-Cutoff, Q, Drive and Amp drive each have an attenuverter and a CV input beside them, laid out in rows. Cutoff and Q share one plate, Drive and Amp drive another, and Mode has its own row.
+Cutoff, Q, Drive and Amp drive each have an attenuverter and a CV input beside them, laid out in rows, with Mode on its own row below.
 
 - **Cutoff** — default 750 Hz. The range follows the reference filter in the New voicing.
 - **Q** (resonance) — New: self-oscillation only at the very top of the knob. Classic: begins in the top fifth of the knob at typical cutoffs (earlier at high cutoff). Its CV input covers the full range from a 0–5 V envelope at full attenuverter.
