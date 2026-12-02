@@ -31,6 +31,9 @@ static constexpr double kHistorySeconds = 0.5;
 static constexpr double kRereferenceSeconds = 0.05;
 
 static const int kStepsPerBarChoices[] = {1, 2, 3, 4, 6, 8, 12, 16};
+// Detect threshold choices, in volts: 10 mV, 1/4, 1/2, 1 and 2 semitones
+static const float kThresholds[] = {0.010f, 1.f / 48.f, 1.f / 24.f, 1.f / 12.f, 1.f / 6.f};
+static constexpr int kDefaultThreshold = 3;
 // Longest recording a patch may claim, in seconds
 static constexpr double kMaxLogSeconds = 1e5;
 
@@ -92,6 +95,10 @@ static bool sameSources(const Sources& a, const Sources& b) {
 	return true;
 }
 
+// What clocks recording and playback: a TRIG cable, else DETECT picks
+// change detection or the internal clock
+enum class ClockSource { Trigger, Clock, Detect };
+
 // What the display and the history read, written by the audio thread
 struct MockingbirdSnapshot {
 	shapes::StepSequence seq;
@@ -100,11 +107,13 @@ struct MockingbirdSnapshot {
 	int playhead = 0;
 	int selection = 0;
 	shapes::EditMode editMode = shapes::EditMode::Chromatic;
-	shapes::ClockMode clockMode = shapes::ClockMode::Internal;
+	ClockSource clockSource = ClockSource::Clock;
+	int length = 0;  // steps played (1..count), 0 when empty
+	int direction = 0;  // shapes::Direction after DIR CV
+	float playBpm = 120.f;  // TEMPO
 	bool recording = false;
 	bool analysing = false;
 	bool triggerConnected = false;
-	bool reversed = false;
 	bool haveUndo = false;
 	bool haveSources = false;
 	int logCount = 0;  // events so far while recording
@@ -122,19 +131,16 @@ enum class StatusCode { None, NotStepped, Full, Capped, NoClock, Loop, Grid };
 
 struct Mockingbird : Module, MenuUndoFilter {
 	enum ParamId {
-		RECORD_PARAM,
-		CLOCK_PARAM,
 		TEMPO_PARAM,
+		DETECT_PARAM,
+		RECORD_PARAM,
 		RESET_PARAM,
-		REVERSE_PARAM,
+		DIR_PARAM,
+		LENGTH_PARAM,
 		SELECT_PARAM,
 		EDIT_PARAM,
-		DOWN_PARAM,
-		UP_PARAM,
-		MODE_PARAM,
 		SHIFT_LEFT_PARAM,
 		SHIFT_RIGHT_PARAM,
-		END_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -142,7 +148,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 		TRIG_INPUT,
 		RECORD_INPUT,
 		RESET_INPUT,
-		REVERSE_INPUT,
+		DIR_INPUT,
+		LENGTH_INPUT,
+		SELECT_INPUT,
+		EDIT_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId {
@@ -151,8 +160,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 		OUTPUTS_LEN
 	};
 	enum LightId {
+		DETECT_LIGHT,
 		RECORD_LIGHT,
-		REVERSE_LIGHT,
+		ENUMS(DIR_LIGHT, 3),
 		LIGHTS_LEN
 	};
 
@@ -160,12 +170,12 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 	// Context menu settings, saved with the patch
 	Buttons recordButtons = Buttons::Latch;
-	Buttons reverseButton = Buttons::Press;
-	bool reversed = false;  // REVERSE's latched state
-	shapes::Direction direction = shapes::Direction::Forward;
+	shapes::EditMode editModeSetting = shapes::EditMode::Chromatic;
 	int stepsPerBar = 16;
+	int thresholdIndex = kDefaultThreshold;  // into kThresholds
 	shapes::SlewTolerance slew = shapes::SlewTolerance::Short;
-	shapes::Unstepped unstepped = shapes::Unstepped::SampleOnClock;
+	// DIR's mode (shapes::Direction), stepped by each press; saved with the patch
+	int dirIndex = 0;
 
 	// Audio thread: the sequence, its sources, and the menu Undo slot
 	Take cur, undoSlot, swapTemp;
@@ -175,10 +185,13 @@ struct Mockingbird : Module, MenuUndoFilter {
 	shapes::StepPlayer player;
 	shapes::Timebase timebase;
 	shapes::ClockTicker ticker;
-	shapes::StepSchmitt trigSchmitt, recGate, resetGate, reverseGate;
+	shapes::StepSchmitt trigSchmitt, recGate, resetGate;
 	shapes::Trigger trigOut;
+	dsp::BooleanTrigger dirButton;
 	bool recording = false;
-	bool recPrev = false, resetPrev = false, reversePrev = false;
+	// The clock source at the RECORD press, for the whole take
+	ClockSource recSource = ClockSource::Clock;
+	bool recPrev = false, resetPrev = false;
 	bool recFull = false;
 	double recTime = 0.0;  // seconds since recording started
 	// Recording has stopped and its analysis isn't back yet
@@ -186,6 +199,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 	bool handOffPending = false;
 	double handOffEnd = 0.0;
 	bool playerResetPending = false;
+	// LENGTH: the steps played (0 when empty), and the count it was worked out for
+	int playLength = 0;
+	int lengthCount = -1;
 	// Editing
 	int selection = 0;
 	int lastCount = -1;
@@ -196,7 +212,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 	double stillSeconds = 0.0;
 	double lastEdit = 0.5;
 	double rereferenceLeft = 0.0;
-	dsp::BooleanTrigger downButton, upButton, leftButton, rightButton, endButton;
+	bool editCvConnected = false;
+	dsp::BooleanTrigger leftButton, rightButton;
 	int controlCount = 0;
 	int sincePublish = 0;
 	bool changed = true;
@@ -264,29 +281,30 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 	Mockingbird() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
-		configButton(RECORD_PARAM, "Record");
-		configSwitch(CLOCK_PARAM, 0, 2, 1, "Clock", {"Trigger", "Internal", "As recorded"});
 		shapeui::configBpm(this, TEMPO_PARAM);
+		configSwitch(DETECT_PARAM, 0, 1, 0, "Detect", {"Off", "On"});
+		configButton(RECORD_PARAM, "Record");
 		configButton(RESET_PARAM, "Reset");
-		configButton(REVERSE_PARAM, "Reverse");
+		configButton(DIR_PARAM, "Direction");
+		configParam(LENGTH_PARAM, 0.f, 1.f, 1.f, "Length")->randomizeEnabled = false;
 		// Randomizing either would pick or rewrite a step
 		configParam(SELECT_PARAM, 0.f, 1.f, 0.5f, "Select")->randomizeEnabled = false;
 		configParam<EditQuantity>(EDIT_PARAM, 0.f, 1.f, 0.5f, "Edit")->randomizeEnabled = false;
-		configButton(DOWN_PARAM, "Down");
-		configButton(UP_PARAM, "Up");
-		configSwitch(MODE_PARAM, 0, 2, 1, "Edit mode", {"Continuous", "Chromatic", "Matching"});
 		configButton(SHIFT_LEFT_PARAM, "Shift left");
 		configButton(SHIFT_RIGHT_PARAM, "Shift right");
-		configButton(END_PARAM, "End");
 		configInput(CV_INPUT, "CV");
 		configInput(TRIG_INPUT, "Trigger");
 		configInput(RECORD_INPUT, "Record gate");
 		configInput(RESET_INPUT, "Reset");
-		configInput(REVERSE_INPUT, "Reverse gate");
+		configInput(DIR_INPUT, "Direction CV");
+		configInput(LENGTH_INPUT, "Length CV");
+		configInput(SELECT_INPUT, "Select CV");
+		configInput(EDIT_INPUT, "Edit CV");
 		configOutput(TRIG_OUTPUT, "Trigger");
 		configOutput(MAIN_OUTPUT, "Main");
+		configLight(DETECT_LIGHT, "Detect");
 		configLight(RECORD_LIGHT, "Recording");
-		configLight(REVERSE_LIGHT, "Reversed");
+		configLight(DIR_LIGHT, "Direction");
 		player.seed(random::u32());
 		worker = std::thread([this]() { work(); });
 	}
@@ -316,12 +334,11 @@ struct Mockingbird : Module, MenuUndoFilter {
 		Module::onReset(e);
 		rereference.store(true);
 		recordButtons = Buttons::Latch;
-		reverseButton = Buttons::Press;
-		reversed = false;
-		direction = shapes::Direction::Forward;
+		editModeSetting = shapes::EditMode::Chromatic;
 		stepsPerBar = 16;
+		thresholdIndex = kDefaultThreshold;
 		slew = shapes::SlewTolerance::Short;
-		unstepped = shapes::Unstepped::SampleOnClock;
+		dirIndex = 0;
 	}
 
 	float cv(int input) {
@@ -333,11 +350,44 @@ struct Mockingbird : Module, MenuUndoFilter {
 	}
 
 	shapes::EditMode editMode() {
-		return (shapes::EditMode) clamp((int) std::round(params[MODE_PARAM].getValue()), 0, 2);
+		return (shapes::EditMode) clamp((int) editModeSetting, 0, 2);
 	}
 
-	shapes::ClockMode clockMode() {
-		return (shapes::ClockMode) clamp((int) std::round(params[CLOCK_PARAM].getValue()), 0, 2);
+	ClockSource clockSource(bool trigConnected) {
+		if (trigConnected)
+			return ClockSource::Trigger;
+		return button(DETECT_PARAM) ? ClockSource::Detect : ClockSource::Clock;
+	}
+
+	// DIR's mode plus floor(V / 2.5) from its CV, wrapped
+	int direction() {
+		float v = clamp(cv(DIR_INPUT), -10.f, 10.f);
+		return ((dirIndex + (int) std::floor(v / 2.5f)) % 4 + 4) % 4;
+	}
+
+	// Knob plus CV / 10, clamped to the knob's travel
+	float position(int param, int input) {
+		return clamp(params[param].getValue() + cv(input) / 10.f, 0.f, 1.f);
+	}
+
+	// EDIT's position for the relative edits: the knob plus CV / 10, unclamped
+	double editPosition() {
+		return params[EDIT_PARAM].getValue() + cv(EDIT_INPUT) / 10.0;
+	}
+
+	// LENGTH across the steps, with hysteresis; a new count maps afresh
+	void updateLength() {
+		int n = cur.seq.count;
+		if (n <= 0) {
+			playLength = 0;
+			lengthCount = n;
+			return;
+		}
+		double pos = position(LENGTH_PARAM, LENGTH_INPUT) * (n - 1);
+		if (n != lengthCount || std::fabs(pos - (playLength - 1)) > 0.8)
+			playLength = clamp((int) std::lround(pos), 0, n - 1) + 1;
+		playLength = clamp(playLength, 1, n);
+		lengthCount = n;
 	}
 
 	void process(const ProcessArgs& args) override {
@@ -349,7 +399,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 		bool trigConnected = inputs[TRIG_INPUT].isConnected();
 		bool trigHigh = trigSchmitt.process(cv(TRIG_INPUT));
 		double bpm = shapeui::bpmOf(params[TEMPO_PARAM].getValue());
-		bool tick = ticker.process(timebase, bpm, stepsPerBar, args.sampleTime);
+		ClockSource source = clockSource(trigConnected);
+		if (dirButton.process(button(DIR_PARAM)))
+			dirIndex = (dirIndex + 1) % 4;
+		int dir = direction();
 
 		// RECORD: a press or rising gate starts; Latch stops on the next, Press on release
 		// Gates first, so each Schmitt sees every sample
@@ -357,71 +410,75 @@ struct Mockingbird : Module, MenuUndoFilter {
 		bool recRise = recLevel && !recPrev;
 		bool recFall = !recLevel && recPrev;
 		recPrev = recLevel;
-		if (recording) {
-			bool stop = recordButtons == Buttons::Latch ? recRise : recFall;
-			if (!stop) {
-				detector.slew = slew;
-				detector.unstepped = unstepped;
-				recTime += args.sampleTime;
-				detector.process(log, recTime, in, trigConnected, trigHigh, tick);
-				if (detector.full()) {
-					recFull = true;
-					stop = true;
-				}
-			}
-			if (stop)
-				stopRecording(recTime);
-		}
-		else if (recRise && !analysing) {
-			// A new recording waits for the last one's analysis (a few ms)
-			detector.slew = slew;
-			detector.unstepped = unstepped;
-			detector.start(log, in, trigConnected);
-			recording = true;
-			recFull = false;
-			ticker.reset();
-			// Its first sample, so a trigger already high is logged at 0
-			tick = ticker.process(timebase, bpm, stepsPerBar, args.sampleTime);
-			detector.process(log, 0.0, in, trigConnected, trigHigh, tick);
-			recTime = 0.0;
-			changed = true;
-		}
-		handOff();
-
 		bool resetLevel = resetGate.process(cv(RESET_INPUT)) || button(RESET_PARAM);
 		bool resetEvent = resetLevel && !resetPrev;
 		resetPrev = resetLevel;
-		bool reverseLevel = reverseGate.process(cv(REVERSE_INPUT)) || button(REVERSE_PARAM);
-		if (reverseLevel && !reversePrev && reverseButton == Buttons::Latch)
-			reversed = !reversed;
-		reversePrev = reverseLevel;
-		bool reverse = reverseButton == Buttons::Latch ? reversed : reverseLevel;
 
-		shapes::ClockMode clock = clockMode();
+		// Restarts are decided first, so the ticker processes once per sample.
+		// A new recording waits for the last one's analysis (a few ms).
+		bool recStart = !recording && recRise && !analysing;
+		if (recording && (recordButtons == Buttons::Latch ? recRise : recFall))
+			stopRecording(recTime);
+		bool playReset = !recStart && !recording && !analysing && (resetEvent || playerResetPending);
+		// The ticker restarts with the recording or the player: its first
+		// tick, this sample, goes with it, so step 1 lasts a whole step
+		if (recStart || playReset)
+			ticker.reset();
+		bool tick = ticker.process(timebase, bpm, stepsPerBar, args.sampleTime);
+
+		if (recStart) {
+			recSource = source;
+			configureDetector();
+			detector.start(log, in, recSource != ClockSource::Detect);
+			recording = true;
+			recFull = false;
+			recTime = 0.0;
+			// Its first sample, so a trigger already high (or the first tick) is logged at 0
+			recordSample(in, trigHigh, tick);
+			changed = true;
+		}
+		else if (recording) {
+			configureDetector();
+			recTime += args.sampleTime;
+			recordSample(in, trigHigh, tick);
+			if (detector.full()) {
+				recFull = true;
+				stopRecording(recTime);
+			}
+		}
+		handOff();
+
+		if (cur.seq.count != lengthCount)
+			updateLength();
+
 		const shapes::StepSequence& seq = cur.seq;
 		bool busy = recording || analysing;
 		float out = in;
 		if (!busy) {
-			if (resetEvent || playerResetPending) {
-				// The ticker restarts with the player: its first tick, this
-				// sample, goes with the reset, so step 1 lasts a whole step
-				ticker.reset();
-				tick = ticker.process(timebase, bpm, stepsPerBar, args.sampleTime);
-				// A new sequence shows step 1 at once, even in TRIG mode where a reset waits for a trigger
+			if (playReset) {
+				// A new sequence shows step 1 at once, even with TRIG where a reset waits for a trigger
 				if (playerResetPending)
 					player.rewind();
 				resetEvent = true;
 				playerResetPending = false;
 			}
 			shapes::PlayerInput pin;
-			pin.clock = clock;
 			pin.triggerConnected = trigConnected;
 			pin.triggerHigh = trigHigh;
 			pin.resetEvent = resetEvent;
-			pin.reverse = reverse;
 			pin.internalTick = tick;
 			pin.sampleTime = args.sampleTime;
-			pin.direction = direction;
+			pin.direction = (shapes::Direction) dir;
+			pin.length = playLength;
+			switch (source) {
+				case ClockSource::Trigger: pin.clock = shapes::ClockMode::Trigger; break;
+				case ClockSource::Clock: pin.clock = shapes::ClockMode::Internal; break;
+				case ClockSource::Detect:
+					pin.clock = shapes::ClockMode::Recorded;
+					// TEMPO scales the recorded durations against the recording's tempo
+					pin.durationScale = referenceBpm(seq) / bpm;
+					break;
+			}
 			shapes::StepPlayer::Out po = player.process(seq, pin);
 			if (!seq.empty()) {
 				out = clamp((float) shapes::sanitize(seq.values[clamp(po.step, 0, seq.count - 1)], 0.0), -10.f, 10.f);
@@ -434,22 +491,55 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 		if (++controlCount >= kControlBlock) {
 			controlCount = 0;
+			updateLength();
 			if (!busy)
 				edit(kControlBlock * (double) args.sampleTime);
 			else {
 				// Moves while recording never become edits, and no hold carries over
-				lastEdit = params[EDIT_PARAM].getValue();
+				lastEdit = editPosition();
+				editCvConnected = inputs[EDIT_INPUT].isConnected();
 				editKnob.reference(lastEdit);
 				stillSeconds = 0.0;
 			}
+			bool detect = button(DETECT_PARAM);
+			lights[DETECT_LIGHT].setBrightness(detect ? (trigConnected ? 0.25f : 1.f) : 0.f);
 			lights[RECORD_LIGHT].setBrightness(recording ? 1.f : 0.f);
-			lights[REVERSE_LIGHT].setBrightness(reverse ? 1.f : 0.f);
+			setDirLight(dir);
 			if (changed || ++sincePublish * kControlBlock >= shapeui::kPublishInterval) {
-				publish(trigConnected, reverse);
+				publish(trigConnected, recording ? recSource : source, dir, (float) bpm);
 				changed = false;
 				sincePublish = 0;
 			}
 		}
+	}
+
+	// The tempo a Detect recording was made at (120 without one)
+	static double referenceBpm(const shapes::StepSequence& seq) {
+		return std::isfinite(seq.tempoBpm) && seq.tempoBpm > 0.0 ? seq.tempoBpm : 120.0;
+	}
+
+	void configureDetector() {
+		detector.slew = slew;
+		detector.unstepped = recSource == ClockSource::Detect ? shapes::Unstepped::Ignore : shapes::Unstepped::SampleOnClock;
+		detector.threshold = kThresholds[clamp(thresholdIndex, 0, (int) LENGTHOF(kThresholds) - 1)];
+	}
+
+	// One recording sample. Trigger: each trigger; Clock: the internal tick
+	// as a one-sample trigger; Detect: change detection.
+	void recordSample(float in, bool trigHigh, bool tick) {
+		double t = recTime;
+		switch (recSource) {
+			case ClockSource::Trigger: detector.process(log, t, in, true, trigHigh, tick); break;
+			case ClockSource::Clock: detector.process(log, t, in, true, tick, tick); break;
+			case ClockSource::Detect: detector.process(log, t, in, false, false, tick); break;
+		}
+	}
+
+	// Forward green, Ping-pong yellow, Random white, Reverse blue
+	void setDirLight(int dir) {
+		static const float rgb[4][3] = {{0.f, 1.f, 0.f}, {1.f, 0.8f, 0.f}, {1.f, 1.f, 1.f}, {0.2f, 0.5f, 1.f}};
+		for (int c = 0; c < 3; c++)
+			lights[DIR_LIGHT + c].setBrightness(rgb[clamp(dir, 0, 3)][c]);
 	}
 
 	// The sequence changed: the history and the display need to know
@@ -510,6 +600,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 		cur.src.log = requestLog;
 		cur.src.logEnd = requestEnd;
 		cur.src.have = true;
+		// A Detect take plays at its own tempo until TEMPO is turned
+		if (recSource == ClockSource::Detect)
+			params[TEMPO_PARAM].setValue(clamp((float) referenceBpm(cur.seq), shapeui::kMinBpm, shapeui::kMaxBpm));
 		int swingPct = (int) std::lround(a.grid.swing * 100.0);
 		if (recFull)
 			postStatus(StatusCode::Full);
@@ -598,19 +691,20 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// Control rate: SELECT, EDIT and the edit buttons
 	void edit(double dt) {
 		shapes::StepSequence& s = cur.seq;
-		double editKnobPos = params[EDIT_PARAM].getValue();
+		double editKnobPos = editPosition();
 		lastEdit = editKnobPos;
+		// Patching or unpatching EDIT CV jumps the position: not an edit
+		bool cvConnected = inputs[EDIT_INPUT].isConnected();
+		bool cvChanged = cvConnected != editCvConnected;
+		editCvConnected = cvConnected;
 		// Any other move is a turn (a mouse, a MIDI mapping, MetaModule's
 		// knob): the EditKnob deadband keeps jitter out
 		if (rereference.exchange(false))
 			rereferenceLeft = kRereferenceSeconds;
 		bool notTurned = rereferenceLeft > 0.0;
 		rereferenceLeft -= dt;
-		bool down = downButton.process(button(DOWN_PARAM));
-		bool up = upButton.process(button(UP_PARAM));
 		bool left = leftButton.process(button(SHIFT_LEFT_PARAM));
 		bool right = rightButton.process(button(SHIFT_RIGHT_PARAM));
-		bool end = endButton.process(button(END_PARAM));
 		if (s.empty()) {
 			selection = 0;
 			lastCount = 0;
@@ -619,7 +713,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		}
 
 		// SELECT across the steps, with hysteresis; a new length maps afresh
-		double pos = clamp(params[SELECT_PARAM].getValue(), 0.f, 1.f) * (s.count - 1);
+		double pos = position(SELECT_PARAM, SELECT_INPUT) * (s.count - 1);
 		if (s.count != lastCount || std::fabs(pos - selection) > 0.8) {
 			int sel = clamp((int) std::lround(pos), 0, s.count - 1);
 			if (sel != selection || s.count != lastCount) {
@@ -637,7 +731,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			lastMode = mode;
 			changed = true;
 		}
-		if (notTurned)
+		if (notTurned || cvChanged)
 			endHold(editKnobPos);
 
 		// EDIT: from the step's value when it took hold
@@ -661,27 +755,14 @@ struct Mockingbird : Module, MenuUndoFilter {
 				endHold(editKnobPos);
 		}
 
-		if (down || up) {
-			endHold(editKnobPos);
-			int dir = up ? 1 : -1;
-			shapes::setStep(s, selection, shapes::nudge(s, s.values[selection], dir, mode), mode);
-			bump();
-		}
 		if (left || right) {
 			endHold(editKnobPos);
 			shapes::rotate(s, left ? -1 : 1);
 			bump();
 		}
-		if (end && selection < s.count - 1) {
-			endHold(editKnobPos);
-			saveUndo();
-			shapes::truncateAfter(cur.seq, selection);
-			player.clampTo(cur.seq.count);
-			bump();
-		}
 	}
 
-	void publish(bool trigConnected, bool reverse) {
+	void publish(bool trigConnected, ClockSource source, int dir, float bpm) {
 		snapshot.begin();
 		MockingbirdSnapshot& p = snapshot.data;
 		p.seq = cur.seq;
@@ -689,11 +770,13 @@ struct Mockingbird : Module, MenuUndoFilter {
 		p.playhead = player.step();
 		p.selection = selection;
 		p.editMode = editMode();
-		p.clockMode = clockMode();
+		p.clockSource = source;
+		p.length = playLength;
+		p.direction = dir;
+		p.playBpm = bpm;
 		p.recording = recording;
 		p.analysing = analysing;
 		p.triggerConnected = trigConnected;
-		p.reversed = reverse;
 		p.haveUndo = haveUndo;
 		p.haveSources = cur.src.have;
 		p.sourcesSerial = sourcesSerial;
@@ -757,12 +840,11 @@ struct Mockingbird : Module, MenuUndoFilter {
 	json_t* dataToJson() override {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "recordButtons", json_integer((int) recordButtons));
-		json_object_set_new(rootJ, "reverseButton", json_integer((int) reverseButton));
-		json_object_set_new(rootJ, "reversed", json_boolean(reversed));
-		json_object_set_new(rootJ, "direction", json_integer((int) direction));
+		json_object_set_new(rootJ, "editMode", json_integer((int) editModeSetting));
 		json_object_set_new(rootJ, "stepsPerBar", json_integer(stepsPerBar));
+		json_object_set_new(rootJ, "threshold", json_integer(thresholdIndex));
 		json_object_set_new(rootJ, "slew", json_integer((int) slew));
-		json_object_set_new(rootJ, "unstepped", json_integer((int) unstepped));
+		json_object_set_new(rootJ, "dir", json_integer(dirIndex));
 
 		// A post the audio thread hasn't taken yet is the latest state (a
 		// patch loaded with the engine stopped, say); else the snapshot
@@ -838,19 +920,17 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 	void dataFromJson(json_t* rootJ) override {
 		recordButtons = (Buttons) intOf(rootJ, "recordButtons", 0, 1, 0);
-		reverseButton = (Buttons) intOf(rootJ, "reverseButton", 0, 1, 1);
-		json_t* j = json_object_get(rootJ, "reversed");
-		reversed = j && json_is_true(j);
-		direction = (shapes::Direction) intOf(rootJ, "direction", 0, 2, 0);
+		editModeSetting = (shapes::EditMode) intOf(rootJ, "editMode", 0, 2, (int) shapes::EditMode::Chromatic);
 		int spb = intOf(rootJ, "stepsPerBar", 1, 16, 16);
 		stepsPerBar = 16;
 		for (int c : kStepsPerBarChoices)
 			if (c == spb)
 				stepsPerBar = c;
+		thresholdIndex = intOf(rootJ, "threshold", 0, (int) LENGTHOF(kThresholds) - 1, kDefaultThreshold);
 		slew = (shapes::SlewTolerance) intOf(rootJ, "slew", 0, 2, 0);
-		unstepped = (shapes::Unstepped) intOf(rootJ, "unstepped", 0, 1, 0);
+		dirIndex = intOf(rootJ, "dir", 0, 3, 0);
 		// A menu undo step: settings only
-		j = json_object_get(rootJ, "keepSequence");
+		json_t* j = json_object_get(rootJ, "keepSequence");
 		if (j && json_is_true(j))
 			return;
 
@@ -1024,11 +1104,11 @@ struct MockingbirdDisplay : shapeui::Screen {
 		havePreview = true;
 	}
 
-	static const char* clockName(shapes::ClockMode m) {
-		switch (m) {
-			case shapes::ClockMode::Trigger: return "TRIG";
-			case shapes::ClockMode::Recorded: return "REC";
-			default: return "INT";
+	static const char* clockName(ClockSource c) {
+		switch (c) {
+			case ClockSource::Trigger: return "TRIG";
+			case ClockSource::Detect: return "DETECT";
+			default: return "CLOCK";
 		}
 	}
 
@@ -1171,19 +1251,19 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgText(vg, gx + 0.5f * gw, gy + 0.5f * gh, "EMPTY", nullptr);
 		}
 
-		// Header: length, clock, edit mode; As recorded adds the tempo it plays at, when a grid gave one
+		// Header: length, clock, edit mode; Detect adds the tempo it plays at, when a grid gave one
 		std::string tempo;
-		if (!rec && count > 0 && s.clockMode == shapes::ClockMode::Recorded && s.seq.grid) {
-			tempo = string::f("%.1f BPM", s.seq.tempoBpm);
+		if (!rec && count > 0 && s.clockSource == ClockSource::Detect && s.seq.grid) {
+			tempo = string::f("%.1f BPM", s.playBpm);
 			int swing = (int) std::lround(s.seq.swing * 100.0);
 			if (swing != 50)
 				tempo += string::f(" SW %d%%", swing);
 		}
 		const char* what = rec ? "EVENTS" : "STEPS";
-		std::string head = string::f("%d %s  %s  %s", count, what, clockName(s.clockMode), modeName(s.editMode));
+		std::string head = string::f("%d %s  %s  %s", count, what, clockName(s.clockSource), modeName(s.editMode));
 		float room = gw - shapeui::textWidth(headerPx, tempo.size()) - mm2px(1.5f);
 		if (shapeui::textWidth(headerPx, head.size()) > room)
-			head = string::f("%d  %s  %s", count, clockName(s.clockMode), modeName(s.editMode));
+			head = string::f("%d  %s  %s", count, clockName(s.clockSource), modeName(s.editMode));
 		shapeui::fontSize(vg, headerPx);
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
 		nvgFillColor(vg, shapeui::screenColor(shapeui::playTextColor()));
@@ -1213,8 +1293,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgText(vg, gx + gw, readoutY, value.c_str(), nullptr);
 		}
 
-		// Footer: REC, else a message, else a TRIG clock with nothing patched;
-		// the page's steps on the right when the sequence has more than one page
+		// Footer: REC, else a message; the page's steps on the right when the sequence has more than one page
 		float fy = box.size.y - mm2px(2.f);
 		shapeui::fontSize(vg, footerPx);
 		char text[kMessageChars + 1] = {};
@@ -1226,8 +1305,6 @@ struct MockingbirdDisplay : shapeui::Screen {
 		}
 		else if (module && module->message.get(text, now))
 			status = text;
-		else if (module && s.clockMode == shapes::ClockMode::Trigger && !s.triggerConnected)
-			status = "NO CLOCK";
 		if (status) {
 			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
 			nvgFillColor(vg, shapeui::screenColor(statusColor));
@@ -1266,30 +1343,31 @@ struct MockingbirdWidget : ModuleWidget {
 		display->box.size = mm2px(Vec(64.0, 48.0));
 		addChild(display);
 
+		// Positions match panel-specs/mockingbird.yaml
 		const float c1 = 10.16f, c2 = 30.48f, c3 = 50.80f, c4 = 71.12f, c5 = 91.44f;
 		const float r1 = 72.f, r2 = 86.f, r3 = 100.f, r4 = 114.f;
 		using M = Mockingbird;
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c1, r1)), module, M::CV_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c2, r1)), module, M::TRIG_INPUT));
-		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(c3, r1)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c4, r1)), module, M::RECORD_INPUT));
-		addParam(createParamCentered<CKSSThree>(mm2px(Vec(c5, r1)), module, M::CLOCK_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(c3, r1)), module, M::TEMPO_PARAM));
+		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<WhiteLight>>>(mm2px(Vec(c4, r1)), module, M::DETECT_PARAM, M::DETECT_LIGHT));
+		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(c5, r1)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
 
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(c1, r2)), module, M::TEMPO_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c1, r2)), module, M::RECORD_INPUT));
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(c2, r2)), module, M::RESET_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c3, r2)), module, M::RESET_INPUT));
-		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(c4, r2)), module, M::REVERSE_PARAM, M::REVERSE_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c5, r2)), module, M::REVERSE_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<RedGreenBlueLight>>(mm2px(Vec(c4, r2)), module, M::DIR_PARAM, M::DIR_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c5, r2)), module, M::DIR_INPUT));
 
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(c1, r3)), module, M::SELECT_PARAM));
-		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(c2, r3)), module, M::EDIT_PARAM));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(c3, r3)), module, M::DOWN_PARAM));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(c4, r3)), module, M::UP_PARAM));
-		addParam(createParamCentered<CKSSThree>(mm2px(Vec(c5, r3)), module, M::MODE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(c1, r3)), module, M::LENGTH_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c2, r3)), module, M::LENGTH_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(c3, r3)), module, M::SELECT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c4, r3)), module, M::SELECT_INPUT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(c5, r3)), module, M::SHIFT_LEFT_PARAM));
 
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(c1, r4)), module, M::SHIFT_LEFT_PARAM));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(c2, r4)), module, M::SHIFT_RIGHT_PARAM));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(c3, r4)), module, M::END_PARAM));
+		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(c1, r4)), module, M::EDIT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c2, r4)), module, M::EDIT_INPUT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(c3, r4)), module, M::SHIFT_RIGHT_PARAM));
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(c4, r4)), module, M::TRIG_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(c5, r4)), module, M::MAIN_OUTPUT));
 	}
@@ -1376,21 +1454,10 @@ struct MockingbirdWidget : ModuleWidget {
 			[=](int i) {
 				withMenuUndo(module, "set record buttons", [=]() { module->recordButtons = (M::Buttons) i; });
 			}));
-		menu->addChild(createIndexSubmenuItem("Reverse button", {"Latch", "Press"},
-			[=]() { return (int) module->reverseButton; },
+		menu->addChild(createIndexSubmenuItem("Edit mode", {"Continuous", "Chromatic", "Matching"},
+			[=]() { return (int) module->editModeSetting; },
 			[=](int i) {
-				// Switching starts forward, rather than in a state left over from Latch
-				if (i == (int) module->reverseButton)
-					return;
-				withMenuUndo(module, "set reverse button", [=]() {
-					module->reverseButton = (M::Buttons) i;
-					module->reversed = false;
-				});
-			}));
-		menu->addChild(createIndexSubmenuItem("Direction", {"Forward", "Ping-pong", "Random"},
-			[=]() { return (int) module->direction; },
-			[=](int i) {
-				withMenuUndo(module, "set direction", [=]() { module->direction = (shapes::Direction) i; });
+				withMenuUndo(module, "set edit mode", [=]() { module->editModeSetting = (shapes::EditMode) i; });
 			}));
 		std::vector<std::string> spbNames;
 		for (int c : kStepsPerBarChoices)
@@ -1405,34 +1472,22 @@ struct MockingbirdWidget : ModuleWidget {
 			[=](int i) {
 				withMenuUndo(module, "set steps per bar", [=]() { module->stepsPerBar = kStepsPerBarChoices[i]; });
 			}));
+		menu->addChild(createIndexSubmenuItem("Detect threshold", {"10 mV", "1/4 semitone", "1/2 semitone", "1 semitone", "2 semitones"},
+			[=]() { return module->thresholdIndex; },
+			[=](int i) {
+				withMenuUndo(module, "set detect threshold", [=]() { module->thresholdIndex = i; });
+			}));
 		menu->addChild(createIndexSubmenuItem("Slew tolerance", {"Short (2 ms)", "Medium (10 ms)", "Long (40 ms)"},
 			[=]() { return (int) module->slew; },
 			[=](int i) {
 				withMenuUndo(module, "set slew tolerance", [=]() { module->slew = (shapes::SlewTolerance) i; });
 			}));
-		menu->addChild(createIndexSubmenuItem("Unstepped input", {"Sample on clock", "Ignore"},
-			[=]() { return (int) module->unstepped; },
-			[=](int i) {
-				withMenuUndo(module, "set unstepped input", [=]() { module->unstepped = (shapes::Unstepped) i; });
-			}));
 
 		MockingbirdSnapshot& snap = module->uiSnapshot;
 		bool known = module->snapshot.read(snap);
-		bool hasSeq = known && !snap.seq.empty();
 		// A recording's result is on its way: it replaces the sequence
 		bool idle = known && !snap.recording && !snap.analysing;
 		menu->addChild(new MenuSeparator);
-		// INT at the recorded step rate: a recorded step is a 16th at seq.tempoBpm.
-		// Without a grid that tempo is only a placeholder.
-		bool hasTempo = hasSeq && snap.seq.grid;
-		double recordedBpm = hasTempo ? snap.seq.tempoBpm : 120.0;
-		menu->addChild(createMenuItem("Set tempo from recording", "", [=]() {
-			double stepSeconds = 60.0 / (4.0 * recordedBpm);
-			double bpm = 240.0 / (module->stepsPerBar * stepSeconds);
-			withMenuUndo(module, "set tempo from recording", [=]() {
-				module->params[M::TEMPO_PARAM].setValue(clamp((float) bpm, shapeui::kMinBpm, shapeui::kMaxBpm));
-			});
-		}, !hasTempo));
 		// The sequence changes as history steps of their own (see the widget's step())
 		menu->addChild(createMenuItem("Undo loop trim", "", [=]() { module->rebuildRequest.store(1); },
 			!(idle && snap.haveSources)));

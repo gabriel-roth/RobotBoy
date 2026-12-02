@@ -1,8 +1,9 @@
 # Mockingbird: deliberately bare-bones placeholder panel (black on white, generic labels,
 # everything on a grid). Real panel design comes later.
-# 20 HP. SCREEN is 4:3 (64 x 48). Five columns x four rows, each label 7 mm below its control.
-# RECORD and REVERSE are lit buttons: an LEDBezel param with a light at the same spot.
-# CLOCK and MODE are three-position switches (CKSSThree).
+# 20 HP. SCREEN is 4:3 (64 x 48). Five columns x four rows; each label 7 mm below its
+# control, or 8.5 mm below a knob so it clears the knob.
+# RECORD and DIR are lit buttons: an LEDBezel param with a light at the same spot.
+# DETECT is a lit latch (VCVLightLatch, the VCVButton footprint, its light inside).
 # Regenerate with (see panel-specs/README.md for setup):
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/mockingbird.yaml --out res/Mockingbird.svg
 slug: Mockingbird
@@ -20,14 +21,7 @@ title:
 overlaps_ok:
   # Lit buttons: the light sits on the bezel by design.
   - [RECORD_PARAM, RECORD_LIGHT]
-  - [REVERSE_PARAM, REVERSE_LIGHT]
-  # Labels sit a uniform 7 mm below every control; the knobs and 3-way switches (4.8 mm
-  # half-size) graze their label's box by 0.08 mm. Deliberate: the grid wins over the hairline.
-  - [CLOCK_PARAM, "text:CLOCK"]
-  - [TEMPO_PARAM, "text:TEMPO"]
-  - [SELECT_PARAM, "text:SELECT"]
-  - [EDIT_PARAM, "text:EDIT"]
-  - [MODE_PARAM, "text:MODE"]
+  - [DIR_PARAM, DIR_LIGHT]
 
 grids:
   main:
@@ -41,6 +35,9 @@ grids:
       l2: 93
       l3: 107
       l4: 121
+      k1: 80.5
+      k3: 108.5
+      k4: 122.5
 
 elements:
   - {name: SCREEN, kind: widget, rect: {x: 18.8, y: 14, w: 64, h: 48}}
@@ -50,46 +47,46 @@ elements:
   - {text: IN, grid: main, col: 1, row: l1}
   - {name: TRIG_INPUT, grid: main, col: 2, row: r1}
   - {text: TRIG, grid: main, col: 2, row: l1}
-  - {name: RECORD_PARAM, widget: LEDBezel, grid: main, col: 3, row: r1}
-  - {name: RECORD_LIGHT, widget: "MediumLight<RedLight>", grid: main, col: 3, row: r1}
-  - {text: REC, grid: main, col: 3, row: l1}
-  - {name: RECORD_INPUT, grid: main, col: 4, row: r1}
-  - {text: REC, grid: main, col: 4, row: l1}
-  - {name: CLOCK_PARAM, widget: CKSSThree, grid: main, col: 5, row: r1}
-  - {text: CLOCK, grid: main, col: 5, row: l1}
+  - {name: TEMPO_PARAM, grid: main, col: 3, row: r1}
+  - {text: TEMPO, grid: main, col: 3, row: k1}
+  - {name: DETECT_PARAM, widget: VCVButton, grid: main, col: 4, row: r1}
+  - {text: DETECT, grid: main, col: 4, row: l1}
+  - {name: RECORD_PARAM, widget: LEDBezel, grid: main, col: 5, row: r1}
+  - {name: RECORD_LIGHT, widget: "MediumLight<RedLight>", grid: main, col: 5, row: r1}
+  - {text: REC, grid: main, col: 5, row: l1}
 
   # Row 2
-  - {name: TEMPO_PARAM, grid: main, col: 1, row: r2}
-  - {text: TEMPO, grid: main, col: 1, row: l2}
+  - {name: RECORD_INPUT, grid: main, col: 1, row: r2}
+  - {text: REC, grid: main, col: 1, row: l2}
   - {name: RESET_PARAM, widget: VCVButton, grid: main, col: 2, row: r2}
   - {text: RESET, grid: main, col: 2, row: l2}
   - {name: RESET_INPUT, grid: main, col: 3, row: r2}
   - {text: RESET, grid: main, col: 3, row: l2}
-  - {name: REVERSE_PARAM, widget: LEDBezel, grid: main, col: 4, row: r2}
-  - {name: REVERSE_LIGHT, widget: "MediumLight<RedLight>", grid: main, col: 4, row: r2}
-  - {text: REV, grid: main, col: 4, row: l2}
-  - {name: REVERSE_INPUT, grid: main, col: 5, row: r2}
-  - {text: REV, grid: main, col: 5, row: l2}
+  - {name: DIR_PARAM, widget: LEDBezel, grid: main, col: 4, row: r2}
+  - {name: DIR_LIGHT, widget: "MediumLight<RedGreenBlueLight>", grid: main, col: 4, row: r2}
+  - {text: DIR, grid: main, col: 4, row: l2}
+  - {name: DIR_INPUT, grid: main, col: 5, row: r2}
+  - {text: DIR, grid: main, col: 5, row: l2}
 
   # Row 3
-  - {name: SELECT_PARAM, grid: main, col: 1, row: r3}
-  - {text: SELECT, grid: main, col: 1, row: l3}
-  - {name: EDIT_PARAM, grid: main, col: 2, row: r3}
-  - {text: EDIT, grid: main, col: 2, row: l3}
-  - {name: DOWN_PARAM, widget: VCVButton, grid: main, col: 3, row: r3}
-  - {text: DOWN, grid: main, col: 3, row: l3}
-  - {name: UP_PARAM, widget: VCVButton, grid: main, col: 4, row: r3}
-  - {text: UP, grid: main, col: 4, row: l3}
-  - {name: MODE_PARAM, widget: CKSSThree, grid: main, col: 5, row: r3}
-  - {text: MODE, grid: main, col: 5, row: l3}
+  - {name: LENGTH_PARAM, grid: main, col: 1, row: r3}
+  - {text: LENGTH, grid: main, col: 1, row: k3}
+  - {name: LENGTH_INPUT, grid: main, col: 2, row: r3}
+  - {text: LENGTH, grid: main, col: 2, row: l3}
+  - {name: SELECT_PARAM, grid: main, col: 3, row: r3}
+  - {text: SELECT, grid: main, col: 3, row: k3}
+  - {name: SELECT_INPUT, grid: main, col: 4, row: r3}
+  - {text: SELECT, grid: main, col: 4, row: l3}
+  - {name: SHIFT_LEFT_PARAM, widget: VCVButton, grid: main, col: 5, row: r3}
+  - {text: "SHIFT <", grid: main, col: 5, row: l3}
 
   # Row 4
-  - {name: SHIFT_LEFT_PARAM, widget: VCVButton, grid: main, col: 1, row: r4}
-  - {text: "SHIFT <", grid: main, col: 1, row: l4}
-  - {name: SHIFT_RIGHT_PARAM, widget: VCVButton, grid: main, col: 2, row: r4}
-  - {text: "SHIFT >", grid: main, col: 2, row: l4}
-  - {name: END_PARAM, widget: VCVButton, grid: main, col: 3, row: r4}
-  - {text: END, grid: main, col: 3, row: l4}
+  - {name: EDIT_PARAM, grid: main, col: 1, row: r4}
+  - {text: EDIT, grid: main, col: 1, row: k4}
+  - {name: EDIT_INPUT, grid: main, col: 2, row: r4}
+  - {text: EDIT, grid: main, col: 2, row: l4}
+  - {name: SHIFT_RIGHT_PARAM, widget: VCVButton, grid: main, col: 3, row: r4}
+  - {text: "SHIFT >", grid: main, col: 3, row: l4}
   - {name: TRIG_OUTPUT, grid: main, col: 4, row: r4}
   - {text: TRIG OUT, grid: main, col: 4, row: l4}
   - {name: MAIN_OUTPUT, grid: main, col: 5, row: r4}
