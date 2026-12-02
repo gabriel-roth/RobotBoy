@@ -335,18 +335,18 @@ struct MF20FilterWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
 		// Positions mirror res/MF20Filter.svg (vcv-panel-gen).
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.80, 36.500)), module, MF20Filter::CUTOFF_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(39.00, 36.500)), module, MF20Filter::HP_CUTOFF_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(25.40, 29.500)), module, MF20Filter::TOTAL_PARAM));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(11.80, 49.497)), module, MF20Filter::LP_CUTOFF_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.80, 61.847)), module, MF20Filter::LP_CUTOFF_INPUT));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(25.40, 49.497)), module, MF20Filter::TOTAL_CUTOFF_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.40, 61.847)), module, MF20Filter::TOTAL_CUTOFF_INPUT));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(39.00, 49.497)), module, MF20Filter::HP_CUTOFF_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(39.00, 61.847)), module, MF20Filter::HP_CUTOFF_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.80, 74.857)), module, MF20Filter::RES_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(39.00, 74.857)), module, MF20Filter::HP_RES_PARAM));
-		addParam(createParamCentered<RoundBigBlackKnob>(mm2px(Vec(25.40, 91.017)), module, MF20Filter::DRIVE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.80, 39.320)), module, MF20Filter::CUTOFF_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(39.00, 39.320)), module, MF20Filter::HP_CUTOFF_PARAM));
+		addParam(createParamCentered<RoundBigBlackKnob>(mm2px(Vec(25.40, 32.320)), module, MF20Filter::TOTAL_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(11.80, 52.317)), module, MF20Filter::LP_CUTOFF_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.80, 64.667)), module, MF20Filter::LP_CUTOFF_INPUT));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(25.40, 52.317)), module, MF20Filter::TOTAL_CUTOFF_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.40, 64.667)), module, MF20Filter::TOTAL_CUTOFF_INPUT));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(39.00, 52.317)), module, MF20Filter::HP_CUTOFF_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(39.00, 64.667)), module, MF20Filter::HP_CUTOFF_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.80, 79.759)), module, MF20Filter::RES_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(39.00, 79.759)), module, MF20Filter::HP_RES_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(25.40, 92.861)), module, MF20Filter::DRIVE_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.35, 113.69)), module, MF20Filter::AUDIO_L_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(19.05, 113.69)), module, MF20Filter::AUDIO_R_INPUT));
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(31.75, 113.69)), module, MF20Filter::AUDIO_L_OUTPUT));

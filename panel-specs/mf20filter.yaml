@@ -40,33 +40,38 @@ grids:
   main:
     cols: [11.8, 25.4, 39.0]
     rows:
-      total:  29.5     # Total knob (RoundBlackKnob), center column, highest
-      cutoff: 36.5     # Lopass/Hipass knobs (RoundBlackKnob), 7 mm below
-                       # Total so the three read as a stepped row
-      atten:  49.497   # cutoff CV trimpots (Total's under the Total knob)
-      cv_jack: 61.847  # cutoff CV input jacks, stacked below the trimpots
-      res:    74.857   # resonance knobs (RoundBlackKnob)
-      drive:  91.017   # Drive hero knob (center column only)
+      total:  32.32    # Total hero knob (RoundBigBlackKnob, r 7.62), center
+                       # column, highest: label 22.2 + 2.5 air + r
+      cutoff: 39.32    # Lopass/Hipass knobs (RoundBlackKnob), 7 mm below
+                       # Total so the three read as a stepped row (edge gap 2.9)
+      atten:  52.317   # cutoff CV trimpots, 13.0 below the cutoff knobs
+      cv_jack: 64.667  # cutoff CV input jacks, 12.35 below the trimpots
+      res:    79.759   # resonance knobs (RoundBlackKnob): Peak baseline
+                       # - 1.05 (6.27 edge gap below the CV jacks)
+      drive:  92.861   # Drive knob (RoundBlackKnob, center column only):
+                       # top edge 7.25 below the Peak baseline; label
+                       # baseline - 4.99 - r 4.8
 
   # Label baselines, positioned relative to each row's knobs/jacks as shipped.
   labels:
     cols: [11.8, 25.4, 39.0]
     rows:
-      top:   29.2     # Lopass/Hipass labels: knob top - 2.5 mm air
+      top:   32.02    # Lo/Hi labels: knob top - 2.5 mm air
       total: 22.2     # Total label: knob top - 2.5 mm air
-      peak:  75.907   # Peak label, level with the res row (center column)
-      drive: 103.627  # Drive label, below the drive row (center column)
+      peak:  80.809   # Peak label, level with the res row (center column)
+      drive: 102.651  # Drive label, below the drive row (center column),
+                      # 4.35 above the zone bottom
       io:    122.040  # In/Out labels, below the audio I/O row
 
 elements:
-  # Row 1 — Total knob (center, highest) between the Lopass and Hipass
-  # cutoff knobs (outer columns, lower). All regular size.
-  - {name: TOTAL_PARAM, grid: main, col: 2, row: total}
+  # Row 1 — Total hero knob (center, highest) between the Lopass and Hipass
+  # cutoff knobs (outer columns, lower, regular size).
+  - {name: TOTAL_PARAM, widget: RoundBigBlackKnob, grid: main, col: 2, row: total}
   - {text: Total, grid: labels, col: 2, row: total}
   - {name: CUTOFF_PARAM, grid: main, col: 1, row: cutoff}
   - {name: HP_CUTOFF_PARAM, grid: main, col: 3, row: cutoff}
-  - {text: Lopass, grid: labels, col: 1, row: top}
-  - {text: Hipass, grid: labels, col: 3, row: top}
+  - {text: Lo, grid: labels, col: 1, row: top}
+  - {text: Hi, grid: labels, col: 3, row: top}
 
   # Row 2 — cutoff CV attenuverters (Trimpot), one under each knob.
   - {name: LP_CUTOFF_CV_PARAM, widget: Trimpot, grid: main, col: 1, row: atten}
@@ -84,8 +89,8 @@ elements:
   - {name: HP_RES_PARAM, grid: main, col: 3, row: res}
   - {text: Peak, grid: labels, col: 2, row: peak}
 
-  # Row 5 — Drive hero knob, center column; label sits below the knob.
-  - {name: DRIVE_PARAM, widget: RoundBigBlackKnob, grid: main, col: 2, row: drive}
+  # Row 5 — Drive knob, center column; label sits below the knob.
+  - {name: DRIVE_PARAM, grid: main, col: 2, row: drive}
   - {text: Drive, grid: labels, col: 2, row: drive}
 
   # Row 6 — audio I/O, stereo pairs sharing one label each.
