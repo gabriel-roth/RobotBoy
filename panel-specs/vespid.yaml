@@ -45,10 +45,10 @@ title:
 
 theme:
   title_color: "#e8e8e8"  # softer than the white labels (white at 88% over #3d3d3d)
-  # Blend ring labels brighter than the default (#a8a8a8), matching
-  # Onbetap's Mode ring (2026-12-02); everything else inherits the global
-  # charcoal theme.
-  value_color: "#c8c8c8"
+  # Blend ring labels white, like the control labels: grey (#c8c8c8, as on
+  # Onbetap) was hard to read on the amber zone (2026-12-02). Everything
+  # else inherits the global charcoal theme.
+  value_color: "#ffffff"
   # Connector bars in light grey (the title color): the default #808080
   # nearly vanishes on the amber zones.
   connector_color: "#e8e8e8"
