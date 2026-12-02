@@ -1,5 +1,6 @@
 #include "plugin.hpp"
 #include "vespid/engine.hpp"
+#include "vespid/voicing.hpp"
 
 // Vespid: EDP Wasp-style CMOS state-variable filter, stereo and polyphonic.
 //
@@ -38,10 +39,11 @@ struct Vespid : Module {
 		LIGHTS_LEN
 	};
 
-	// Character: false = British (the original EDP Wasp: overload limiter on,
-	// no self-oscillation); true = German (the Doepfer A-124 mod: limiter off,
-	// self-oscillates).
-	bool german = false;
+	// Character: British (the original EDP Wasp: overload limiter on, no
+	// self-oscillation) or German (the Doepfer A-124 mod: limiter off,
+	// self-oscillates), each as a new voicing or the frozen classic one.
+	// New instances default to British (new).
+	wasp::Character character = wasp::Character::British;
 
 	// Panel theme: 0 = charcoal (default), 1 = gold. Persisted; the widget reads
 	// it to pick which faceplate SVG to draw. MetaModule is locked to charcoal:
@@ -58,14 +60,6 @@ struct Vespid : Module {
 	int steps = 100;
 
 	float sampleRate = 44100.f;   // host rate
-
-	// Inverter bandwidth (Hz) feeding the kC2eff self-oscillation term.
-	// German 50 kHz: eager self-oscillation, onset well under a second at
-	// mid/high cutoffs, reaching down to ~300-400 Hz cutoffs. British 60 kHz:
-	// its free-run threshold sits at ~55-60 kHz (fitted_constants.md), so 60
-	// keeps the no-self-oscillation promise.
-	static constexpr float kFPoleGerman = 50000.f;
-	static constexpr float kFPoleBritish = 60000.f;
 
 	// Self-oscillation pitch tracking: false = hardware-accurate (drifts flat
 	// at high resonance in German mode), true = corrected to track the knob.
@@ -138,10 +132,24 @@ struct Vespid : Module {
 	// smoother targets. Division-heavy math (tan, computeH1) lives here, not
 	// in the audio path.
 	void modulate() {
-		const wasp::ModeConfig& mode = german ? wasp::kGerman : wasp::kBritish;
+		if (wasp::isClassic(character))
+			modulateImpl<true>();
+		else
+			modulateImpl<false>();
+	}
+
+	// One instantiation per voicing family so each keeps a plain two-way
+	// German/British select (the classic path is pinned bit-for-bit, and a
+	// four-way runtime select changes the optimizer's float codegen).
+	template <bool Classic>
+	void modulateImpl() {
+		const bool german = wasp::isGerman(character);
+		const wasp::ModeConfig& mode = Classic ? (german ? wasp::kGerman : wasp::kBritish)
+		                                       : (german ? wasp::kGermanNew : wasp::kBritishNew);
 		float fsInt = sampleRate * wasp::kOversample;
 
-		float fPole = german ? kFPoleGerman : kFPoleBritish;
+		float fPole = Classic ? (german ? wasp::kFPoleGerman : wasp::kFPoleBritish)
+		                      : (german ? wasp::kFPoleGermanNew : wasp::kFPoleBritishNew);
 
 		float freqLog     = params[FREQ_PARAM].getValue();
 		float freqCvAtten = params[FREQ_CV_PARAM].getValue();
@@ -296,14 +304,15 @@ struct Vespid : Module {
 			maskL |= maskR;
 			maskR = 0;
 		}
-		float makeup = (german ? wasp::kGerman : wasp::kBritish).makeup;
+		float makeup = wasp::modeFor(character).makeup;
 		for (int c = 0; c < channels; c++)
 			processVoice(c, m, rConnected, maskL, maskR, makeup);
 	}
 
 	json_t* dataToJson() override {
 		json_t* rootJ = json_object();
-		json_object_set_new(rootJ, "german", json_boolean(german));
+		json_object_set_new(rootJ, "german", json_boolean(wasp::isGerman(character)));
+		json_object_set_new(rootJ, "voicing", json_integer(wasp::characterToMenuIndex(character)));
 		json_object_set_new(rootJ, "panelTheme", json_integer(panelTheme));
 		json_object_set_new(rootJ, "oscPitchCorrected", json_boolean(oscPitchCorrected));
 		return rootJ;
@@ -316,8 +325,12 @@ struct Vespid : Module {
 			germanJ = json_object_get(rootJ, "doepfer");
 		if (!germanJ)
 			germanJ = json_object_get(rootJ, "screaming");
-		if (germanJ)
-			german = json_boolean_value(germanJ);
+		bool german = germanJ ? json_boolean_value(germanJ) : false;
+		// No "voicing" key = a patch from before the new voicings: classic.
+		json_t* voicingJ = json_object_get(rootJ, "voicing");
+		int voicing = voicingJ ? int(json_integer_value(voicingJ)) : 0;
+		character = wasp::characterFromJson(german, voicingJ ? &voicing : nullptr);
+		// A patch with neither key predates Character entirely: British classic.
 #if !defined(METAMODULE)
 		// MetaModule is locked to charcoal, so it ignores the key.
 		json_t* themeJ = json_object_get(rootJ, "panelTheme");
@@ -400,17 +413,18 @@ struct VespidWidget : ModuleWidget {
 
 		menu->addChild(new MenuSeparator);
 		menu->addChild(createIndexSubmenuItem("Character",
-			{"British (limited)", "German (self-oscillates)"},
-			[=]() { return module->german ? 1 : 0; },
+			{"British", "German", "British classic", "German classic"},
+			[=]() { return wasp::characterToMenuIndex(module->character); },
 			[=](int i) {
-				withMenuUndo(module, "change character", [=]() { module->german = (i == 1); });
+				withMenuUndo(module, "change character", [=]() { module->character = wasp::characterFromMenuIndex(i); });
 			}));
-		menu->addChild(createIndexSubmenuItem("Self-oscillation pitch (German)",
-			{"Hardware (drifts flat)", "Corrected (tracks knob)"},
-			[=]() { return module->oscPitchCorrected ? 1 : 0; },
-			[=](int i) {
-				withMenuUndo(module, "change self-oscillation pitch", [=]() { module->oscPitchCorrected = (i == 1); });
-			}));
+		if (module->character == wasp::Character::GermanClassic)
+			menu->addChild(createIndexSubmenuItem("Self-oscillation pitch (German)",
+				{"Hardware (drifts flat)", "Corrected (tracks knob)"},
+				[=]() { return module->oscPitchCorrected ? 1 : 0; },
+				[=](int i) {
+					withMenuUndo(module, "change self-oscillation pitch", [=]() { module->oscPitchCorrected = (i == 1); });
+				}));
 #if !defined(METAMODULE)
 		// Desktop only: MetaModule is locked to the charcoal faceplate.
 		menu->addChild(createIndexSubmenuItem("Panel",

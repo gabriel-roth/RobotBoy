@@ -69,6 +69,11 @@ constexpr ModeConfig kBritish = {
 	/*inGain*/0.25f,
 	/*invNInv*/1.f/4.00f, /*a0OverVHi*/23.44f/1.708f, /*a0OverVLo*/23.44f/3.105f };
 
+// New voicings. Exact copies of the classic constants for now; they are
+// tuned independently of kBritish/kGerman (which stay frozen).
+constexpr ModeConfig kGermanNew = kGerman;
+constexpr ModeConfig kBritishNew = kBritish;
+
 class WaspFilter {
 public:
 	struct Out { float lp, bp, hp; };
