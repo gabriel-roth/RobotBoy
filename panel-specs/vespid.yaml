@@ -45,9 +45,10 @@ title:
 
 theme:
   title_color: "#e8e8e8"  # softer than the white labels (white at 88% over #3d3d3d)
-  # Brighten the Blend ring labels halfway from the default (#a8a8a8) to
-  # white; everything else inherits the global charcoal theme.
-  value_color: "#d3d3d3"
+  # Blend ring labels brighter than the default (#a8a8a8), matching
+  # Onbetap's Mode ring (2026-12-02); everything else inherits the global
+  # charcoal theme.
+  value_color: "#c8c8c8"
   # Connector bars in light grey (the title color): the default #808080
   # nearly vanishes on the amber zones.
   connector_color: "#e8e8e8"
@@ -97,7 +98,7 @@ elements:
 
   # Row 2 — Blend knob (regular size, LP/N/HP ring) | BP (stereo output).
   - {name: BLEND_PARAM, x: 13.496666666666664, y: 101.95}
-  - {ring: [LP, N, HP], around: BLEND_PARAM}
+  - {ring: [LP, N, HP], around: BLEND_PARAM, size: 2.4}   # Onbetap's Mode ring size
   - {name: BP_OUTPUT, x: 32.44666666666666, y: 101.95}
   - {name: BP_OUTPUT_R, kind: output, x: 42.14666666666666, y: 101.95}
   - {text: BP, x: 37.29666666666666, y: 110.3}
