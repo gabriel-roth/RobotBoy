@@ -180,6 +180,7 @@ public:
 	void reset() {
 		hp1 = hp2 = hpX = lp1 = lp2 = lpX = 0.f;
 		pdPrev = 0.f;
+		ditherSign = 1.f;
 		dcX = dcY = 0.f;
 		sh1 = sh2 = 0.f;
 		up.reset();

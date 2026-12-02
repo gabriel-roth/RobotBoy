@@ -1123,22 +1123,23 @@ static float stepVoice(VoiceEngine& v, Revision rev, float in) {
 
 static void test_revision_switch_while_ringing() {
     printf("\nRevision switch while ringing (VoiceEngine)\n");
-    struct Case { Revision from, to; const char* name; };
+    struct Case { Revision from, to; const char* name; bool limit = false; };
     const Case cases[] = {
         {Revision::OTAClassic, Revision::OTA, "OTA classic -> OTA"},
+        {Revision::OTAClassic, Revision::OTA, "OTA classic -> OTA (Limit on)", true},
         {Revision::OTA, Revision::K35, "OTA -> Korg35"},
         {Revision::K35, Revision::OTA, "Korg35 -> OTA"},
         {Revision::OTA, Revision::OTAClassic, "OTA -> OTA classic"},
     };
     for (const auto& c : cases) {
         VoiceEngine v;
-        modulateVoice(v, c.from, 1000.f, 1.f, false);
+        modulateVoice(v, c.from, 1000.f, 1.f, c.limit);
         float prePeak = 0.f;
         bool finite = true;
         int n = 0;
         // Excite with a 1 kHz burst, then let it ring; modulate every 120 samples.
         for (int i = 0; i < 24000; ++i) {
-            if (i % 120 == 0) modulateVoice(v, c.from, 1000.f, 1.f, false);
+            if (i % 120 == 0) modulateVoice(v, c.from, 1000.f, 1.f, c.limit);
             float in = i < 200 ? 4.f * std::sin(2.f * 3.14159265f * 1000.f * i / 48000.f) : 0.f;
             float y = stepVoice(v, c.from, in);
             finite = finite && std::isfinite(y);
@@ -1148,7 +1149,7 @@ static void test_revision_switch_while_ringing() {
         (void)n;
         float postPeak = 0.f, maxStep = 0.f, prev = 0.f;
         for (int i = 0; i < 12000; ++i) {
-            if (i % 120 == 0) modulateVoice(v, c.to, 1000.f, 1.f, false);
+            if (i % 120 == 0) modulateVoice(v, c.to, 1000.f, 1.f, c.limit);
             float y = stepVoice(v, c.to, 0.f);
             finite = finite && std::isfinite(y);
             postPeak = std::max(postPeak, std::fabs(y));
@@ -1159,7 +1160,7 @@ static void test_revision_switch_while_ringing() {
         char d[128];
         snprintf(d, sizeof d, "%s: finite=%d pre %.3f post %.3f step %.3f", c.name, (int)finite, prePeak, postPeak, maxStep);
         // "peak step < 2x pre-switch peak": no spike beyond twice the ring's own peak.
-        if ((c.from == Revision::K35 || c.from == Revision::OTAClassic) && c.to == Revision::OTA) {
+        if ((c.from == Revision::K35 || (c.from == Revision::OTAClassic && !c.limit)) && c.to == Revision::OTA) {
             // Dirty compresses the ring; Clean at the same settings rings up to its own level.
             // Limit off self-starts in the new core, so it also oscillates past the classic ring.
             report(finite && postPeak < 24.f, c.name, d);
