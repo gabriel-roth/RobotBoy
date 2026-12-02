@@ -73,7 +73,7 @@ static void test_full_5v_bounded() {
 		peak = std::max(peak, std::fabs(y));
 	}
 	std::printf("  Amp drive 1, 5 V sine: peak %.3f V\n", peak);
-	CHECK(peak <= 11.7f + 1e-5f);   // + float rounding at the tanhish clamp
+	CHECK(peak <= onbetap::AmpDrive::kCeiling * (1.f + 1e-6f));   // + float rounding at the tanhish clamp
 	// Symmetric.
 	CHECK(a.process(4.f) == -a.process(-4.f));
 }

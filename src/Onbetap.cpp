@@ -4,6 +4,7 @@
 #include "onbetap/drive.hpp"
 #include "onbetap/amp_drive.hpp"
 #include "onbetap/voicing.hpp"
+#include "onbetap/new_voicing.hpp"
 
 // Onbetap: Polivoks-style multimode filter.
 //
@@ -15,15 +16,20 @@
 // which switches hard like the factory panel switch. See Filters.md
 // (Onbetap: Sources) for the circuit references behind the model.
 //
-// Drive: onbetap/drive.hpp maps the knob to the core's input gain, a constant
-// output makeup and a push into the output VCA, which saturates at
-// 9·tanhish(v/9).
+// Drive (classic): onbetap/drive.hpp maps the knob to the core's input gain,
+// a constant output makeup and a push into the output VCA, which saturates
+// at 9·tanhish(v/9). The new voicing has its own gentler Drive law, no push
+// and a 10 V VCA ceiling (new_voicing.hpp).
 //
 // Amp drive (onbetap/amp_drive.hpp): a post-filter gain stage, 0 to +19 dB
 // into a soft saturator, ahead of the output VCA. Skipped at 0.
 //
 // Voicing: classic (the shipped DSP, kept for old patches) or new (default
-// for new instances). The new voicing still runs the classic DSP for now.
+// for new instances), matched to Cherry Audio Filtomika: onbetap/
+// new_voicing.hpp holds its control laws, OnbetapFilter::processGNew its
+// resonance limiter, engine.hpp processSide<true> its taps and output stage.
+// modulate() and process() are templated on the voicing so the classic
+// instantiation keeps the shipped codegen.
 
 static constexpr float kCLag = 0.25f;              // phase-lag correction: k -= kCLag·cutoffLagCorr(fc)
 static constexpr float kOnsetTrim = 0.045f;        // moves the self-oscillation onset from res ~0.72 to ~0.84
@@ -144,6 +150,14 @@ struct Onbetap : Module {
 	}
 
 	void modulate() {
+		if (voicingNew)
+			modulateImpl<true>();
+		else
+			modulateImpl<false>();
+	}
+
+	template <bool New>
+	void modulateImpl() {
 		float fsOs = sampleRate * activeOversample;
 
 		// Drift (Vintage only), per side. Both walkers advance every block
@@ -183,16 +197,21 @@ struct Onbetap : Module {
 			float voiceLog = cutoffLog;
 			if (cutoffCvConnected)
 				voiceLog += cutoffAtten * inputs[CUTOFF_INPUT].getPolyVoltage(c);
-			float fc = std::exp2(voiceLog + dL);
-			v.gTarget = onbetap::OnbetapFilter::cutoffToG(fc, fsOs);
-
 			float res = resKnob;
 			if (resCvConnected)
 				res += resAtten * inputs[RES_INPUT].getPolyVoltage(c) * 0.2f;
 			res = clamp(res, 0.f, 1.f);
-			// Reverse-log damping map plus the onset trim; minimum resonance
-			// is Q≈1.
-			float k = -0.06f + 1.08f * std::pow(1.f - res, 2.3f) + kOnsetTrim;
+
+			// New: a resonance-dependent pitch offset on the label
+			// (new_voicing.hpp).
+			float fcLog = New ? onbetap::NewVoicing::newCutoffLog(voiceLog, res, activeOversample == 4) : voiceLog;
+			float fc = std::exp2(fcLog + dL);
+			v.gTarget = onbetap::OnbetapFilter::cutoffToG(fc, fsOs);
+
+			// Classic: reverse-log damping map plus the onset trim; minimum
+			// resonance is Q≈1. New: the fitted taper.
+			float k = New ? onbetap::NewVoicing::newResK(res)
+			              : -0.06f + 1.08f * std::pow(1.f - res, 2.3f) + kOnsetTrim;
 			// Phase-lag correction, evaluated at the calibration reference
 			// rate so it doesn't depend on oversampling or host rate.
 			v.kTarget = k - kCLag * onbetap::cutoffLagCorr(fc);
@@ -201,7 +220,8 @@ struct Onbetap : Module {
 			if (driveCvConnected)
 				drive += driveAtten * inputs[DRIVE_INPUT].getPolyVoltage(c) * 0.2f;
 			drive = clamp(drive, 0.f, 1.f);
-			onbetap::DriveGains gains = onbetap::driveGains(drive);
+			onbetap::DriveGains gains = New ? onbetap::NewVoicing::newDriveGains(drive)
+			                                : onbetap::driveGains(drive);
 			v.driveTarget = gains.driveScale;
 			v.makeupTarget = gains.makeup;
 			v.pushTarget = gains.vcaPush;
@@ -238,62 +258,6 @@ struct Onbetap : Module {
 		}
 	}
 
-	// One stereo side through the oversampled core. Returns output volts.
-	float processSide(onbetap::Side& side, float inVolts, float g, float kEff,
-	                  float driveScale, float makeup, float push) {
-		float lp = 0.f, bp = 0.f, hp = 0.f;
-		float x1 = inVolts * driveScale;
-		if (activeOversample == 4) {
-			// Two-stage decimation: fir4* (192k→96k) feeds the same
-			// DecimFir13 stage the 2x path uses (96k→48k). Stage A's output
-			// is only consumed on even substeps, so odd substeps just
-			// advance its history.
-			for (int i = 1; i <= 4; i++) {
-				float x = side.xPrev + (x1 - side.xPrev) * (float)i * 0.25f;   // linear-interpolation upsample
-				auto o = side.filter.processG(x, g, kEff);
-				if ((i & 1) == 0) {
-					float fl = side.firLp.push(side.fir4Lp.push(o.lp));
-					float fb = side.firBp.push(side.fir4Bp.push(o.bp));
-					float fh = side.firHp.push(side.fir4Hp.push(o.hp));
-					if (i == 4) { lp = fl; bp = fb; hp = fh; }
-				}
-				else {
-					side.fir4Lp.pushHistory(o.lp);
-					side.fir4Bp.pushHistory(o.bp);
-					side.fir4Hp.pushHistory(o.hp);
-				}
-			}
-		}
-		else {
-			for (int i = 1; i <= 2; i++) {
-				float x = side.xPrev + (x1 - side.xPrev) * (float)i * 0.5f;    // linear-interpolation upsample
-				auto o = side.filter.processG(x, g, kEff);
-				float fl = side.firLp.push(o.lp);
-				float fb = side.firBp.push(o.bp);
-				float fh = side.firHp.push(o.hp);
-				if (i == 2) { lp = fl; bp = fb; hp = fh; }   // decimate: keep 1 of 2
-			}
-		}
-		side.xPrev = x1;
-
-		auto tap = [&](int mode) {
-			switch (mode) {
-				case 0: return lp;
-				case 1: return bp;
-				case 2: return hp;
-				case 3: return lp + hp;      // notch
-				default: return lp - hp;     // peak
-			}
-		};
-		float y = (modeXf >= 1.f || vintageDrift)
-			? tap(modeTarget)
-			: tap(modeCurrent) + (tap(modeTarget) - tap(modeCurrent)) * modeXf;
-
-		float v = side.dc.process(-y * makeup);   // AC-couple (rectification DC)
-		v = side.amp.process(v);                  // Amp drive (passthrough at 0)
-		return 9.f * onbetap::OnbetapFilter::tanhish(push * v * (1.f / 9.f));   // overdriven output VCA
-	}
-
 	void process(const ProcessArgs& args) override {
 		if (oversample != activeOversample) {
 			activeOversample = oversample;
@@ -315,7 +279,16 @@ struct Onbetap : Module {
 			modeXf = std::min(1.f, modeXf + modeXfStep);
 		dither = -dither;
 
+		if (voicingNew)
+			processVoices<true>(voices);
+		else
+			processVoices<false>(voices);
+	}
+
+	template <bool New>
+	void processVoices(int voices) {
 		bool rConnected = inputs[AUDIO_R_INPUT].isConnected();
+		const onbetap::TapMix mix{modeCurrent, modeTarget, modeXf, vintageDrift};
 
 		for (int c = 0; c < voices; c++) {
 			onbetap::OnbetapVoice& v = pool.voices[c];
@@ -327,7 +300,7 @@ struct Onbetap : Module {
 			float kEff = std::max(kBase, -0.31f);   // denominator guard floor
 
 			float inL = inputs[AUDIO_L_INPUT].getPolyVoltage(c) + dither;
-			float outL = processSide(v.l, inL, g, kEff, drive, makeup, push);
+			float outL = onbetap::processSide<New>(v.l, activeOversample, inL, g, kEff, drive, makeup, push, mix);
 			outputs[AUDIO_L_OUTPUT].setVoltage(outL, c);
 
 			// An unpatched R input is normalled to L: mirror L instead of
@@ -336,7 +309,7 @@ struct Onbetap : Module {
 			float outR = outL;
 			if (rConnected) {
 				float inR = inputs[AUDIO_R_INPUT].getPolyVoltage(c) + dither;
-				outR = processSide(v.r, inR, g * v.rGRatio, kEff, drive, makeup, push);
+				outR = onbetap::processSide<New>(v.r, activeOversample, inR, g * v.rGRatio, kEff, drive, makeup, push, mix);
 			}
 			outputs[AUDIO_R_OUTPUT].setVoltage(outR, c);
 		}

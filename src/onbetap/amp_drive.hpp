@@ -5,7 +5,10 @@
 // Knob 0..1 maps to 0..+19 dB of gain (exp2, computed at modulate rate,
 // once per voice via gainFor). The saturator is kCeiling·tanhish(v·g/
 // kCeiling), unity slope at 0, so small signals see the full gain; tanhish
-// clamps at 3, so the output never exceeds kCeiling.
+// clamps at 3, so the output never exceeds kCeiling. The ceiling is fitted
+// to Filtomika's master amp drive (THD at -20 dBFS, Amp 1: 1.3 %; Onbetap
+// new voicing 1.6 %): most of that distortion is the output VCA's, which
+// follows this stage, so the saturator itself only rounds off hot peaks.
 //
 // Continuity: the saturated path is crossfaded in over the first kFadeKnob
 // of the knob (by the smoothed gain), so at unity gain the output is v·1
@@ -22,7 +25,7 @@ namespace onbetap {
 
 struct AmpDrive {
 	static constexpr float kSpanDb = 19.f;     // gain at knob 1
-	static constexpr float kCeiling = 11.7f;   // saturator output bound (V)
+	static constexpr float kCeiling = 24.f;    // saturator output bound (V)
 	static constexpr float kFadeKnob = 0.05f;  // saturation fully in by this knob value
 	static constexpr float kMinStep = 1e-6f;   // minimum gain step on the way back to 1
 

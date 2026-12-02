@@ -58,6 +58,8 @@
  *     chokes asymptotically, never completely). tanhish itself stays exact
  *     (the output VCA's 9 V bound depends on it).
  *
+ * New voicing: processGNew adds a resonance limiter (see kResLimit).
+ *
  * Signal convention: normalised core units, window = ±1 ≈ 2.4 V physical.
  * The module wrapper owns volts↔core scaling, drive, oversampling, taps.
  */
@@ -130,7 +132,7 @@ public:
 	void setOffset(float o) { off = o; }
 	// Per-substep state-leak coefficient at full gate: 2π·kLeakPoleHz/fsOs.
 	void setLeak(float l) { leak = l; }
-	void reset() { s1 = s2 = 0.f; }
+	void reset() { s1 = s2 = 0.f; mRes = 0.f; }
 	bool stateFinite() const { return std::isfinite(s1) && std::isfinite(s2); }
 
 	Out processG(float in, float g, float kEff) {
@@ -165,7 +167,63 @@ public:
 		return { y2, y1, hp };
 	}
 
+	// New voicing's resonance limiter: damping that switches in above the
+	// BP level kResLimit, slope kResDamp, i.e. node += kResDamp·dz(y₁) with
+	// dz the dead zone |y₁| ≤ kResLimit. Self-oscillation settles just above
+	// kResLimit, far below the integrator windows, so the loop stays near
+	// linear: waveform near sine, level nearly independent of the knob, and
+	// pitch near fc (the windows flatten it by about 130 cents, which
+	// new_voicing.hpp's pitch law cancels), instead of the classic slew/rail
+	// regime at 0.37·fc. Driven resonance compresses toward the same level.
+	static constexpr float kResLimit = 0.5f;
+	static constexpr float kResDamp  = 8.f;
+
+	// Dead-zone secant dz(v)/v = max(0, 1 − kResLimit/|v|).
+	static float dzGain(float v) {
+		float av = std::fabs(v);
+		return av > kResLimit ? 1.f - kResLimit / av : 0.f;
+	}
+
+	// New voicing core. Same loop, saturators and guards as processG, plus
+	// the resonance limiter: kEff becomes kEff + kResDamp·m with m the
+	// dead-zone secant, predicted from the previous sample in pass 1 and
+	// refined at the pass-1 mid in pass 2. HP is the node signal through
+	// pass 2's secant gain (−n₁·node), not a second sat(): one divide fewer,
+	// which the limiter's secant spends. Same per-sample divide count as
+	// processG.
+	Out processGNew(float in, float g, float kEff) {
+		float g1 = g * gs1, g2 = g * gs2;
+		float xin = kGin * in + off;
+
+		float kT = kEff + kResDamp * mRes;
+		float n1 = satGain(xin + s2 + kT * s1);
+		float n2 = satGain(s1);
+		float y1 = solveY1(xin, g1, g2, kT, n1, n2);
+		float y2 = s2 + g2 * n2 * y1;
+		mRes = dzGain(y1);
+		kT = kEff + kResDamp * mRes;
+		n1 = satGain(xin + y2 + kT * y1);
+		n2 = satGain(y1);
+		y1 = solveY1(xin, g1, g2, kT, n1, n2);
+		y2 = s2 + g2 * n2 * y1;
+
+		float hp = -n1 * (xin + y2 + kT * y1);
+
+		s1 = 2.f * y1 - s1;
+		s2 = 2.f * y2 - s2;
+		if (leak > 0.f) {
+			float gate = std::min(std::fabs(xin) * 0.125f, 1.f);
+			float l = 1.f - leak * gate;
+			s1 *= l; s2 *= l;
+		}
+		s1 = softLimit(s1);
+		s2 = softLimit(s2);
+
+		return { y2, y1, hp };
+	}
+
 private:
+	float mRes = 0.f;              // new voicing: limiter secant, last sample
 	float s1 = 0.f, s2 = 0.f;      // BP, LP states
 	float gs1 = 1.f, gs2 = 1.f;    // per-stage g scale (mismatch)
 	float off = 0.f;               // node DC offset

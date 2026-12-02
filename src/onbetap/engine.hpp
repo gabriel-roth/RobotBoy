@@ -3,6 +3,7 @@
 // Vintage drift walker.
 #include "OnbetapFilter.hpp"
 #include "amp_drive.hpp"
+#include "new_voicing.hpp"
 #include "../shared/dsp_utils.hpp"
 #include <algorithm>
 #include <cmath>
@@ -156,6 +157,86 @@ struct OnbetapPool {
 			v.reset();
 	}
 };
+
+// Mode tap selection and crossfade state for processSide.
+struct TapMix {
+	int current, target;   // 0=LP 1=BP 2=HP 3=Notch 4=Peak
+	float xf;              // crossfade position, 1 = settled on target
+	bool hard;             // switch hard (Vintage), no crossfade
+};
+
+// One stereo side through the oversampled core, the mode taps, the DC
+// blocker, the Amp drive and the output VCA. Returns output volts. New
+// selects the new voicing: the limited core (processGNew), the notch residue
+// and the new output VCA ceiling (no Drive push). Templated so the classic
+// instantiation is the shipped code, unchanged.
+template <bool New>
+inline float processSide(Side& side, int oversample, float inVolts, float g, float kEff,
+                         float driveScale, float makeup, float push, const TapMix& mix) {
+	auto core = [&](float x) {
+		if constexpr (New) return side.filter.processGNew(x, g, kEff);
+		else return side.filter.processG(x, g, kEff);
+	};
+	float lp = 0.f, bp = 0.f, hp = 0.f;
+	float x1 = inVolts * driveScale;
+	if (oversample == 4) {
+		// Two-stage decimation: fir4* (192k→96k) feeds the same
+		// DecimFir13 stage the 2x path uses (96k→48k). Stage A's output
+		// is only consumed on even substeps, so odd substeps just
+		// advance its history.
+		for (int i = 1; i <= 4; i++) {
+			float x = side.xPrev + (x1 - side.xPrev) * (float)i * 0.25f;   // linear-interpolation upsample
+			auto o = core(x);
+			if ((i & 1) == 0) {
+				float fl = side.firLp.push(side.fir4Lp.push(o.lp));
+				float fb = side.firBp.push(side.fir4Bp.push(o.bp));
+				float fh = side.firHp.push(side.fir4Hp.push(o.hp));
+				if (i == 4) { lp = fl; bp = fb; hp = fh; }
+			}
+			else {
+				side.fir4Lp.pushHistory(o.lp);
+				side.fir4Bp.pushHistory(o.bp);
+				side.fir4Hp.pushHistory(o.hp);
+			}
+		}
+	}
+	else {
+		for (int i = 1; i <= 2; i++) {
+			float x = side.xPrev + (x1 - side.xPrev) * (float)i * 0.5f;    // linear-interpolation upsample
+			auto o = core(x);
+			float fl = side.firLp.push(o.lp);
+			float fb = side.firBp.push(o.bp);
+			float fh = side.firHp.push(o.hp);
+			if (i == 2) { lp = fl; bp = fb; hp = fh; }   // decimate: keep 1 of 2
+		}
+	}
+	side.xPrev = x1;
+
+	auto tap = [&](int mode) {
+		switch (mode) {
+			case 0: return lp;
+			case 1: return bp;
+			case 2: return hp;
+			case 3:                      // notch
+				if constexpr (New) return lp + hp + NewVoicing::kNotchBp * bp;
+				else return lp + hp;
+			default: return lp - hp;     // peak
+		}
+	};
+	float y = (mix.xf >= 1.f || mix.hard)
+		? tap(mix.target)
+		: tap(mix.current) + (tap(mix.target) - tap(mix.current)) * mix.xf;
+
+	float v = side.dc.process(-y * makeup);   // AC-couple (rectification DC)
+	v = side.amp.process(v);                  // Amp drive (passthrough at 0)
+	if constexpr (New) {
+		return NewVoicing::kOutCeiling
+		       * OnbetapFilter::tanhish(v * (1.f / NewVoicing::kOutCeiling));   // output VCA
+	}
+	else {
+		return 9.f * OnbetapFilter::tanhish(push * v * (1.f / 9.f));   // overdriven output VCA
+	}
+}
 
 // Fixed per-side integrator mismatch (Vintage). Deterministic by design.
 constexpr float kMismatchL1 = 0.06f,  kMismatchL2 = -0.045f;
