@@ -154,13 +154,16 @@ inline H1Jw h1AtJw(float rho, float w) {
 // amount set by the oscillation level alone (the same at every cutoff: -240
 // cents at -9.5 dBFS, -560 at -5, -810 at -2.8). The new law reads the
 // voice's LP level (Channel::lpLevel) and raises the internal cutoff by the
-// matching ratio, only while 1/Q < 0. kC2 is computed before that, from the
+// matching ratio while 1/Q <= 0, fading out just above. kC2 is computed before that, from the
 // uncorrected cutoff, so the correction does not change the loop's damping.
 constexpr float kGermanNewLam = kGermanNew.invA0 / (kGermanNew.nInv + kGermanNew.invA0);
 constexpr float kGermanNewHpScale = 1.f / (kGermanNewLam * kGermanNew.kR2);
 constexpr float kGermanNewFRef = 1000.f;   // V5: kC2 frozen above this cutoff...
 constexpr float kGermanNewRes0 = 0.5f;     // ...up to this resonance,
 constexpr float kGermanNewRes1 = 0.7f;     // fully cutoff-proportional from here.
+
+// V6 correction fade width in 1/Q above the oscillation threshold.
+constexpr float kGermanNewFadeInvQ = 0.02f;
 
 // V6 pitch ratio by LP level (Channel::lpLevel: mean |raw LP|, volts),
 // linear between knots.
@@ -207,8 +210,13 @@ inline GermanNewControls germanNewControls(float fc, float res, float lpLevel) {
 	H1Jw h = h1AtJw(res, twoPi * fc);
 	float invQ = (h.re + kC2) * std::sqrt(kGermanNewLam / m.kR2);
 	float fcInt = fc * m.wcComp;
-	if (invQ < 0.f) {
-		float ratio = germanNewPitchRatio(lpLevel);
+	// Full correction while oscillating (1/Q <= 0), fading to none at
+	// 1/Q = kGermanNewFadeInvQ, so a resonance sweep through the threshold
+	// glides instead of stepping (the decaying oscillation's level, and with
+	// it the ratio, falls smoothly on its own).
+	float w = std::clamp(1.f - invQ * (1.f / kGermanNewFadeInvQ), 0.f, 1.f);
+	if (w > 0.f) {
+		float ratio = 1.f + w * (germanNewPitchRatio(lpLevel) - 1.f);
 		fcInt *= ratio;
 		// The raise moves the oscillation up the H1 network's C7 slope, where
 		// Re H1 is lower (strongly so at rho 1 below ~1 kHz): put back the

@@ -257,7 +257,7 @@ struct Vespid : Module {
 	// every voice sees the same value. maskL/maskR select which signals each
 	// channel decimates.
 	void processVoice(int c, float m, bool rConnected, int maskL, int maskR, float makeup, float seed,
-	                  float hpScale) {
+	                  float hpScale, bool trackLevel) {
 		wasp::VoiceEngine& eng = pool.engines[c];
 
 		float g = eng.gSlew.process(eng.gTarget);
@@ -274,7 +274,7 @@ struct Vespid : Module {
 		};
 
 		float inL = inputs[AUDIO_L_INPUT].getPolyVoltage(c);
-		wasp::Channel::Out oL = eng.l.process(inL * drive + seed, g, h1, kC2, maskL, m, makeup, hpScale);
+		wasp::Channel::Out oL = eng.l.process(inL * drive + seed, g, h1, kC2, maskL, m, makeup, hpScale, trackLevel);
 		// An unpatched R input is normalled to L: mirror L's outputs (maskL
 		// already includes the R jacks' needs in that case).
 		wasp::Channel::Out oR = oL;
@@ -331,9 +331,11 @@ struct Vespid : Module {
 		}
 		float makeup = wasp::modeFor(character).makeup;
 		// New German brings its HP (and Mix's HP leg) down to the LP level.
-		float hpScale = character == wasp::Character::German ? wasp::kGermanNewHpScale : 1.f;
+		// It also tracks each voice's L-channel LP level for its pitch correction.
+		const bool germanNew = character == wasp::Character::German;
+		float hpScale = germanNew ? wasp::kGermanNewHpScale : 1.f;
 		for (int c = 0; c < channels; c++)
-			processVoice(c, m, rConnected, maskL, maskR, makeup, seed, hpScale);
+			processVoice(c, m, rConnected, maskL, maskR, makeup, seed, hpScale, germanNew);
 	}
 
 	json_t* dataToJson() override {

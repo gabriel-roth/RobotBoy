@@ -627,9 +627,9 @@ static void test_british_new_res_sweep() {
 // modulate-rate law (fed back the voice's own lpLevel), the module's
 // alternating 1e-4 V dither, its drive-0 staging and HP scale. `in` is a
 // function of the host sample index; returns the selected output.
-template <typename InFn>
-static std::vector<float> germanNewVoice(float fsHost, float fc, float res, InFn in, int n,
-                                         int out /*kOutLp/kOutHp/kOutMix*/, float blend = 0.5f) {
+template <typename ResFn, typename InFn>
+static std::vector<float> germanNewVoiceR(float fsHost, float fc, ResFn resFn, InFn in, int n,
+                                          int out /*kOutLp/kOutHp/kOutMix*/, float blend = 0.5f) {
     const wasp::ModeConfig& m = wasp::kGermanNew;
     wasp::VoiceEngine eng;
     eng.setSampleRate(fsHost);
@@ -642,6 +642,7 @@ static std::vector<float> germanNewVoice(float fsHost, float fc, float res, InFn
     std::vector<float> y(n);
     for (int i = 0; i < n; ++i) {
         if (i % modN == 0) {
+            float res = resFn(i);
             wasp::GermanNewControls gn = wasp::germanNewControls(fc, res, eng.l.lpLevel);
             float fcInt = std::clamp(gn.fcInt, 0.25f, wasp::kMaxCutoffRatio * fsInt);
             eng.gTarget = std::tan(kPi * fcInt / fsInt);
@@ -658,10 +659,16 @@ static std::vector<float> germanNewVoice(float fsHost, float fc, float res, InFn
                            eng.beta1Slew.process(eng.beta1Target),
                            eng.alpha1Slew.process(eng.alpha1Target) };
         wasp::Channel::Out o = eng.l.process(in(i) * drive + dither, g, h1, kC2, out, blend,
-                                             m.makeup, wasp::kGermanNewHpScale);
+                                             m.makeup, wasp::kGermanNewHpScale, true);
         y[i] = out == wasp::kOutLp ? o.lp : (out == wasp::kOutHp ? o.hp : o.mix);
     }
     return y;
+}
+
+template <typename InFn>
+static std::vector<float> germanNewVoice(float fsHost, float fc, float res, InFn in, int n,
+                                         int out, float blend = 0.5f) {
+    return germanNewVoiceR(fsHost, fc, [=](int) { return res; }, in, n, out, blend);
 }
 
 // Small-signal gain (dB, host volts in -> output volts) of a new German voice
@@ -727,6 +734,39 @@ static void test_german_new_selfosc_pitch() {
     }
 }
 
+// Oscillating hot at res 1, then res swept down through the threshold over
+// 200 ms: the pitch must glide, never step (no window-to-window jump over
+// 100 cents) while the correction fades out with the oscillation.
+static void test_german_new_threshold_sweep() {
+    printf("\n18. New German res sweep 1 -> 0.85 through the threshold (200 ms)\n");
+    const float fsHost = 48000.f;
+    const int pre = (int)(fsHost * 0.25f), start = pre + (int)(fsHost * 2.f);
+    const int sweep = (int)(fsHost * 0.2f), n = start + sweep + (int)(fsHost * 0.3f);
+    const int win = (int)(fsHost * 0.02f);
+    for (float fc : {1000.f, 3000.f, 10000.f}) {
+        const float lo = fc >= 10000.f ? 0.5f : 0.85f;
+        auto res = [=](int i) {
+            float t = std::clamp((float)(i - start) / sweep, 0.f, 1.f);
+            return 1.f + (lo - 1.f) * t;
+        };
+        std::vector<float> y = germanNewVoiceR(fsHost, fc, res,
+            [=](int i) { return i == pre ? 2.5f : 0.f; }, n, wasp::kOutLp);
+        double worst = 0, prev = 0; bool havePrev = false;
+        for (int a = start - 5 * win; a + win <= n; a += win) {
+            if (rmsOf(y, a, a + win) < 1e-3) break;   // rung out
+            double f = zcFreq(y, a, a + win, fsHost);
+            if (f <= 0) break;
+            double c = 1200.0 * std::log2(f / fc);
+            if (havePrev) worst = std::max(worst, std::fabs(c - prev));
+            prev = c; havePrev = true;
+        }
+        char buf[128];
+        snprintf(buf, sizeof(buf), "fc %.0f: largest 20 ms pitch step %.1f cents", fc, worst);
+        printf("        %s\n", buf);
+        report(worst <= 100.0, "pitch never steps > 100 cents across the threshold", buf);
+    }
+}
+
 int main() {
     printf("Wasp filter behavioral test suite\n");
     printf("=================================\n");
@@ -748,6 +788,7 @@ int main() {
     test_german_new_hp_mix();
     test_german_new_high_cutoff_res();
     test_german_new_selfosc_pitch();
+    test_german_new_threshold_sweep();
     printf("\n=================================\n");
     printf("%d passed, %d failed\n", sPassed, sFailed);
     return sFailed > 0 ? 1 : 0;
