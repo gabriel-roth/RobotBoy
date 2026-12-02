@@ -1,5 +1,6 @@
 // Mockingbird live detector: trigger capture, change detection, slews, unstepped input
 #include "shapes/StepDetector.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -182,6 +183,58 @@ static void settledInputNotSampledOnClock() {
 	assert(log.count == 1);
 }
 
+static void slewedStepsNotSampledOnClock() {
+	// Steps every 115.4 ms with an exponential slew (tau 4 ms, about 20 ms to settle) under Long, with
+	// ticks every 125 ms out of phase with the source: each step is one event at its move start
+	const float levels[4] = {0.f, 1.f, 0.5f, 1.5f};
+	const double period = 0.1154, first = 0.05;
+	auto f = [&](double t) -> float {
+		if (t < first)
+			return levels[0];
+		int k = (int)((t - first) / period) + 1;
+		double tk = first + (k - 1) * period;
+		float from = levels[(k - 1) % 4], to = levels[k % 4];
+		return (float)(to + (from - to) * std::exp(-(t - tk) / 0.004));
+	};
+	for (int noSlew = 0; noSlew < 2; noSlew++) {
+		StepDetector d;
+		d.slew = SlewTolerance::Long;
+		EventLog log;
+		auto g = [&](double t) -> float {
+			if (!noSlew)
+				return f(t);
+			return t < first ? levels[0] : levels[((int)((t - first) / period) + 1) % 4];
+		};
+		runChange(d, log, 1.0, g, [](long i) { return (i + 1234) % 6000 == 0; });
+		// The last step, 27 ms before the end, has not settled yet
+		int steps = (int)((1.0 - 0.08 - first) / period) + 1;
+		assert(log.count == steps + 1);
+		for (int k = 1; k < log.count; k++) {
+			assert(near(log.times[k], first + (k - 1) * period, 0.0005));
+			assert(near(log.values[k], levels[k % 4], 0.003));
+		}
+	}
+}
+
+static void rampSampledThenSettles() {
+	StepDetector d;
+	d.slew = SlewTolerance::Long;
+	EventLog log;
+	// Ramp 0 -> 1 V from 10 to 310 ms: no tick at 125 ms (moving for less than a clock step), a sample
+	// at 250 ms, then the settled 1 V gets its own event where the stretch began
+	runChange(d, log, 0.5, [](double t) -> float { return (float)std::clamp((t - 0.01) / 0.3, 0.0, 1.0); },
+	          [](long i) { return i % 6000 == 0; });
+	assert(log.count == 3);
+	assert(near(log.times[1], 0.25, 1e-6) && near(log.values[1], 0.8, 0.01));
+	assert(near(log.times[2], 0.31, 0.001) && near(log.values[2], 1.0, 1e-4));
+
+	// Ramp ending at 240 ms: the stretch already holds at the 250 ms sample, which takes the settled value
+	runChange(d, log, 0.5, [](double t) -> float { return (float)std::clamp((t - 0.01) / 0.23, 0.0, 1.0); },
+	          [](long i) { return i % 6000 == 0; });
+	assert(log.count == 2);
+	assert(near(log.times[1], 0.25, 1e-6) && near(log.values[1], 1.0, 1e-4));
+}
+
 static void stopsWhenFull() {
 	StepDetector d;
 	EventLog log;
@@ -243,6 +296,8 @@ int main() {
 	lfoIgnored();
 	lfoSampledOnClock();
 	settledInputNotSampledOnClock();
+	slewedStepsNotSampledOnClock();
+	rampSampledThenSettles();
 	stopsWhenFull();
 	fillsDuringMoveStaysInBounds();
 	nanAndRange();

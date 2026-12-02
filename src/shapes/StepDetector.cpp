@@ -141,14 +141,15 @@ void StepDetector::processChange(EventLog& log, double t, float x, bool clockTic
 					lastIndex = log.count;
 					push(log, moveStart, mean);
 				}
-			} else if (std::fabs(mean - log.values[lastIndex]) > kWindow) {
-				// A clock tick already logged part of this move: the settled value gets its own event.
-				// lastIndex only moves when the push lands, so a full log never leaves it out of bounds.
+			} else if (winStart > log.times[lastIndex] && std::fabs(mean - log.values[lastIndex]) > kWindow) {
+				// A clock tick logged part of this move before the input settled: the settled value gets its own
+				// event. lastIndex only moves when the push lands, so a full log never leaves it out of bounds.
 				if (log.count < kMaxEvents) {
 					lastIndex = log.count;
 					push(log, winStart, mean);
 				}
 			} else {
+				// The stretch already held at the last tick sample, or barely moved from it: that event takes the mean
 				log.values[lastIndex] = mean;
 			}
 			settled = true;
@@ -157,21 +158,13 @@ void StepDetector::processChange(EventLog& log, double t, float x, bool clockTic
 	}
 
 	if (clockTick) {
-		if (unstepped == Unstepped::SampleOnClock && log.count < kMaxEvents) {
-			// A settled stretch that began at or before the previous tick has covered the whole step
-			bool covered = settled && winStart <= prevTick;
-			if (!covered && std::fabs(x - log.values[lastIndex]) > kWindow) {
-				lastIndex = log.count;
-				push(log, t, x);
-				moveStamped = false;
-				if (settled) {
-					// Restart the stretch from the sampled value
-					winStart = t;
-					anchor = x;
-					sum = x;
-					n = 1;
-				}
-			}
+		// Only a move that began at or before the previous tick has gone a whole clock step without settling.
+		// A younger one is an ordinary step still settling, logged at its start once it settles.
+		if (unstepped == Unstepped::SampleOnClock && !settled && moveStart <= prevTick && log.count < kMaxEvents
+		    && std::fabs(x - log.values[lastIndex]) > kWindow) {
+			lastIndex = log.count;
+			push(log, t, x);
+			moveStamped = false;
 		}
 		prevTick = t;
 	}

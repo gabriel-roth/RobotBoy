@@ -43,9 +43,12 @@ struct StepSchmitt {
 // mean of the settled stretch, updated in place until the next move.
 //
 // Unstepped input (SampleOnClock): on a clock tick, an event with the current
-// input is logged if the last settled stretch has not covered the whole step
-// since the previous tick (a stretch that began after the previous tick, or
-// none at all) and the input is more than 3 mV from the last event's value.
+// input, stamped at the tick, is logged if the input has been moving without
+// settling since at or before the previous tick (a whole clock step) and is
+// more than 3 mV from the last event's value. A move younger than that is an
+// ordinary step still settling and is left alone. If the input then settles,
+// the settled value gets its own event, unless the stretch already held at the
+// last tick sample, which then takes the settled value.
 // With Ignore, nothing is logged for such input.
 //
 // A slow LFO's flat peaks and troughs settle under Short, so they log events there; use a longer tolerance to skip them.
