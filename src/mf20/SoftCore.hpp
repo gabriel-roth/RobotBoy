@@ -95,7 +95,7 @@ struct SoftParams {
 	float hpBpMix         = 0.944f;  // c in HP + c·BP (H5; refitted on T11, Task 8)
 	float pitchOffset     = 33.77f;  // cents, applied to both cutoffs in SoftCore::cutoffToG (T15: ring 2% sharp)
 	float limitKnobScale  = 0.686f;  // H3: Limit on multiplies the knob by this
-	int   oversample      = 2;       // internal rate: 1 or 2 (2: 47-tap halfband pair)
+	int   oversample      = 2;       // internal rate: 1, 2, 4 or 8 (else 2). 2: 47-tap halfband pair; 4/8 add one/two 15-tap inner pairs
 	float loopScale       = 0.6962f; // LP level (internal units) where the feedback curve bends
 	float loopAsym        = 0.685f;  // a in h(u): asymmetry (H2), 0..1
 	float loopQuart       = 3.463f;  // q in h(u): hardness of the saturation
@@ -226,6 +226,10 @@ public:
 		sh1 = sh2 = 0.f;
 		up.reset();
 		down.reset();
+		up4.reset();
+		down4.reset();
+		up8.reset();
+		down8.reset();
 	}
 
 	void setSampleRate(float fs) {
@@ -404,6 +408,37 @@ public:
 			const float b = stage(u[1], gHp, kHp, gLp, kLp);
 			return processPost(down.process(a, b));
 		}
+		if (os == 4) {
+			float u[2];
+			up.process(in, u);
+			float m[2];
+			for (int j = 0; j < 2; ++j) {
+				float q[2];
+				up4.process(u[j], q);
+				const float a = stage(q[0], gHp, kHp, gLp, kLp);
+				const float b = stage(q[1], gHp, kHp, gLp, kLp);
+				m[j] = down4.process(a, b);
+			}
+			return processPost(down.process(m[0], m[1]));
+		}
+		if (os == 8) {
+			float u[2];
+			up.process(in, u);
+			float m[2];
+			for (int j = 0; j < 2; ++j) {
+				float q[2], r[2][2];
+				up4.process(u[j], q);
+				float h[2];
+				for (int i = 0; i < 2; ++i) {
+					up8.process(q[i], r[i]);
+					const float a = stage(r[i][0], gHp, kHp, gLp, kLp);
+					const float b = stage(r[i][1], gHp, kHp, gLp, kLp);
+					h[i] = down8.process(a, b);
+				}
+				m[j] = down4.process(h[0], h[1]);
+			}
+			return processPost(down.process(m[0], m[1]));
+		}
 		return processPost(stage(in, gHp, kHp, gLp, kLp));
 	}
 
@@ -468,6 +503,8 @@ private:
 	float sh1 = 0.f, sh2 = 0.f;
 	robotboy::HalfbandUp up;
 	robotboy::HalfbandDown down;
+	robotboy::HalfbandUpInner up4, up8;      // 2x -> 4x, 4x -> 8x
+	robotboy::HalfbandDownInner down4, down8;
 
 	static float clampIn(float v) { return std::clamp(v, -kInMax, kInMax); }
 
@@ -576,7 +613,7 @@ private:
 
 	void updateCoefs() {
 		const double pi = 3.14159265358979323846;
-		os = params.oversample == 2 ? 2 : 1;
+		os = (params.oversample == 1 || params.oversample == 4 || params.oversample == 8) ? params.oversample : 2;
 		pitchRatio = std::exp2((limit ? params.pitchOffset : params.offPitchOffset) / 1200.f);
 		const float off = limit ? 1.f : std::max(dirty ? params.dirtyLoopScaleOff : params.loopScaleOff, 1e-3f);
 		const float scale = params.loopScale * off * (dirty ? std::max(params.dirtyLoopScale, 1e-3f) : 1.f);

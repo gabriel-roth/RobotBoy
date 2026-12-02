@@ -87,6 +87,18 @@ NOINLINE void probe_soft_voice(mf20::SoftCore& l, mf20::SoftCore& r, float inL, 
 	out[1] = r.process(inR, gHp, kHp, gLp, kLp);
 }
 
+// Same voice with the core at 4x and 8x (SoftParams::oversample); separate symbols for objdump.
+NOINLINE void probe_soft_voice_os4(mf20::SoftCore& l, mf20::SoftCore& r, float inL, float inR,
+                                   float gHp, float kHp, float gLp, float kLp, float* out) {
+	out[0] = l.process(inL, gHp, kHp, gLp, kLp);
+	out[1] = r.process(inR, gHp, kHp, gLp, kLp);
+}
+NOINLINE void probe_soft_voice_os8(mf20::SoftCore& l, mf20::SoftCore& r, float inL, float inR,
+                                   float gHp, float kHp, float gLp, float kLp, float* out) {
+	out[0] = l.process(inL, gHp, kHp, gLp, kLp);
+	out[1] = r.process(inR, gHp, kHp, gLp, kLp);
+}
+
 // Mirrors Vespid::processVoice (smoothers + two Channels). mask: outputs selected.
 NOINLINE void probe_vespid_voice(wasp::VoiceEngine& eng, float inL, float inR, int mask,
                                  float m, float makeup, float* out) {
@@ -158,16 +170,18 @@ int main() {
 		printf("MF-20 %s one filter call: %.1f ns\n", k35 ? "K35" : "OTA", ns1);
 	}
 
-	{
+	for (int os : {2, 4, 8}) {
 		mf20::SoftCore l, r;
 		mf20::SoftParams sp;
+		sp.oversample = os;
 		for (auto* c : {&l, &r}) { c->setSampleRate(48000.f); c->setParams(sp); c->reset(); }
 		const float gLp = l.cutoffToG(1000.f), gHp = l.cutoffToG(120.f);
 		const float kLp = mf20::softKnobToK(0.9f, false, sp), kHp = 0.f;
 		float o[2];
-		for (int i = 0; i < 100000; i++) probe_soft_voice(l, r, x[i & M], x[(i + 7) & M], gHp, kHp, gLp, kLp, o);
-		double ns = timeIt(N, [&] { for (int i = 0; i < N; i++) { probe_soft_voice(l, r, x[i & M], x[(i + 7) & M], gHp, kHp, gLp, kLp, o); sink += o[0]; } });
-		printf("MF-20 SoftCore stereo voice (2x, HP->LP, k=%.3f): %.1f ns/host sample\n", kLp, ns);
+		auto probe = os == 4 ? probe_soft_voice_os4 : os == 8 ? probe_soft_voice_os8 : probe_soft_voice;
+		for (int i = 0; i < 100000; i++) probe(l, r, x[i & M], x[(i + 7) & M], gHp, kHp, gLp, kLp, o);
+		double ns = timeIt(N, [&] { for (int i = 0; i < N; i++) { probe(l, r, x[i & M], x[(i + 7) & M], gHp, kHp, gLp, kLp, o); sink += o[0]; } });
+		printf("MF-20 SoftCore stereo voice (%dx, HP->LP, k=%.3f): %.1f ns/host sample\n", os, kLp, ns);
 	}
 
 	for (int mask : std::initializer_list<int>{wasp::kOutLp, wasp::kOutLp | wasp::kOutBp | wasp::kOutHp | wasp::kOutMix}) {

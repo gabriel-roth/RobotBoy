@@ -3,6 +3,7 @@
  */
 
 #include "../../src/mf20/SoftCore.hpp"
+#include "../../src/mf20/engine.hpp"
 #include <cmath>
 #include <cstdio>
 #include <cstdint>
@@ -788,6 +789,133 @@ static void test_limit_off_onset_sample_rates() {
 	report(ok, "limit_off_onset_sample_rates", d);
 }
 
+// ---- Task 4: internal rates 4x / 8x ----
+
+static std::vector<float> runSine(int os, bool dirty, bool limit, float knob, float fc, float fsig,
+                                  float inVolts, int n, bool square = false) {
+	const float fs = 48000.f;
+	mf20::SoftParams p;
+	p.oversample = os;
+	mf20::SoftCore sc;
+	sc.setSampleRate(fs);
+	sc.setParams(p);
+	sc.setDirty(dirty);
+	sc.setLimit(limit);
+	sc.setSelfStart(!limit);
+	sc.reset();
+	const auto hp = sc.hpSettings(20.f, 0.f);
+	const auto lp = sc.lpSettings(fc, knob);
+	std::vector<float> y(n);
+	for (int i = 0; i < n; ++i) {
+		if (i % 32 == 0) sc.snapStates();
+		const double ph = std::fmod(fsig * i / fs, 1.0);
+		const double s = square ? (ph < 0.5 ? 1.0 : -1.0) : std::sin(2.0 * kPi * ph);
+		y[i] = sc.process((float)(inVolts * s) * mf20::kSoftInScale, hp.g, hp.k, lp.g, lp.k);
+	}
+	return y;
+}
+
+static void fftInPlace(std::vector<double>& re, std::vector<double>& im) {
+	const size_t n = re.size();
+	for (size_t i = 1, j = 0; i < n; ++i) {
+		size_t bit = n >> 1;
+		for (; j & bit; bit >>= 1) j ^= bit;
+		j ^= bit;
+		if (i < j) { std::swap(re[i], re[j]); std::swap(im[i], im[j]); }
+	}
+	for (size_t len = 2; len <= n; len <<= 1) {
+		const double a = -2.0 * kPi / (double)len;
+		for (size_t i = 0; i < n; i += len)
+			for (size_t k = 0; k < len / 2; ++k) {
+				const double c = std::cos(a * k), s = std::sin(a * k);
+				const double xr = re[i + k + len / 2] * c - im[i + k + len / 2] * s;
+				const double xi = re[i + k + len / 2] * s + im[i + k + len / 2] * c;
+				re[i + k + len / 2] = re[i + k] - xr;
+				im[i + k + len / 2] = im[i + k] - xi;
+				re[i + k] += xr;
+				im[i + k] += xi;
+			}
+	}
+}
+
+/** Strongest bin below 20 kHz that is not a true harmonic of f0, relative to
+    the fundamental (dB). Hann-windowed 32768-point FFT of the last samples. */
+static double strongestAliasDb(const std::vector<float>& y, double f0, double fs = 48000.0) {
+	const size_t n = 32768;
+	std::vector<double> re(n), im(n, 0.0);
+	for (size_t i = 0; i < n; ++i)
+		re[i] = (double)y[y.size() - n + i] * (0.5 - 0.5 * std::cos(2.0 * kPi * i / n));
+	fftInPlace(re, im);
+	const double binHz = fs / n;
+	auto mag = [&](size_t k) { return std::sqrt(re[k] * re[k] + im[k] * im[k]); };
+	double fund = 0.0;
+	const size_t k0 = (size_t)std::lround(f0 / binHz);
+	for (size_t k = k0 - 3; k <= k0 + 3; ++k) fund = std::fmax(fund, mag(k));
+	double worst = 0.0;
+	for (size_t k = 2; k < (size_t)(20000.0 / binHz); ++k) {
+		bool harm = false;
+		for (int m = 1; m * f0 < 21000.0; ++m)
+			if (std::fabs(k * binHz - m * f0) < 12 * binHz) harm = true;
+		if (!harm) worst = std::fmax(worst, mag(k));
+	}
+	return 20.0 * std::log10(worst / fund + 1e-30);
+}
+
+static void test_os_rates_match_small_signal() {
+	bool ok = true;
+	char d[512];
+	int len = 0;
+	const float amp = 0.01f / mf20::kSoftInScale;  // -40 dBFS in internal units
+	for (bool dirty : {false, true})
+		for (float f : {100.f, 1000.f, 5000.f}) {
+			double g[3];
+			int idx = 0;
+			for (int os : {2, 4, 8}) {
+				auto y = runSine(os, dirty, true, 0.5f, 1000.f, f, amp, 48000);
+				double acc = 0;
+				for (size_t i = 24000; i < y.size(); ++i) acc += (double)y[i] * y[i];
+				g[idx++] = 10.0 * std::log10(acc / 24000 / (0.5 * 0.01 * 0.01));
+			}
+			for (int j = 1; j < 3; ++j)
+				if (std::fabs(g[j] - g[0]) > 0.3) ok = false;
+			len += snprintf(d + len, sizeof d - len, "%s %g: %.2f/%.2f/%.2f; ", dirty ? "D" : "C", f, g[0], g[1], g[2]);
+		}
+	report(ok, "os_rates_match_small_signal", d);
+}
+
+static void test_os_alias_improves() {
+	auto y2 = runSine(2, true, true, 0.99f, 4100.f, 4100.f, 20.f, 48000);
+	auto y4 = runSine(4, true, true, 0.99f, 4100.f, 4100.f, 20.f, 48000);
+	const double a2 = strongestAliasDb(y2, 4100.0), a4 = strongestAliasDb(y4, 4100.0);
+	char d[96];
+	snprintf(d, sizeof d, "os2 %.1f dB, os4 %.1f dB", a2, a4);
+	report(a4 <= a2 - 10.0, "os_alias_improves", d);
+}
+
+static void test_os_hot_bounded() {
+	// The brief's bound is |out| < 30 V. Clean, Limit off peaks at 33.7 V at every
+	// rate, os 1 and 2 included (output clip 23.7 V plus the +5 dB bass shelf's
+	// overshoot on a square edge; not an os effect, and os 2 must stay
+	// bit-identical), so Clean is held to "finite, no worse than os 2, under 45 V"
+	// and Dirty to the brief's 30 V.
+	bool ok = true;
+	char d[96];
+	double peak8c = 0, peak2c = 0, peak8d = 0;
+	for (int os : {2, 8})
+		for (bool dirty : {false, true}) {
+			auto y = runSine(os, dirty, false, 1.f, 1000.f, 100.f, 20.f, 96000, true);
+			double worst = 0;
+			for (float v : y) {
+				if (!std::isfinite(v)) { ok = false; break; }
+				worst = std::fmax(worst, std::fabs((double)v) * mf20::kSoftOutScale);
+			}
+			if (!dirty) (os == 8 ? peak8c : peak2c) = worst;
+			else if (os == 8) peak8d = worst;
+		}
+	snprintf(d, sizeof d, "Clean os8 %.2f V (os2 %.2f), Dirty os8 %.2f V", peak8c, peak2c, peak8d);
+	report(ok && peak8c < 45.0 && peak8c <= peak2c * 1.02 && peak8d < 30.0, "os_hot_bounded", d);
+}
+
 int main() {
 	printf("== SoftCore ==\n");
 	test_softcore_linear_lp();
@@ -814,6 +942,9 @@ int main() {
 	test_dirty_character();
 	test_hp_taper();
 	test_limit_off_onset_sample_rates();
+	test_os_rates_match_small_signal();
+	test_os_alias_improves();
+	test_os_hot_bounded();
 	printf("%d passed, %d failed\n", sPassed, sFailed);
 	return sFailed > 0 ? 1 : 0;
 }

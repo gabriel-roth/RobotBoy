@@ -178,6 +178,18 @@ struct VoiceEngine {
 		hpResSlew.reset(hpResTarget = kDefaultRes);
 	}
 
+	/** Internal rate of both soft cores (1, 2, 4 or 8; else 2). The cores are
+	    reset only if the rate actually changes. */
+	void setSoftOversample(int os) {
+		SoftParams p = softL.getParams();
+		if (os != 1 && os != 4 && os != 8) os = 2;
+		if (p.oversample == os) return;
+		p.oversample = os;
+		softL.setParams(p);
+		softR.setParams(p);
+		resetSoft();
+	}
+
 	void resetSoft() {
 		softL.reset();
 		softR.reset();
