@@ -9,6 +9,7 @@ What's new in Robot Boy, newest first. For how anything works, see the module ma
 - New MF-20 instances start on OTA.
 - MF-20 has a Limit resonance option for the new models.
 - MF-20 has a Quality option for the new models.
+- MF-20 has a Total knob that moves both cutoffs together, and a rearranged panel.
 - Vespid has new British and German voicings; existing patches keep the old ones, now called classic.
 - Onbetap has an Amp drive control after the filter, and a new panel layout.
 - Onbetap has a new voicing, selectable in the menu; existing patches keep the old one, now called Classic.

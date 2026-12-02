@@ -15,6 +15,7 @@ struct MF20Filter : Module {
 		LP_CUTOFF_CV_PARAM,      // attenuverter for LP cutoff CV
 		HP_CUTOFF_CV_PARAM,      // attenuverter for HP cutoff CV
 		TOTAL_CUTOFF_CV_PARAM,   // attenuverter for Total cutoff CV (both filters)
+		TOTAL_PARAM,             // Total: octave offset added to both cutoffs (appended: old patches keep indices)
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -100,6 +101,7 @@ struct MF20Filter : Module {
 		configParam(LP_CUTOFF_CV_PARAM, -1.f, 1.f, 1.f, "LP cutoff CV", "x");
 		configParam(HP_CUTOFF_CV_PARAM, -1.f, 1.f, 1.f, "HP cutoff CV", "x");
 		configParam(TOTAL_CUTOFF_CV_PARAM, -1.f, 1.f, 1.f, "Total cutoff CV (both filters)", "x");
+		configParam(TOTAL_PARAM, -5.f, 5.f, 0.f, "Total", " oct");
 
 		configInput(AUDIO_L_INPUT, "Audio L");
 		configInput(AUDIO_R_INPUT, "Audio R");
@@ -182,6 +184,7 @@ struct MF20Filter : Module {
 		float lpCvAtten = params[LP_CUTOFF_CV_PARAM].getValue();
 		float hpCvAtten = params[HP_CUTOFF_CV_PARAM].getValue();
 		float totalCvAtten = params[TOTAL_CUTOFF_CV_PARAM].getValue();
+		float totalKnob = params[TOTAL_PARAM].getValue();
 
 		bool lpCvConnected = inputs[LP_CUTOFF_INPUT].isConnected();
 		bool hpCvConnected = inputs[HP_CUTOFF_INPUT].isConnected();
@@ -197,11 +200,11 @@ struct MF20Filter : Module {
 			eng.sanitize();
 			eng.applyRevision(filterMode, limitResonance, sampleRate);
 
-			// Total cutoff CV is an octave offset (1 V/oct) added to both
-			// filters, preserving the knob spread: the MS-20 "Total" bus.
-			float totalOffset = 0.f;
+			// Total (knob, octaves, plus CV at 1 V/oct) is an offset added to
+			// both filters, preserving the knob spread: the MS-20 "Total" bus.
+			float totalOffset = totalKnob;
 			if (totalCvConnected)
-				totalOffset = totalCvAtten * inputs[TOTAL_CUTOFF_INPUT].getPolyVoltage(c);
+				totalOffset += totalCvAtten * inputs[TOTAL_CUTOFF_INPUT].getPolyVoltage(c);
 
 			float voiceLpLog = lpLog + totalOffset;
 			if (lpCvConnected)
@@ -332,14 +335,15 @@ struct MF20FilterWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
 		// Positions mirror res/MF20Filter.svg (vcv-panel-gen).
-		addParam(createParamCentered<RoundBigBlackKnob>(mm2px(Vec(11.80, 30.997)), module, MF20Filter::CUTOFF_PARAM));
-		addParam(createParamCentered<RoundBigBlackKnob>(mm2px(Vec(39.00, 30.997)), module, MF20Filter::HP_CUTOFF_PARAM));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(11.80, 46.997)), module, MF20Filter::LP_CUTOFF_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.80, 59.347)), module, MF20Filter::LP_CUTOFF_INPUT));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(25.40, 46.997)), module, MF20Filter::TOTAL_CUTOFF_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.40, 59.347)), module, MF20Filter::TOTAL_CUTOFF_INPUT));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(39.00, 46.997)), module, MF20Filter::HP_CUTOFF_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(39.00, 59.347)), module, MF20Filter::HP_CUTOFF_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.80, 36.500)), module, MF20Filter::CUTOFF_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(39.00, 36.500)), module, MF20Filter::HP_CUTOFF_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(25.40, 29.500)), module, MF20Filter::TOTAL_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(11.80, 49.497)), module, MF20Filter::LP_CUTOFF_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.80, 61.847)), module, MF20Filter::LP_CUTOFF_INPUT));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(25.40, 49.497)), module, MF20Filter::TOTAL_CUTOFF_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.40, 61.847)), module, MF20Filter::TOTAL_CUTOFF_INPUT));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(39.00, 49.497)), module, MF20Filter::HP_CUTOFF_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(39.00, 61.847)), module, MF20Filter::HP_CUTOFF_INPUT));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.80, 74.857)), module, MF20Filter::RES_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(39.00, 74.857)), module, MF20Filter::HP_RES_PARAM));
 		addParam(createParamCentered<RoundBigBlackKnob>(mm2px(Vec(25.40, 91.017)), module, MF20Filter::DRIVE_PARAM));
