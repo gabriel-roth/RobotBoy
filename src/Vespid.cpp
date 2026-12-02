@@ -182,7 +182,7 @@ struct Vespid : Module {
 			// rail-bounded limit cycle runs ~0.72x the knob's small-signal
 			// placement at rho=1; blend toward a corrected scale as rho
 			// approaches 1 so the perceived pitch tracks the knob there.
-			if (oscPitchCorrected && german) {
+			if (oscPitchCorrected && Classic && german) {
 				float rhoNow = eng.rhoSlew.value;
 				float s = clamp((rhoNow - 0.85f) / 0.15f, 0.f, 1.f);
 				fcInt *= 1.f + (1.f / 0.72f - 1.f) * s;
@@ -312,7 +312,7 @@ struct Vespid : Module {
 	json_t* dataToJson() override {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "german", json_boolean(wasp::isGerman(character)));
-		json_object_set_new(rootJ, "voicing", json_integer(wasp::characterToMenuIndex(character)));
+		json_object_set_new(rootJ, "voicing", json_integer(wasp::voicingToJson(character)));
 		json_object_set_new(rootJ, "panelTheme", json_integer(panelTheme));
 		json_object_set_new(rootJ, "oscPitchCorrected", json_boolean(oscPitchCorrected));
 		return rootJ;

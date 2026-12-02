@@ -12,18 +12,23 @@ static int failures = 0;
 using wasp::Character;
 
 static void test_json_mapping() {
-	const int v0 = 0, v1 = 1, v2 = 2, v3 = 3, vbad = 9, vneg = -1;
-	// absent voicing -> classic, keyed by german
+	const int v0 = 0, v1 = 1, v2 = 2, vneg = -1;
 	CHECK(wasp::characterFromJson(true, nullptr) == Character::GermanClassic);
 	CHECK(wasp::characterFromJson(false, nullptr) == Character::BritishClassic);
-	// present voicing wins over german
-	CHECK(wasp::characterFromJson(false, &v0) == Character::British);
+	CHECK(wasp::characterFromJson(true, &v0) == Character::GermanClassic);
+	CHECK(wasp::characterFromJson(false, &v0) == Character::BritishClassic);
 	CHECK(wasp::characterFromJson(true, &v1) == Character::German);
-	CHECK(wasp::characterFromJson(false, &v2) == Character::BritishClassic);
-	CHECK(wasp::characterFromJson(true, &v3) == Character::GermanClassic);
-	// out of range falls back to classic by german
-	CHECK(wasp::characterFromJson(true, &vbad) == Character::GermanClassic);
+	CHECK(wasp::characterFromJson(false, &v1) == Character::British);
+	CHECK(wasp::characterFromJson(true, &v2) == Character::GermanClassic);
 	CHECK(wasp::characterFromJson(false, &vneg) == Character::BritishClassic);
+	// round trip through the (german, voicing) pair
+	for (int i = 0; i < 4; i++) {
+		Character c = Character(i);
+		int v = wasp::voicingToJson(c);
+		CHECK(wasp::characterFromJson(wasp::isGerman(c), &v) == c);
+	}
+	CHECK(wasp::voicingToJson(Character::British) == 1);
+	CHECK(wasp::voicingToJson(Character::GermanClassic) == 0);
 }
 
 static void test_menu_roundtrip() {

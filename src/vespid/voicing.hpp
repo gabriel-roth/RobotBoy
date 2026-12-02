@@ -22,12 +22,16 @@ constexpr float kFPoleBritishNew = 60000.f;
 inline bool isClassic(Character c) { return c == Character::BritishClassic || c == Character::GermanClassic; }
 inline bool isGerman(Character c) { return c == Character::German || c == Character::GermanClassic; }
 
-// voicing == nullptr (key absent in the patch) means a pre-voicing patch: classic.
+// JSON "voicing": 0 = classic, 1 = new; British/German comes from "german".
+// nullptr (key absent: a pre-voicing patch) or any other value = classic.
 inline Character characterFromJson(bool german, const int* voicing) {
-	if (voicing && *voicing >= 0 && *voicing <= 3)
-		return Character(*voicing);
+	bool isNew = voicing && *voicing == 1;
+	if (isNew)
+		return german ? Character::German : Character::British;
 	return german ? Character::GermanClassic : Character::BritishClassic;
 }
+
+inline int voicingToJson(Character c) { return isClassic(c) ? 0 : 1; }
 
 // Menu order: British, German, British classic, German classic (= enum order).
 inline int characterToMenuIndex(Character c) { return int(c); }
