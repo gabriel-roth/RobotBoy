@@ -48,9 +48,9 @@ theme:
   # Brighten the Blend ring labels halfway from the default (#a8a8a8) to
   # white; everything else inherits the global charcoal theme.
   value_color: "#d3d3d3"
-  # Connector bars in dark grey: the default #808080 nearly vanishes on the
-  # amber zones.
-  connector_color: "#2b2b2b"
+  # Connector bars in light grey (the title color): the default #808080
+  # nearly vanishes on the amber zones.
+  connector_color: "#e8e8e8"
 
 grids:
   # 3-column control cluster: Res (col 1) | Freq hero (col 2) | Drive (col 3).
