@@ -83,6 +83,7 @@ struct MF20Filter : Module {
 	// Quality of the new revisions (JSON `_quality`).
 	mf20::Quality quality = mf20::kDefaultQuality;
 	mf20::Quality appliedQuality = mf20::kDefaultQuality;
+	bool rWasConnected = false;
 	// What modulate() last handed to the voices.
 	mf20::Revision appliedRevision = mf20::kDefaultRevision;
 	bool appliedLimit = mf20::kDefaultLimit;
@@ -191,11 +192,11 @@ struct MF20Filter : Module {
 		appliedRevision = filterMode;
 		appliedLimit = limitResonance;
 		appliedQuality = quality;
+		pool.applyQuality(mf20::qualityOversample(quality));
 		for (int c = 0; c < pool.activeVoices; c++) {
 			mf20::VoiceEngine& eng = pool.engines[c];
 			eng.sanitize();
 			eng.applyRevision(filterMode, limitResonance, sampleRate);
-			eng.setSoftOversample(mf20::qualityOversample(quality));
 
 			// Total cutoff CV is an octave offset (1 V/oct) added to both
 			// filters, preserving the knob spread: the MS-20 "Total" bus.
@@ -262,11 +263,13 @@ struct MF20Filter : Module {
 
 	void process(const ProcessArgs& args) override {
 		int voices = std::max({1, inputs[AUDIO_L_INPUT].getChannels(), inputs[AUDIO_R_INPUT].getChannels()});
+		const bool voicesJoined = voices > pool.activeVoices;
 		pool.setVoices(voices);
 		outputs[AUDIO_L_OUTPUT].setChannels(voices);
 		outputs[AUDIO_R_OUTPUT].setChannels(voices);
 
-		if (mf20::revisionChangePending(appliedRevision, appliedLimit, filterMode, limitResonance)
+		if (voicesJoined
+		    || mf20::revisionChangePending(appliedRevision, appliedLimit, filterMode, limitResonance)
 		    || mf20::qualityChangePending(appliedQuality, quality))
 			steps = modulationSteps;
 		if (++steps >= modulationSteps) {
@@ -279,6 +282,9 @@ struct MF20Filter : Module {
 		clipThresh = clipThreshSlew.process(clipThreshTarget);
 		fbThresh = fbThreshSlew.process(fbThreshTarget);
 		bool rConnected = inputs[AUDIO_R_INPUT].isConnected();
+		if (rConnected && !rWasConnected)
+			for (auto& e : pool.engines) e.adaaR.reset();
+		rWasConnected = rConnected;
 
 		const bool soft = mf20::isSoftRevision(filterMode);
 		// Drive in the new revisions is the core's pre-filter clip (1x..8x).

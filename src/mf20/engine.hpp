@@ -237,14 +237,25 @@ struct VoiceEngine {
 struct EnginePool {
 	VoiceEngine engines[16];
 	int activeVoices = 1;
+	int softOversample = 2;  // current tier's internal rate, handed to joining voices
 
 	void setVoices(int n) {
 		n = std::clamp(n, 1, 16);
 		// Voices (re)entering the active range start clean: a voice that rang
 		// at high resonance and went inactive must not re-emit its old state.
-		for (int i = activeVoices; i < n; i++)
+		// They also come up at the current quality tier.
+		for (int i = activeVoices; i < n; i++) {
 			engines[i].reset();
+			engines[i].setSoftOversample(softOversample);
+		}
 		activeVoices = n;
+	}
+
+	/** Quality tier's internal rate for the active voices (and later joiners). */
+	void applyQuality(int os) {
+		softOversample = os;
+		for (int i = 0; i < activeVoices; i++)
+			engines[i].setSoftOversample(os);
 	}
 
 	void setAlpha(float alpha) {

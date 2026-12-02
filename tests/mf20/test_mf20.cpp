@@ -1364,9 +1364,9 @@ static void test_quality_switch_no_nan() {
     int steps = 0, k = 0;
     bool finite = true;
     float maxStep = 0.f, prev = 0.f, phase = 0.f, peak = 0.f;
-    const Quality seq[] = {Quality::Standard, Quality::Ultra, Quality::Standard};
+    const Quality seq[] = {Quality::Standard, Quality::High, Quality::Standard, Quality::Ultra};
     for (int i = 0; i < 96000; ++i) {
-        if (i > 0 && i % 4800 == 0) want = seq[(++k) % 3];
+        if (i > 0 && i % 4800 == 0) want = seq[(++k) % 4];
         if (mf20::qualityChangePending(applied, want)) steps = 120;
         if (++steps >= 120) { steps = 0; qualityModulate(v, want, 2000.f); applied = want; }
         phase += 220.f / 48000.f; phase -= std::floor(phase);
@@ -1378,7 +1378,28 @@ static void test_quality_switch_no_nan() {
     }
     char d[120];
     snprintf(d, sizeof d, "finite=%d peak %.2f maxStep after switch %.3f", (int)finite, peak, maxStep);
-    report(finite && maxStep < 10.f && peak > 0.1f, "Standard<->Ultra every 4800 samples: finite, no jump over 10 V", d);
+    report(finite && maxStep < 10.f && peak > 0.1f, "Standard/High/Ultra every 4800 samples: finite, no jump over 10 V", d);
+}
+
+static bool os_r_ok(VoiceEngine& v, int o) { return v.softR.getParams().oversample == o; }
+
+static void test_quality_pool_propagation() {
+    printf("\nQuality reaches the pool's voices\n");
+    auto os = [](VoiceEngine& v) { return v.softL.getParams().oversample; };
+    EnginePool pool;
+    pool.setVoices(4);
+    pool.applyQuality(mf20::qualityOversample(Quality::Ultra));
+    bool all = true;
+    for (int c = 0; c < 4; ++c) all = all && os(pool.engines[c]) == 8 && os_r_ok(pool.engines[c], 8);
+    report(all, "change reaches every active voice");
+    pool.setVoices(9);
+    bool joined = true;
+    for (int c = 4; c < 9; ++c) joined = joined && os(pool.engines[c]) == 8 && os_r_ok(pool.engines[c], 8);
+    report(joined, "voices added later come up at the current tier");
+    pool.applyQuality(mf20::qualityOversample(Quality::High));
+    pool.setVoices(2);
+    pool.setVoices(6);
+    report(os(pool.engines[5]) == 4 && os(pool.engines[0]) == 4, "shrink then grow keeps the new tier");
 }
 
 static void test_quality_poly16() {
@@ -1445,6 +1466,7 @@ int main() {
     test_revision_switch_mid_block();
     test_quality_json();
     test_quality_switch_no_nan();
+    test_quality_pool_propagation();
     test_quality_poly16();
     test_classic_start_untouched();
     test_soft_voices_independent();

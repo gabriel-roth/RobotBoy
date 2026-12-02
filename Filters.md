@@ -61,11 +61,11 @@ Peak and Drive have no CV inputs: the MS-20 had no resonance modulation.
   - **OTA classic** — the original MF-20 model of the LM13600 design (smoother, more open).
   - **Korg35 classic** — the original MF-20 model of the early chip (edgier, grittier distortion).
 - **Limit resonance** — on by default. Keeps OTA and Korg35 below self-oscillation; turn it off and they self-oscillate at the top of the knob, starting by themselves. No effect on the classic models.
-- **Quality** — OTA and Korg35 only. Standard, High and Ultra: higher settings reduce aliasing at hot levels and use more CPU.
+- **Quality** — OTA and Korg35 only. Higher settings reduce aliasing at hot levels and use more CPU.
 
 New modules default to OTA. Patches saved before these models existed open on OTA classic or Korg35 classic, as they were saved.
 
-OTA and Korg35 delay the signal slightly, and do not start self-oscillating from silence; they need an input to start. The classic models are unchanged.
+OTA and Korg35 delay the signal slightly, and with Limit resonance on, do not start self-oscillating from silence; they need an input to start. The classic models are unchanged.
 
 ### Under the hood
 
