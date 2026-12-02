@@ -201,6 +201,24 @@ static void stopsWhenFull() {
 	assert(log.count == kMaxEvents);
 }
 
+static void fillsDuringMoveStaysInBounds() {
+	StepDetector d;
+	d.slew = SlewTolerance::Long;
+	EventLog log;
+	d.start(log, 0.f, false);
+	// A ramp that never settles, with a clock tick every 10 ms, fills the log mid-move
+	long i = 1;
+	for (; i < 48000L * 30 && !d.full(); i++) {
+		double t = i / kSr;
+		d.process(log, t, (float)(5.0 * std::sin(2.0 * M_PI * 3.0 * t)), false, false, i % 480 == 0);
+	}
+	assert(d.full());
+	// Then the input settles at a new value while the log is full
+	for (long k = 0; k < 48000; k++, i++)
+		d.process(log, i / kSr, 7.f, false, false, i % 480 == 0);
+	assert(log.count == kMaxEvents);
+}
+
 static void nanAndRange() {
 	StepDetector d;
 	EventLog log;
@@ -226,6 +244,7 @@ int main() {
 	lfoSampledOnClock();
 	settledInputNotSampledOnClock();
 	stopsWhenFull();
+	fillsDuringMoveStaysInBounds();
 	nanAndRange();
 	puts("step detector: ok");
 }

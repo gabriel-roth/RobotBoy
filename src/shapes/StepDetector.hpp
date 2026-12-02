@@ -57,7 +57,8 @@ public:
 	Unstepped unstepped = Unstepped::SampleOnClock;
 
 	// Clears the log. Without a trigger cable, logs the input as step 1 at time 0;
-	// with one, every event comes from a trigger, so the log starts empty.
+	// with one, every event comes from a trigger, so the log starts empty. A gate already
+	// high at start() logs an event at the first sample (the module calls start on the RECORD press).
 	void start(EventLog& log, float input, bool triggerConnected);
 	void process(EventLog& log, double sampleTime, float input, bool triggerConnected, bool triggerHigh, bool clockTick);
 	// Recording is ending: a trigger whose value is still being captured takes the latest input

@@ -137,12 +137,17 @@ void StepDetector::processChange(EventLog& log, double t, float x, bool clockTic
 		if (t - winStart >= settleTime()) {
 			float mean = (float)(sum / (double)n);
 			if (moveStamped) {
-				lastIndex = log.count;
-				push(log, moveStart, mean);
+				if (log.count < kMaxEvents) {
+					lastIndex = log.count;
+					push(log, moveStart, mean);
+				}
 			} else if (std::fabs(mean - log.values[lastIndex]) > kWindow) {
-				// A clock tick already logged part of this move: the settled value gets its own event
-				lastIndex = log.count;
-				push(log, winStart, mean);
+				// A clock tick already logged part of this move: the settled value gets its own event.
+				// lastIndex only moves when the push lands, so a full log never leaves it out of bounds.
+				if (log.count < kMaxEvents) {
+					lastIndex = log.count;
+					push(log, winStart, mean);
+				}
 			} else {
 				log.values[lastIndex] = mean;
 			}
