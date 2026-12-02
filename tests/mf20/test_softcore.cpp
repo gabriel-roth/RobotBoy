@@ -457,6 +457,80 @@ static void test_no_start_from_silence() {
 	report(ok, "no_start_from_silence", d);
 }
 
+// ── Task 2: self-start with Limit off ───────────────────────────────────────
+
+// Limit off, knob 1.0, zero input: the loop starts from silence (dither) at
+// 100 Hz / 1 kHz / 10 kHz, snapStates() every 32 samples like the engine.
+static void test_start_from_silence_limit_off() {
+	const float fs = 48000.f;
+	bool ok = true;
+	char d[160] = "";
+	int len = 0;
+	for (float hz : {100.f, 1000.f, 10000.f}) {
+		Rig r(false, fs);
+		r.sc.setSelfStart(true);
+		const float knob = 1.f;
+		const auto lp = r.sc.lpSettings(hz, knob);
+		const int n = 2 * (int)fs;
+		double e = 0.0;
+		int cnt = 0;
+		for (int i = 0; i < n; ++i) {
+			if (i % 32 == 0) r.sc.snapStates();
+			const float y = r.run(0.f, lp);
+			if (i >= n - (int)fs / 10) { e += (double)y * y; ++cnt; }
+		}
+		const double rms = std::sqrt(e / cnt);
+		if (!(rms > 0.05)) ok = false;
+		len += snprintf(d + len, sizeof d - len, "%g Hz: rms %.3g; ", hz, rms);
+	}
+	report(ok, "start_from_silence_limit_off", d);
+}
+
+// Limit off below the onset: the dither decays, output stays below 1e-6.
+// (0.6 is below today's onset of about 0.715; Task 3 will raise this to 0.9
+// once the taper moves.)
+static void test_limit_off_below_onset_stays_silent() {
+	const float fs = 48000.f;
+	Rig r(false, fs);
+	r.sc.setSelfStart(true);
+	const auto lp = r.sc.lpSettings(1000.f, 0.6f);
+	double mx = 0.0;
+	for (int i = 0; i < 3 * (int)fs; ++i) {
+		if (i % 32 == 0) r.sc.snapStates();
+		mx = std::fmax(mx, std::fabs((double)r.run(0.f, lp)));
+	}
+	char d[80];
+	snprintf(d, sizeof d, "max %.3g", mx);
+	report(mx < 1e-6, "limit_off_below_onset_stays_silent", d);
+}
+
+// Oscillate with Limit off, then Limit on + self-start off: the ring decays
+// (halfband rings are not snapped, so allow 1e-7).
+static void test_limit_on_after_osc_decays() {
+	const float fs = 48000.f;
+	Rig r(false, fs);
+	r.sc.setSelfStart(true);
+	const auto lpOff = r.sc.lpSettings(1000.f, 1.f);
+	for (int i = 0; i < (int)fs; ++i) {
+		if (i % 32 == 0) r.sc.snapStates();
+		r.run(0.f, lpOff);
+	}
+	r.sc.setLimit(true);
+	r.sc.setSelfStart(false);
+	const auto lpOn = r.sc.lpSettings(1000.f, 1.f);
+	r.kHp = mf20::softKnobToK(0.f, true, r.p);
+	double mx = 0.0;
+	const int n = 3 * (int)fs;
+	for (int i = 0; i < n; ++i) {
+		if (i % 32 == 0) r.sc.snapStates();
+		const float y = r.run(0.f, lpOn);
+		if (i >= n - (int)fs / 10) mx = std::fmax(mx, std::fabs((double)y));
+	}
+	char d[80];
+	snprintf(d, sizeof d, "max %.3g", mx);
+	report(mx < 1e-7, "limit_on_after_osc_decays", d);
+}
+
 // ── Task 8: pre-filter drive, Dirty, HP taper ───────────────────────────────
 
 // Harmonic amplitudes h=1..nh of f0 in y[a, a+len) (Hann window, len = whole cycles).
@@ -645,6 +719,9 @@ int main() {
 	test_limit_never_oscillates();
 	test_selfosc_sweep_survives();
 	test_no_start_from_silence();
+	test_start_from_silence_limit_off();
+	test_limit_off_below_onset_stays_silent();
+	test_limit_on_after_osc_decays();
 	test_predist_hardclip();
 	test_predist_unity();
 	test_predist_fade();

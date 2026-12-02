@@ -108,6 +108,8 @@ struct VoiceEngine {
 				softLimit = limit;
 				softL.setLimit(limit);
 				softR.setLimit(limit);
+				softL.setSelfStart(!limit);
+				softR.setSelfStart(!limit);
 			}
 		}
 	}
@@ -197,8 +199,9 @@ struct VoiceEngine {
 		    !lpFilterR.stateFinite() || !hpFilterR.stateFinite())
 			resetFilters();
 		// stateFinite() doesn't see the halfband rings, so a bad core is
-		// reset whole. Silence stays silent: no dither in the new core, tiny
-		// states are snapped to zero (decision 4).
+		// reset whole. With Limit on silence stays silent: no dither, tiny
+		// states are snapped to zero (decision 4). With Limit off the cores
+		// self-start (dither) and snapStates() only flushes denormals.
 		if (!softL.stateFinite() || !softR.stateFinite())
 			resetSoft();
 		else if (isSoftRevision(active)) {

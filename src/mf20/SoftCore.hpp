@@ -172,6 +172,8 @@ public:
 	static constexpr float kMaxK = 3.5f;
 	/** snapStates() threshold (1e-9 = -180 dBFS). */
 	static constexpr float kSnapLevel = 1e-9f;
+	/** Self-start dither (internal units), alternating sign at the host rate. */
+	static constexpr float kSelfStartDither = 1e-7f;
 
 	SoftCore() { updateCoefs(); }
 
@@ -204,6 +206,12 @@ public:
 		updateCoefs();
 	}
 	bool getLimit() const { return limit; }
+
+	/** Self-start (Limit off): adds a tiny alternating dither to the core
+	    input so the loop starts from silence above the oscillation point,
+	    and snapStates() only flushes denormals. Off: silence stays silent. */
+	void setSelfStart(bool on) { selfStart = on; }
+	bool getSelfStart() const { return selfStart; }
 
 	/** Dirty (H7): an extra asymmetric saturation at the LP section's
 	    integrator input (strong H2 and DC once the signal sits above the
@@ -324,6 +332,10 @@ public:
 			in = predist(in);
 		else
 			pdPrev = in;
+		if (selfStart) {
+			ditherSign = -ditherSign;
+			in += ditherSign * kSelfStartDither;
+		}
 		if (os == 2) {
 			float u[2];
 			up.process(in, u);
@@ -347,11 +359,15 @@ public:
 			if (std::fabs(*s) < 1e-20f) *s = 0.f;
 	}
 
-	/** Self-start policy (decision 4): no dither, and once every filter state
+	/** Self-start policy (decision 4, selfStart off): no dither, and once every filter state
 	    is below kSnapLevel (-180 dBFS) the loop and post-filter states are set
 	    to exactly 0, so a silent input stays silent even above the
 	    oscillation point. Call at modulate rate. Denormals are flushed too. */
 	void snapStates() {
+		if (selfStart) {
+			snapDenormals();
+			return;
+		}
 		float m = 0.f;
 		for (float s : {hp1, hp2, hpX, lp1, lp2, lpX, dcX, dcY, sh1, sh2})
 			m = std::max(m, std::fabs(s));
@@ -369,6 +385,8 @@ private:
 	int os = 2;
 	float pitchRatio = 1.f;
 	bool limit = true;
+	bool selfStart = false;
+	float ditherSign = 1.f;
 	bool dirty = false;
 	float invLoopScale = 1.f, loopAsym = 0.f, loopQuart = 0.f;
 	float outClip = 1.f, invOutClip = 1.f;

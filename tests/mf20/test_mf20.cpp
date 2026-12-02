@@ -1159,8 +1159,9 @@ static void test_revision_switch_while_ringing() {
         char d[128];
         snprintf(d, sizeof d, "%s: finite=%d pre %.3f post %.3f step %.3f", c.name, (int)finite, prePeak, postPeak, maxStep);
         // "peak step < 2x pre-switch peak": no spike beyond twice the ring's own peak.
-        if (c.from == Revision::K35 && c.to == Revision::OTA) {
+        if ((c.from == Revision::K35 || c.from == Revision::OTAClassic) && c.to == Revision::OTA) {
             // Dirty compresses the ring; Clean at the same settings rings up to its own level.
+            // Limit off self-starts in the new core, so it also oscillates past the classic ring.
             report(finite && postPeak < 24.f, c.name, d);
         } else {
             report(finite && prePeak > 0.01f && postPeak < 2.f * prePeak && maxStep < 2.f * prePeak, c.name, d);
@@ -1218,15 +1219,16 @@ static void test_revision_switch_mid_block() {
         // k-domain value fed to the classic path (that would blow past 24 V).
         report(finite && domainOk && maxStep < 24.f, c.name, d);
     }
-    // classic -> new -> classic -> new: the second entry starts from silence.
+    // classic -> new -> classic -> new: the second entry starts from silence
+    // (Limit on: with Limit off the new core self-starts from a dither).
     VoiceEngine v;
-    modulateVoice(v, Revision::OTA, 1000.f, 1.f, false);
+    modulateVoice(v, Revision::OTA, 1000.f, 1.f, true);
     for (int i = 0; i < 4000; ++i) {
-        if (i % 120 == 0) modulateVoice(v, Revision::OTA, 1000.f, 1.f, false);
+        if (i % 120 == 0) modulateVoice(v, Revision::OTA, 1000.f, 1.f, true);
         stepVoice(v, Revision::OTA, i < 200 ? 4.f * std::sin(2.f * 3.14159265f * 1000.f * i / 48000.f) : 0.f);
     }
-    modulateVoice(v, Revision::OTAClassic, 1000.f, 1.f, false);
-    modulateVoice(v, Revision::OTA, 1000.f, 1.f, false);
+    modulateVoice(v, Revision::OTAClassic, 1000.f, 1.f, true);
+    modulateVoice(v, Revision::OTA, 1000.f, 1.f, true);
     float y = 0.f;
     for (int i = 0; i < 64; ++i) y = std::max(y, std::fabs(stepVoice(v, Revision::OTA, 0.f)));
     report(y == 0.f, "re-entering the new core starts silent", nullptr);
