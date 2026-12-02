@@ -291,12 +291,12 @@ struct MF20Filter : Module {
 			mf20::VoiceEngine& eng = pool.engines[c];
 			if (soft) {
 				const auto g = eng.softSlew();
-				float outL = robotboy::outputSaturate(
+				float outL = mf20::softOutputCeiling(quality,
 					eng.processSoft(false, inputs[AUDIO_L_INPUT].getPolyVoltage(c), g, softDrive));
 				outputs[AUDIO_L_OUTPUT].setVoltage(outL, c);
 				float outR = outL;
 				if (rConnected)
-					outR = robotboy::outputSaturate(
+					outR = mf20::softOutputCeiling(quality,
 						eng.processSoft(true, inputs[AUDIO_R_INPUT].getPolyVoltage(c), g, softDrive));
 				outputs[AUDIO_R_OUTPUT].setVoltage(outR, c);
 				continue;

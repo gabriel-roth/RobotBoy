@@ -1344,9 +1344,9 @@ static void test_quality_json() {
 
 // One voice as the module drives it: quality applied at modulate rate (forced
 // on the sample a change is pending), output through the host-rate ceiling.
-static float qualityStep(VoiceEngine& v, Quality, float in) {
+static float qualityStep(VoiceEngine& v, Quality q, float in) {
     const auto g = v.softSlew();
-    return robotboy::outputSaturate(v.processSoft(false, in, g, 1.f));
+    return mf20::softOutputCeiling(q, v.processSoft(false, in, g, 1.f));
 }
 static void qualityModulate(VoiceEngine& v, Quality q, float hz) {
     v.applyRevision(Revision::K35, true, 48000.f);
@@ -1422,7 +1422,7 @@ static void test_quality_poly16() {
 
 // One soft voice at a Quality tier, open filter (LP 20 kHz, HP 20 Hz, Peak 0,
 // Limit on), as the module drives it: modulate every 120 samples, host-rate
-// outputSaturate after the core. Returns the last n of total samples.
+// stage after the core. Returns the last n of total samples.
 static std::vector<float> runQualityOpen(Revision rev, Quality q, float amp, float hz, int total, int n,
                                          bool coreSat = true) {
     VoiceEngine v;
@@ -1510,13 +1510,13 @@ static void test_quality_hot_alias() {
         float pk = 0.f;
         for (float v : ys) pk = std::max(pk, std::fabs(v));
         const double as = worstAliasRelDb(ys), ah = worstAliasRelDb(yh);
-        if (!(ah <= as - 3.0)) ok = false;
+        if (!(ah <= as - 20.0)) ok = false;
         if (rev == Revision::OTA && !(pk > 8.5f)) ok = false;  // Korg35's Dirty clip keeps it lower
         len += snprintf(d + len, sizeof d - len, "%s peak %.1f V, Standard %.1f dB, High %.1f dB; ",
                         rev == Revision::OTA ? "OTA" : "K35", pk, as, ah);
     }
     printf("    %s\n", d);
-    report(ok, "strongest alias at High at least 3 dB below Standard", d);
+    report(ok, "strongest alias at High at least 20 dB below Standard", d);
 }
 
 static void test_quality_switch_keeps_oscillation() {

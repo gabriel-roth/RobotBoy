@@ -27,6 +27,14 @@ inline bool revisionChangePending(Revision applied, bool appliedLimit, Revision 
 	return applied != want || appliedLimit != wantLimit;
 }
 
+// Host-rate output stage of the new revisions. Standard: outputSaturate. High
+// and Ultra already saturate inside the core, so a second knee would re-bend
+// (and alias) the 8-11.7 V region; they get a plain safety clamp instead.
+inline float softOutputCeiling(Quality q, float v) {
+	if (q == Quality::Standard) return robotboy::outputSaturate(v);
+	return std::clamp(v, -11.7f, 11.7f);
+}
+
 // True when the Quality setting differs from what the voices were last given.
 inline bool qualityChangePending(Quality applied, Quality want) { return applied != want; }
 
@@ -155,10 +163,8 @@ struct VoiceEngine {
 
 	// One host sample of one side, in volts, through the Drive clip (drive
 	// 1..8, the knob value; at 1 the stage is bypassed) and the filter. At 4x
-	// and 8x the core also saturates its output at the internal rate; the
-	// caller's host-rate outputSaturate stays as the safety ceiling (it acts
-	// only above 8 V: the bass shelf's lift, and peaks the core has already
-	// bent past its knee).
+	// and 8x the core also saturates its output at the internal rate. The
+	// caller's host-rate stage is softOutputCeiling().
 	float processSoft(bool right, float inVolts, const SoftGains& g, float drive) {
 		SoftCore& c = right ? softR : softL;
 		const float d = drive < 1.001f ? 1.f : drive;
