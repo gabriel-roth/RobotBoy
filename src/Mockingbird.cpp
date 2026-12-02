@@ -6,6 +6,7 @@
 #include "shapes/StepDetector.hpp"
 #include "shapes/StepPlayer.hpp"
 #include "shapes/StepSequence.hpp"
+#include "shapes/StepView.hpp"
 #include "shapes/Timebase.hpp"
 
 #include <atomic>
@@ -107,6 +108,11 @@ struct MockingbirdSnapshot {
 	bool haveUndo = false;
 	bool haveSources = false;
 	int logCount = 0;  // events so far while recording
+	// While recording, the display's page of the log: the newest events,
+	// from log index recFirst (values still settling may change)
+	int recFirst = 0;
+	int recShown = 0;
+	float recValues[shapes::kViewSteps] = {};
 };
 
 // Analysis results for the footer, posted by the audio thread and turned
@@ -686,6 +692,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 		p.haveSources = cur.src.have;
 		p.sourcesSerial = sourcesSerial;
 		p.logCount = recording ? log.count : 0;
+		p.recFirst = shapes::viewStart(p.logCount, p.logCount - 1);
+		p.recShown = clamp(p.logCount - p.recFirst, 0, shapes::kViewSteps);
+		for (int i = 0; i < p.recShown; i++)
+			p.recValues[i] = log.values[p.recFirst + i];
 		snapshot.end();
 	}
 
@@ -954,7 +964,10 @@ struct EditKnobWidget : RoundBlackKnob {
 		// The module reads exactly where the hand put it, with no glide after
 		smooth = false;
 	}
-	// Takes back the ParamChange the knob just pushed
+	// Takes back a ParamChange for EDIT as soon as it's pushed: by a drag, a
+	// scroll, a double click, a typed value or Initialize in the knob's menu.
+	// Only while it is the newest action and nothing can be redone, so an
+	// undone step, a redo or another param's change is never touched.
 	void dropParamChange() {
 		history::State* h = APP->history;
 		if (!module || h->actions.empty() || h->actionIndex != (int) h->actions.size())
@@ -966,23 +979,257 @@ struct EditKnobWidget : RoundBlackKnob {
 		h->actionIndex--;
 		delete pc;
 	}
-	void onDragEnd(const DragEndEvent& e) override {
-		RoundBlackKnob::onDragEnd(e);
-		dropParamChange();
-	}
-	void onHoverScroll(const HoverScrollEvent& e) override {
-		RoundBlackKnob::onHoverScroll(e);
-		dropParamChange();
-	}
-	void onDoubleClick(const DoubleClickEvent& e) override {
-		RoundBlackKnob::onDoubleClick(e);
+	void step() override {
+		RoundBlackKnob::step();
 		dropParamChange();
 	}
 };
 
-// Placeholder until the display is drawn
+// Columns logged while recording, as Lyrebird's record colour
+static NVGcolor recColor() {
+	return nvgRGB(0xff, 0x5f, 0x95);
+}
+
+// The sequence as columns, a page at a time, with the selected step's value
 struct MockingbirdDisplay : shapeui::Screen {
-	void drawScreen(NVGcontext* vg) override {}
+	Mockingbird* module = nullptr;
+	// The last snapshot read whole (kept when a read meets a write)
+	MockingbirdSnapshot snap;
+	bool havePreview = false;
+	static constexpr float kText = shapeui::kTextScale;
+
+	// The module browser's picture: a 16-step minor riff, step 5 selected
+	void makePreview() {
+		static const int semis[16] = {0, 3, 7, 10, 12, 7, 3, 5, 0, -2, 3, 7, 14, 10, 7, 5};
+		snap = MockingbirdSnapshot();
+		shapes::StepSequence& s = snap.seq;
+		s.count = 16;
+		for (int i = 0; i < 16; i++) {
+			s.values[i] = semis[i] / 12.f;
+			s.durations[i] = 0.125f;
+		}
+		shapes::resetMatchingSet(s);
+		snap.selection = 4;
+		snap.playhead = 9;
+		havePreview = true;
+	}
+
+	static const char* clockName(shapes::ClockMode m) {
+		switch (m) {
+			case shapes::ClockMode::Trigger: return "TRIG";
+			case shapes::ClockMode::Recorded: return "REC";
+			default: return "INT";
+		}
+	}
+
+	static const char* modeName(shapes::EditMode m) {
+		switch (m) {
+			case shapes::EditMode::Continuous: return "CONT";
+			case shapes::EditMode::Matching: return "MATCH";
+			default: return "CHROM";
+		}
+	}
+
+	// Volts in Continuous, a note and cents otherwise
+	static std::string valueText(float v, shapes::EditMode mode) {
+		if (!std::isfinite(v))
+			v = 0.f;
+		if (mode == shapes::EditMode::Continuous)
+			return string::f("%+.3fV", v);
+		char buf[24];
+		shapes::noteName(v, buf, sizeof(buf));
+		return buf;
+	}
+
+	void drawScreen(NVGcontext* vg) override {
+		if (module)
+			module->snapshot.read(snap);
+		else if (!havePreview)
+			makePreview();
+		const MockingbirdSnapshot& s = snap;
+		double now = system::getTime();
+
+		const float pad = mm2px(2.f);
+		const float headerY = mm2px(4.6f), readoutY = mm2px(4.6f + 3.4f * kText);
+		const float gx = pad, gy = readoutY + mm2px(1.8f), gw = box.size.x - 2 * pad;
+		const float gh = box.size.y - mm2px(8.f) - gy;
+
+		// While recording, the events so far; else the sequence, a page at a time
+		bool rec = s.recording;
+		int count, first, shown, sel = -1;
+		const float* vals;
+		shapes::ViewRange r;
+		if (rec) {
+			count = std::max(s.logCount, 0);
+			first = s.recFirst;
+			shown = clamp(s.recShown, 0, shapes::kViewSteps);
+			vals = s.recValues;
+			r = shapes::viewRange(vals, shown);
+		}
+		else {
+			count = clamp(s.seq.count, 0, shapes::kMaxSteps);
+			sel = clamp(s.selection, 0, std::max(count - 1, 0));
+			first = shapes::viewStart(count, sel);
+			shown = std::min(count - first, shapes::kViewSteps);
+			vals = s.seq.values + first;
+			// The whole sequence's range, so pages share a scale
+			r = shapes::viewRange(s.seq.values, count);
+		}
+		float span = r.hi - r.lo;
+		auto yOf = [&](float v) {
+			if (!std::isfinite(v))
+				v = 0.f;
+			return gy + gh * (r.hi - clamp(v, r.lo, r.hi)) / span;
+		};
+
+		// Matching mode: the values edits snap to
+		if (!rec && count > 0 && s.editMode == shapes::EditMode::Matching) {
+			nvgBeginPath(vg);
+			for (int i = 0; i < clamp(s.seq.setCount, 0, shapes::kMaxSet); i++) {
+				float v = s.seq.set[i];
+				if (v < r.lo || v > r.hi)
+					continue;
+				nvgMoveTo(vg, gx, yOf(v));
+				nvgLineTo(vg, gx + gw, yOf(v));
+			}
+			nvgStrokeWidth(vg, mm2px(0.15f));
+			nvgStrokeColor(vg, shapeui::screenColor(shapeui::gridColor()));
+			nvgStroke(vg);
+		}
+		// 0 V, where it falls inside the range
+		if (shown > 0 && r.lo < 0.f && r.hi > 0.f) {
+			nvgBeginPath(vg);
+			nvgMoveTo(vg, gx, yOf(0.f));
+			nvgLineTo(vg, gx + gw, yOf(0.f));
+			nvgStrokeWidth(vg, mm2px(0.15f));
+			nvgStrokeColor(vg, shapeui::screenColor(shapeui::dividerColor()));
+			nvgStroke(vg);
+		}
+
+		// Columns from 0 V (or the edge nearest it); a value at the base still
+		// shows as a thin bar. Short sequences spread across the width.
+		int slots = std::max(std::min(count, shapes::kViewSteps), 1);
+		float slotW = gw / slots;
+		float colW = std::min(slotW * 0.7f, mm2px(5.f));
+		float baseY = yOf(r.base()), minH = mm2px(0.35f);
+		auto column = [&](int i) {
+			float y = yOf(vals[i]);
+			float top = std::min(y, baseY), bottom = std::max(y, baseY);
+			if (bottom - top < minH) {
+				top = y - 0.5f * minH;
+				bottom = top + minH;
+			}
+			nvgRect(vg, gx + slotW * (i + 0.5f) - 0.5f * colW, top, colW, bottom - top);
+		};
+		nvgBeginPath(vg);
+		for (int i = 0; i < shown; i++)
+			if (first + i != sel)
+				column(i);
+		NVGcolor rest = rec ? recColor() : nvgTransRGBAf(shapeui::inkColor(), 0.55f);
+		nvgFillColor(vg, shapeui::screenColor(rest));
+		nvgFill(vg);
+		if (sel >= first && sel < first + shown) {
+			nvgBeginPath(vg);
+			column(sel - first);
+			nvgFillColor(vg, shapeui::screenColor(shapeui::signalColor()));
+			nvgFill(vg);
+		}
+
+		// Playhead: a small marker under the playing column
+		int play = s.playhead - first;
+		if (!rec && count > 0 && play >= 0 && play < shown) {
+			float cx = gx + slotW * (play + 0.5f), ty = gy + gh + mm2px(0.6f), w = mm2px(0.9f);
+			nvgBeginPath(vg);
+			nvgMoveTo(vg, cx, ty);
+			nvgLineTo(vg, cx + w, ty + mm2px(1.2f));
+			nvgLineTo(vg, cx - w, ty + mm2px(1.2f));
+			nvgClosePath(vg);
+			nvgFillColor(vg, shapeui::screenColor(shapeui::inkColor()));
+			nvgFill(vg);
+		}
+
+		std::shared_ptr<window::Font> font = shapeui::loadFont();
+		if (!font)
+			return;
+		nvgFontFaceId(vg, font->handle);
+		const float headerPx = mm2px(2.2f * kText), readoutPx = mm2px(2.6f * kText), footerPx = mm2px(2.2f * kText);
+
+		if (!rec && count == 0) {
+			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+			shapeui::fontSize(vg, readoutPx);
+			nvgFillColor(vg, shapeui::screenColor(shapeui::mutedColor()));
+			nvgText(vg, gx + 0.5f * gw, gy + 0.5f * gh, "EMPTY", nullptr);
+		}
+
+		// Header: length, clock, edit mode; As recorded adds the tempo it plays at
+		std::string tempo;
+		if (!rec && count > 0 && s.clockMode == shapes::ClockMode::Recorded) {
+			tempo = string::f("%.1f BPM", s.seq.tempoBpm);
+			int swing = (int) std::lround(s.seq.swing * 100.0);
+			if (swing != 50)
+				tempo += string::f(" SW %d%%", swing);
+		}
+		const char* what = rec ? "EVENTS" : "STEPS";
+		std::string head = string::f("%d %s  %s  %s", count, what, clockName(s.clockMode), modeName(s.editMode));
+		float room = gw - shapeui::textWidth(headerPx, tempo.size()) - mm2px(1.5f);
+		if (shapeui::textWidth(headerPx, head.size()) > room)
+			head = string::f("%d  %s  %s", count, clockName(s.clockMode), modeName(s.editMode));
+		shapeui::fontSize(vg, headerPx);
+		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+		nvgFillColor(vg, shapeui::screenColor(shapeui::playTextColor()));
+		nvgText(vg, gx, headerY, head.c_str(), nullptr);
+		if (!tempo.empty()) {
+			nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
+			nvgFillColor(vg, shapeui::screenColor(shapeui::timeTextColor()));
+			nvgText(vg, gx + gw, headerY, tempo.c_str(), nullptr);
+		}
+
+		// Readout: the selected step and its value; recording, the newest event's
+		shapeui::fontSize(vg, readoutPx);
+		if (!rec && count > 0) {
+			std::string step = string::f("STEP %d", sel + 1);
+			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+			nvgFillColor(vg, shapeui::screenColor(shapeui::mutedColor()));
+			nvgText(vg, gx, readoutY, step.c_str(), nullptr);
+			std::string value = valueText(s.seq.values[sel], s.editMode);
+			nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
+			nvgFillColor(vg, shapeui::screenColor(shapeui::inkColor()));
+			nvgText(vg, gx + gw, readoutY, value.c_str(), nullptr);
+		}
+		else if (rec && shown > 0) {
+			std::string value = valueText(vals[shown - 1], s.editMode);
+			nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
+			nvgFillColor(vg, shapeui::screenColor(recColor()));
+			nvgText(vg, gx + gw, readoutY, value.c_str(), nullptr);
+		}
+
+		// Footer: REC, else a message, else a TRIG clock with nothing patched;
+		// the page's steps on the right when there's more than one page
+		float fy = box.size.y - mm2px(2.f);
+		shapeui::fontSize(vg, footerPx);
+		char text[kMessageChars + 1] = {};
+		const char* status = nullptr;
+		NVGcolor statusColor = shapeui::inkColor();
+		if (rec) {
+			status = "REC";
+			statusColor = recColor();
+		}
+		else if (module && module->message.get(text, now))
+			status = text;
+		else if (module && s.clockMode == shapes::ClockMode::Trigger && !s.triggerConnected)
+			status = "NO CLOCK";
+		if (status) {
+			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+			nvgFillColor(vg, shapeui::screenColor(statusColor));
+			nvgText(vg, gx, fy, status, nullptr);
+		}
+		if (count > shapes::kViewSteps && shown > 0) {
+			std::string page = string::f("%d-%d", first + 1, first + shown);
+			nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
+			nvgFillColor(vg, shapeui::screenColor(shapeui::timeTextColor()));
+			nvgText(vg, gx + gw, fy, page.c_str(), nullptr);
+		}
+	}
 };
 
 struct MockingbirdWidget : ModuleWidget {
@@ -1005,6 +1252,7 @@ struct MockingbirdWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
 		MockingbirdDisplay* display = createWidget<MockingbirdDisplay>(mm2px(Vec(18.8, 14.0)));
+		display->module = module;
 		display->box.size = mm2px(Vec(64.0, 48.0));
 		addChild(display);
 
