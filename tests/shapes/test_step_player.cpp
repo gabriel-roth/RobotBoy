@@ -1,0 +1,350 @@
+// Mockingbird step player: clocks, reset, reverse, directions
+#include "shapes/StepPlayer.hpp"
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <set>
+#include <vector>
+
+using namespace shapes;
+
+static const double kSr = 48000.0;
+
+static StepSequence makeSeq(int n) {
+	StepSequence s;
+	s.count = n;
+	for (int i = 0; i < n; i++) {
+		s.values[i] = (float) i;
+		s.durations[i] = 0.1f;
+	}
+	return s;
+}
+
+static PlayerInput base(ClockMode m) {
+	PlayerInput in;
+	in.clock = m;
+	in.sampleTime = 1.0 / kSr;
+	return in;
+}
+
+// One trigger pulse: a high sample then a low one; returns the step after the edge
+static int pulse(StepPlayer& p, const StepSequence& s, PlayerInput in) {
+	in.triggerHigh = true;
+	int r = p.process(s, in).step;
+	in.triggerHigh = false;
+	p.process(s, in);
+	return r;
+}
+
+static void triggerAdvances() {
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	assert(p.step() == 0);
+	int want[] = {1, 2, 3, 0, 1, 2};
+	for (int w : want)
+		assert(pulse(p, s, in) == w);
+	// A held-high gate is one edge
+	in.triggerHigh = true;
+	p.process(s, in);
+	int before = p.step();
+	for (int i = 0; i < 100; i++)
+		assert(!p.process(s, in).advanced);
+	assert(p.step() == before);
+}
+
+static void noCableNoAdvance() {
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = false;
+	for (int i = 0; i < 5; i++)
+		assert(pulse(p, s, in) == 0);
+}
+
+static void triggerResetWaits() {
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	pulse(p, s, in);
+	pulse(p, s, in);
+	assert(p.step() == 2);
+	in.resetEvent = true;
+	PlayerInput lo = in;
+	auto o = p.process(s, lo);
+	assert(o.step == 2 && !o.advanced);  // waits for a trigger
+	in.resetEvent = false;
+	in.triggerHigh = true;
+	o = p.process(s, in);
+	assert(o.step == 0 && o.advanced);
+	in.triggerHigh = false;
+	p.process(s, in);
+	assert(pulse(p, s, in) == 1);
+	// Reset and a simultaneous trigger edge: lands on step 0
+	in.resetEvent = true;
+	in.triggerHigh = true;
+	o = p.process(s, in);
+	assert(o.step == 0 && o.advanced);
+}
+
+static void internalTicks() {
+	for (int spb : {4, 16}) {
+		StepPlayer p;
+		ClockTicker t;
+		Timebase tb;
+		StepSequence s = makeSeq(64);
+		PlayerInput in = base(ClockMode::Internal);
+		t.reset();
+		std::vector<long> at;
+		long n = (long) (kSr * 4);
+		for (long i = 0; i < n; i++) {
+			in.internalTick = t.process(tb, 120.0, spb, 1.0 / kSr);
+			if (p.process(s, in).advanced)
+				at.push_back(i);
+		}
+		double stepLen = kSr * 2.0 / spb;  // a bar is 2 s at 120 BPM
+		assert(at.size() >= 8);
+		assert(at[0] == 0);
+		for (size_t k = 0; k < at.size(); k++)
+			assert(std::fabs((double) at[k] - k * stepLen) <= 1.0);
+	}
+}
+
+static void tickerResetWaitsFullStep() {
+	ClockTicker t;
+	Timebase tb;
+	t.reset();
+	assert(t.process(tb, 120.0, 4, 1.0 / kSr));
+	for (int i = 0; i < 1000; i++)
+		t.process(tb, 120.0, 4, 1.0 / kSr);
+	t.reset();
+	assert(t.process(tb, 120.0, 4, 1.0 / kSr));
+	long next = 0;
+	for (long i = 1; i < 30000; i++)
+		if (t.process(tb, 120.0, 4, 1.0 / kSr)) {
+			next = i;
+			break;
+		}
+	assert(std::labs(next - 24000) <= 1);
+}
+
+static void internalReset() {
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Internal);
+	in.internalTick = true;
+	p.process(s, in);
+	p.process(s, in);
+	assert(p.step() == 2);
+	in.internalTick = false;
+	in.resetEvent = true;
+	auto o = p.process(s, in);
+	assert(o.step == 0 && o.advanced);
+	// Reset plus a tick on the same sample doesn't skip ahead
+	in.internalTick = true;
+	p.process(s, in);
+	o = p.process(s, in);
+	in.resetEvent = true;
+	o = p.process(s, in);
+	assert(o.step == 0 && o.advanced);
+}
+
+static void recordedDurations() {
+	StepPlayer p;
+	StepSequence s = makeSeq(32);
+	for (int i = 0; i < 32; i++)
+		s.durations[i] = i % 2 ? 0.095f : 0.155f;
+	PlayerInput in = base(ClockMode::Recorded);
+	std::vector<long> at;
+	long n = (long) (kSr * 5);
+	for (long i = 0; i < n; i++)
+		if (p.process(s, in).advanced)
+			at.push_back(i + 1);  // time at which the step began, in samples
+	assert(at.size() >= 32);
+	double t = 0;
+	for (int k = 0; k < 32; k++) {
+		t += (double) s.durations[k] * kSr;
+		assert(std::fabs((double) at[k] - t) <= 1.0);
+	}
+}
+
+static void recordedBadDurations() {
+	StepPlayer p;
+	StepSequence s = makeSeq(3);
+	s.durations[0] = 0.f;
+	s.durations[1] = NAN;
+	s.durations[2] = -1.f;
+	PlayerInput in = base(ClockMode::Recorded);
+	int adv = 0;
+	for (int i = 0; i < 30; i++) {
+		auto o = p.process(s, in);
+		adv += o.advanced;
+		assert(o.step >= 0 && o.step < 3);
+	}
+	assert(adv >= 25);
+}
+
+static void recordedResetRestartsElapsed() {
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	for (int i = 0; i < 4; i++)
+		s.durations[i] = 1.f;
+	PlayerInput in = base(ClockMode::Recorded);
+	for (int i = 0; i < 24000 * 3 / 2; i++)  // 0.75 s into step 0
+		p.process(s, in);
+	in.resetEvent = true;
+	assert(p.process(s, in).advanced);
+	in.resetEvent = false;
+	// A full second from the reset, not 0.25 s
+	long n = 0;
+	while (!p.process(s, in).advanced)
+		n++;
+	assert(std::labs(n - 48000) <= 2);
+}
+
+static void reverseForward() {
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	in.reverse = true;
+	int want[] = {3, 2, 1, 0, 3};
+	for (int w : want)
+		assert(pulse(p, s, in) == w);
+}
+
+static void pingPongNoRepeat() {
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	in.direction = Direction::PingPong;
+	int want[] = {1, 2, 3, 2, 1, 0, 1};
+	for (int w : want)
+		assert(pulse(p, s, in) == w);
+}
+
+static void pingPongReverseFlips() {
+	StepPlayer p;
+	StepSequence s = makeSeq(5);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	in.direction = Direction::PingPong;
+	pulse(p, s, in);
+	pulse(p, s, in);  // at 2, heading up
+	in.reverse = true;
+	assert(pulse(p, s, in) == 1);  // mirrored
+	assert(pulse(p, s, in) == 0);
+	assert(pulse(p, s, in) == 1);  // bounced off the end, still mirrored
+	in.reverse = false;
+	// The bounce flipped the underlying direction to down
+	assert(pulse(p, s, in) == 0);
+}
+
+static void pingPongTwoSteps() {
+	StepPlayer p;
+	StepSequence s = makeSeq(2);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	in.direction = Direction::PingPong;
+	int want[] = {1, 0, 1, 0};
+	for (int w : want)
+		assert(pulse(p, s, in) == w);
+}
+
+static void randomNeverRepeats() {
+	StepPlayer p;
+	StepSequence s = makeSeq(5);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	in.direction = Direction::Random;
+	in.reverse = true;  // ignored
+	std::set<int> seen;
+	int last = p.step();
+	for (int i = 0; i < 1000; i++) {
+		int n = pulse(p, s, in);
+		assert(n != last && n >= 0 && n < 5);
+		seen.insert(n);
+		last = n;
+	}
+	assert(seen.size() == 5);
+}
+
+static void singleStep() {
+	StepPlayer p;
+	StepSequence s = makeSeq(1);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	for (Direction d : {Direction::Forward, Direction::PingPong, Direction::Random}) {
+		in.direction = d;
+		in.triggerHigh = true;
+		auto o = p.process(s, in);
+		assert(o.step == 0 && o.advanced);
+		in.triggerHigh = false;
+		p.process(s, in);
+	}
+}
+
+static void clampOnShrink() {
+	StepPlayer p;
+	StepSequence s = makeSeq(16);
+	PlayerInput in = base(ClockMode::Internal);
+	in.internalTick = true;
+	for (int i = 0; i < 10; i++)
+		p.process(s, in);
+	assert(p.step() == 10);
+	p.clampTo(4);
+	assert(p.step() <= 3);
+	// And a shrunk sequence passed to process
+	for (int i = 0; i < 2; i++)
+		p.process(s, in);
+	StepSequence small = makeSeq(2);
+	in.internalTick = false;
+	assert(p.process(small, in).step <= 1);
+}
+
+static void zeroStepsIsSafe() {
+	StepPlayer p;
+	StepSequence s;
+	for (ClockMode m : {ClockMode::Trigger, ClockMode::Internal, ClockMode::Recorded}) {
+		PlayerInput in = base(m);
+		in.triggerConnected = true;
+		in.internalTick = true;
+		in.resetEvent = true;
+		in.reverse = true;
+		for (Direction d : {Direction::Forward, Direction::PingPong, Direction::Random}) {
+			in.direction = d;
+			for (int i = 0; i < 4; i++) {
+				in.triggerHigh = i & 1;
+				auto o = p.process(s, in);
+				assert(o.step == 0 && !o.advanced);
+			}
+		}
+	}
+	p.clampTo(0);
+	assert(p.step() == 0);
+}
+
+int main() {
+	triggerAdvances();
+	noCableNoAdvance();
+	triggerResetWaits();
+	internalTicks();
+	tickerResetWaitsFullStep();
+	internalReset();
+	recordedDurations();
+	recordedBadDurations();
+	recordedResetRestartsElapsed();
+	reverseForward();
+	pingPongNoRepeat();
+	pingPongReverseFlips();
+	pingPongTwoSteps();
+	randomNeverRepeats();
+	singleStep();
+	clampOnShrink();
+	zeroStepsIsSafe();
+	std::puts("test_step_player: ok");
+	return 0;
+}

@@ -1,0 +1,65 @@
+#pragma once
+#include <cstdint>
+
+#include "Prng.hpp"
+#include "StepSequence.hpp"
+#include "Timebase.hpp"
+
+namespace shapes {
+
+enum class ClockMode { Trigger, Internal, Recorded };
+enum class Direction { Forward, PingPong, Random };
+
+// Ticks once per 1/stepsPerBar of a bar from a Timebase that runs on tempo
+// alone. The first call after reset() ticks, then a full step passes.
+class ClockTicker {
+public:
+	bool process(Timebase& tb, double bpm, int stepsPerBar, double sampleTime);
+	// The timebase restarts on the next process() call
+	void reset();
+
+private:
+	bool pendingReset = true;
+	bool haveLast = false;
+	int lastStepsPerBar = 0;
+	int64_t lastIndex = 0;
+};
+
+struct PlayerInput {
+	ClockMode clock = ClockMode::Trigger;
+	bool triggerConnected = false;
+	bool triggerHigh = false;  // Schmitt-processed level; the player finds the edges
+	bool resetEvent = false;
+	bool reverse = false;
+	bool internalTick = false;
+	double sampleTime = 1.0 / 48000.0;
+	Direction direction = Direction::Forward;
+};
+
+class StepPlayer {
+public:
+	struct Out {
+		int step;
+		bool advanced;  // a step began this sample
+	};
+
+	Out process(const StepSequence& seq, const PlayerInput& in);
+	int step() const {
+		return cur;
+	}
+	// Keeps the step inside a sequence that shrank
+	void clampTo(int count);
+
+private:
+	void moveTo(int s);
+	int next(int count, const PlayerInput& in);
+
+	int cur = 0;
+	int bounceDir = 1;
+	bool prevHigh = false;
+	bool resetPending = false;  // Trigger mode: the next trigger goes to step 0
+	double elapsed = 0.0;  // seconds spent on the current step (Recorded)
+	Mulberry32 rng{0x9e3779b9u};
+};
+
+}  // namespace shapes
