@@ -1,0 +1,62 @@
+#pragma once
+#include <cstddef>
+
+namespace shapes {
+
+constexpr int kMaxSteps = 256, kMaxSet = 512;
+
+// How an edit lands on a step value
+enum class EditMode { Continuous, Chromatic, Matching };
+
+// A recorded step sequence. Plain data, so it can be copied whole across
+// threads and snapshotted for history.
+struct StepSequence {
+	int count = 0;
+	float values[kMaxSteps] = {};
+	float durations[kMaxSteps] = {};  // seconds
+	int setCount = 0;
+	float set[kMaxSet] = {};  // matching set: sorted ascending, entries >= 5 mV apart
+	double tempoBpm = 120.0;
+	float swing = 0.5f;
+	bool empty() const {
+		return count == 0;
+	}
+};
+
+// Rebuilds the set from the values (values within 5 mV count as one)
+void resetMatchingSet(StepSequence& s);
+// Inserts v unless an entry is within 5 mV; ignored when the set is full
+void addToSet(StepSequence& s, float v);
+// Nearest 1/12 V
+float quantizeSemitone(float v);
+// One step of an up/down button press; dir is -1 or +1. Clamped to +-10 V.
+float nudge(const StepSequence& s, float v, int dir, EditMode mode);
+// Knob edit: turns is the knob travel as a fraction of full travel. Clamped to +-10 V.
+float relativeEdit(const StepSequence& s, float base, double turns, EditMode mode);
+// Writes step i; Continuous and Chromatic edits also grow the matching set
+void setStep(StepSequence& s, int i, float v, EditMode mode);
+// dir -1 moves step 2 to step 1, +1 the reverse; durations travel with values
+void rotate(StepSequence& s, int dir);
+// Makes step i the last step
+void truncateAfter(StepSequence& s, int i);
+// Writes e.g. "C#4 +3c" (0 V = C4); returns the length written
+int noteName(float v, char* out, size_t n);
+
+// Takes a knob's position as a relative edit: a deadband keeps jitter from
+// editing, then movement past it becomes turns.
+struct EditKnob {
+	double ref = 0;
+	double lastWrite = 0;
+	double sign = 1;
+	bool held = false;
+	bool moved = false;  // set by update(): knob is > 0.002 from the last write
+
+	// Drops any hold and takes knob as the new reference
+	void reference(double knob);
+	// True while held; turns is the movement beyond the 0.02 deadband
+	bool update(double knob, double& turns);
+	// The caller wrote the step from this knob position
+	void wrote(double knob);
+};
+
+}  // namespace shapes

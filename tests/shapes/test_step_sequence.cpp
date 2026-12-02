@@ -1,0 +1,190 @@
+// Mockingbird step sequence model: matching set, nudges, relative edits, rotation, note names
+#include "shapes/StepSequence.hpp"
+#include <cassert>
+#include <cmath>
+#include <cstdio>
+#include <cstring>
+#include <random>
+#include <type_traits>
+
+using namespace shapes;
+
+static bool near(double a, double b, double eps = 1e-5) {
+	return std::fabs(a - b) < eps;
+}
+
+static void podCopy() {
+	static_assert(std::is_trivially_copyable_v<StepSequence>);
+	StepSequence s;
+	assert(s.empty());
+	s.count = 1;
+	assert(!s.empty());
+}
+
+static void matchingSetDedupes() {
+	StepSequence s;
+	float v[] = {0.f, 0.003f, 1.f, 1.f};
+	s.count = 4;
+	for (int i = 0; i < 4; i++)
+		s.values[i] = v[i];
+	resetMatchingSet(s);
+	assert(s.setCount == 2);
+	assert(near(s.set[0], 0) && near(s.set[1], 1));
+}
+
+static void nudgeContinuous() {
+	StepSequence s;
+	assert(near(nudge(s, 0.5f, 1, EditMode::Continuous), 0.51));
+	assert(near(nudge(s, 0.5f, -1, EditMode::Continuous), 0.49));
+	assert(nudge(s, 10.f, 1, EditMode::Continuous) == 10.f);
+	assert(nudge(s, -10.f, -1, EditMode::Continuous) == -10.f);
+}
+
+static void nudgeChromatic() {
+	StepSequence s;
+	assert(near(nudge(s, 0.04f, 1, EditMode::Chromatic), 1.0 / 12));
+	assert(near(nudge(s, 0.04f, -1, EditMode::Chromatic), 0));
+	assert(near(nudge(s, 1.f / 12, 1, EditMode::Chromatic), 2.0 / 12));
+	assert(near(nudge(s, 1.f / 12, -1, EditMode::Chromatic), 0));
+}
+
+static void nudgeMatching() {
+	StepSequence s;
+	s.setCount = 3;
+	s.set[0] = 0;
+	s.set[1] = 0.5f;
+	s.set[2] = 1;
+	assert(near(nudge(s, 0.5f, 1, EditMode::Matching), 1));
+	assert(near(nudge(s, 0.5f, -1, EditMode::Matching), 0));
+	assert(near(nudge(s, 1.f, 1, EditMode::Matching), 1));
+	assert(near(nudge(s, 0.f, -1, EditMode::Matching), 0));
+	assert(near(nudge(s, 0.2f, 1, EditMode::Matching), 0.5));
+	StepSequence e;
+	assert(near(nudge(e, 0.3f, 1, EditMode::Matching), 0.3));
+}
+
+static void relativeEditModes() {
+	StepSequence s;
+	for (int i = 0; i < 30; i++)
+		s.set[i] = i * 0.1f;
+	s.setCount = 30;
+	assert(near(relativeEdit(s, 0.f, 0.5, EditMode::Continuous), 1.0));
+	assert(near(relativeEdit(s, 0.f, 0.5, EditMode::Chromatic), 1.0));
+	assert(near(relativeEdit(s, 0.f, 0.5, EditMode::Matching), s.set[12]));
+	// Clamps to the set's ends and to +-10 V
+	assert(near(relativeEdit(s, 0.f, -0.5, EditMode::Matching), s.set[0]));
+	assert(near(relativeEdit(s, 2.8f, 0.5, EditMode::Matching), s.set[29]));
+	assert(relativeEdit(s, 9.f, 5.0, EditMode::Continuous) == 10.f);
+	// Base not in the set uses the nearest entry
+	assert(near(relativeEdit(s, 0.52f, 0.0, EditMode::Matching), 0.5));
+}
+
+static void editAddsToSet() {
+	StepSequence s;
+	s.count = 2;
+	setStep(s, 0, 7.f / 12, EditMode::Chromatic);
+	assert(s.setCount == 1 && near(s.values[0], 7.0 / 12));
+	setStep(s, 1, 0.3f, EditMode::Matching);
+	assert(s.setCount == 1 && near(s.values[1], 0.3));
+	setStep(s, 1, 0.3f, EditMode::Continuous);
+	assert(s.setCount == 2 && s.set[0] < s.set[1]);
+}
+
+static void setStaysSortedAndBounded() {
+	StepSequence s;
+	for (int i = 0; i < kMaxSet + 20; i++)
+		addToSet(s, (float) ((i * 37) % 600) * 0.01f - 3.f);
+	assert(s.setCount <= kMaxSet);
+	for (int i = 1; i < s.setCount; i++)
+		assert(s.set[i] - s.set[i - 1] >= 0.005f - 1e-6f);
+}
+
+static void rotateBothWays() {
+	StepSequence s;
+	s.count = 4;
+	for (int i = 0; i < 4; i++) {
+		s.values[i] = (float) i;
+		s.durations[i] = 0.1f * (i + 1);
+	}
+	rotate(s, -1);
+	assert(s.values[0] == 1 && s.values[3] == 0);
+	assert(near(s.durations[0], 0.2) && near(s.durations[3], 0.1));
+	rotate(s, 1);
+	for (int i = 0; i < 4; i++)
+		assert(s.values[i] == (float) i && near(s.durations[i], 0.1 * (i + 1)));
+	rotate(s, 1);
+	assert(s.values[0] == 3 && s.values[1] == 0);
+}
+
+static void truncate() {
+	StepSequence s;
+	s.count = 8;
+	truncateAfter(s, 2);
+	assert(s.count == 3);
+	truncateAfter(s, 5);
+	assert(s.count == 3);
+}
+
+static void noteNames() {
+	char b[32];
+	noteName(0.f, b, sizeof b);
+	assert(!strcmp(b, "C4 +0c"));
+	noteName(1.f / 12 + 0.0025f, b, sizeof b);
+	assert(!strcmp(b, "C#4 +3c"));
+	noteName(-1.f, b, sizeof b);
+	assert(!strcmp(b, "C3 +0c"));
+	noteName(-0.0025f, b, sizeof b);
+	assert(!strcmp(b, "C4 -3c"));
+	int n = noteName(9.f / 12, b, sizeof b);
+	assert(!strcmp(b, "A4 +0c") && n == 6);
+}
+
+static void jitterNeverEdits() {
+	EditKnob k;
+	k.reference(0.5);
+	std::mt19937 rng(1);
+	std::uniform_real_distribution<double> d(-0.005, 0.005);
+	for (int i = 0; i < 10000; i++) {
+		double t = 0;
+		assert(!k.update(0.5 + d(rng), t));
+	}
+}
+
+static void editKnobTakesHold() {
+	EditKnob k;
+	k.reference(0.5);
+	double t = 0;
+	assert(k.update(0.55, t));
+	assert(near(t, 0.03));
+	assert(k.moved);
+	k.wrote(0.55);
+	assert(k.update(0.551, t));
+	assert(!k.moved);
+	assert(k.update(0.56, t));
+	assert(k.moved && near(t, 0.04));
+	// Downward turns come out negative
+	k.reference(0.5);
+	assert(k.update(0.4, t));
+	assert(near(t, -0.08));
+	// Referencing again drops the hold
+	k.reference(0.4);
+	assert(!k.update(0.41, t));
+}
+
+int main() {
+	podCopy();
+	matchingSetDedupes();
+	nudgeContinuous();
+	nudgeChromatic();
+	nudgeMatching();
+	relativeEditModes();
+	editAddsToSet();
+	setStaysSortedAndBounded();
+	rotateBothWays();
+	truncate();
+	noteNames();
+	jitterNeverEdits();
+	editKnobTakesHold();
+	printf("test_step_sequence: ok\n");
+	return 0;
+}
