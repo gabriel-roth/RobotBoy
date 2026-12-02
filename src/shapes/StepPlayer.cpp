@@ -39,6 +39,13 @@ void StepPlayer::clampTo(int count) {
 		moveTo(top);
 }
 
+void StepPlayer::rewind() {
+	moveTo(0);
+	elapsed = 0.0;
+	bounceDir = 1;
+	resetPending = true;
+}
+
 void StepPlayer::moveTo(int s) {
 	if (s != cur)
 		elapsed = 0.0;

@@ -18,6 +18,7 @@ struct StepSequence {
 	float set[kMaxSet] = {};  // matching set: sorted ascending, entries >= 5 mV apart
 	double tempoBpm = 120.0;
 	float swing = 0.5f;
+	bool grid = true;  // false: analysis found no clock, so tempoBpm is a placeholder
 	bool empty() const {
 		return count == 0;
 	}

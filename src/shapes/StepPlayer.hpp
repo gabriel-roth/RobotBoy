@@ -49,6 +49,9 @@ public:
 	}
 	// Keeps the step inside a sequence that shrank
 	void clampTo(int count);
+	// A new sequence: back to step 0 at once, without a step beginning. In Trigger
+	// mode the next trigger plays step 0 instead of advancing past it.
+	void rewind();
 	// Random direction's stream; the default seed is the same in every instance
 	void seed(uint32_t s) {
 		rng.a = s;

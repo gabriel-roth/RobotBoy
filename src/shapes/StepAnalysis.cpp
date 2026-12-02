@@ -414,10 +414,11 @@ void clearSeq(StepSequence& s) {
 	s.setCount = 0;
 	s.tempoBpm = 120.0;
 	s.swing = 0.5f;
+	s.grid = true;
 }
 
 // Copies up to kMaxSteps steps; returns whether all fit
-bool fill(StepSequence& s, const float* values, const float* durations, int n, double tempoBpm, float swing) {
+bool fill(StepSequence& s, const float* values, const float* durations, int n, double tempoBpm, float swing, bool grid) {
 	int c = std::min(n, kMaxSteps);
 	for (int i = 0; i < c; i++) {
 		s.values[i] = values[i];
@@ -426,6 +427,7 @@ bool fill(StepSequence& s, const float* values, const float* durations, int n, d
 	s.count = c;
 	s.tempoBpm = tempoBpm;
 	s.swing = swing;
+	s.grid = grid;
 	resetMatchingSet(s);
 	return c == n;
 }
@@ -467,7 +469,7 @@ void analyze(const EventLog& log, double endTime, Analysis& out) {
 		out.expandedValues[i] = log.values[i];
 		out.expandedDurations[i] = i + 1 < n ? span(i) : std::min(span(i), longest);
 	}
-	fill(out.raw, out.expandedValues, out.expandedDurations, n, tempo, swing);
+	fill(out.raw, out.expandedValues, out.expandedDurations, n, tempo, swing, g.found);
 
 	// Expansion. Without a grid the raw steps stand. With one, each event
 	// fills the grid steps up to the next event's: counting by grid index, not
@@ -475,7 +477,12 @@ void analyze(const EventLog& log, double endTime, Analysis& out) {
 	// grid step make one step, with the later value.
 	bool overflow = false;
 	int m = n;
+	// Loop detection first stops after the last event's first step: its held tail is a
+	// guess that may not match the next cycle (the source may have stopped). Only when
+	// that finds nothing does the tail count (recording just over two cycles).
+	int loopN = n;
 	if (g.found) {
+		loopN = kMaxExpanded;
 		double pair = 2 * g.stepSeconds;
 		double on = g.swing * pair, off = (1 - g.swing) * pair;
 		m = 0;
@@ -487,10 +494,12 @@ void analyze(const EventLog& log, double endTime, Analysis& out) {
 			if (!last && next <= j)
 				continue;
 			long steps = std::max(1L, next - j);
-			if (last)
+			if (last) {
 				steps = std::min(steps, longestSteps);
-			else
+				loopN = m + 1;
+			} else {
 				longestSteps = std::max(longestSteps, steps);
+			}
 			for (long k = 0; k < steps; k++) {
 				if (m == kMaxExpanded) {
 					overflow = true;
@@ -504,16 +513,19 @@ void analyze(const EventLog& log, double endTime, Analysis& out) {
 		}
 	}
 	out.expandedCount = m;
+	loopN = std::min(loopN, m);
 
 	int start = 0;
-	int loop = findLoop(out.expandedValues, m, start);
+	int loop = findLoop(out.expandedValues, loopN, start);
+	if (loop == 0 && loopN < m)
+		loop = findLoop(out.expandedValues, m, start);
 	out.loopLength = loop;
 	bool trimmedAll;
 	if (loop > 0)
-		trimmedAll = fill(out.trimmed, out.expandedValues + start, out.expandedDurations + start, loop, tempo, swing);
+		trimmedAll = fill(out.trimmed, out.expandedValues + start, out.expandedDurations + start, loop, tempo, swing, g.found);
 	else
-		trimmedAll = fill(out.trimmed, out.expandedValues, out.expandedDurations, m, tempo, swing) && !overflow;
-	fill(out.untrimmed, out.expandedValues, out.expandedDurations, m, tempo, swing);
+		trimmedAll = fill(out.trimmed, out.expandedValues, out.expandedDurations, m, tempo, swing, g.found) && !overflow;
+	fill(out.untrimmed, out.expandedValues, out.expandedDurations, m, tempo, swing, g.found);
 	out.truncated = !trimmedAll;
 	out.status = g.found ? AnalysisStatus::Ok : AnalysisStatus::NoClock;
 }

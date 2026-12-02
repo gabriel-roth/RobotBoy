@@ -409,6 +409,29 @@ static void stoppedSourceStillLoops() {
 		assert(an.status == AnalysisStatus::Ok);
 		assert(an.loopLength == 16 && an.trimmed.count == 16);
 		assert(an.untrimmed.count == 48);
+		assert(an.trimmed.grid && an.untrimmed.grid && an.raw.grid);
+	}
+	// Repeated adjacent values, source stopped mid-cycle: the last event (2 steps of 0.25) is held to
+	// the longest span (3 steps), which doesn't match the next cycle, but the loop is still found
+	{
+		const std::vector<float> pat = {0.f, 0.f, 0.5f, 0.5f, 0.5f, 1.f, 0.25f, 0.25f, 0.f, 0.75f, 0.75f, 1.f, 1.f, 0.5f, 0.25f, 0.4f};
+		std::vector<float> steps;
+		for (int j = 0; j < 40; j++)
+			steps.push_back(pat[j % 16]);
+		EventLog& log = fresh();
+		double end = fromSteps(log, steps, 0.125);
+		analyze(log, end + 3.0, an);
+		assert(an.status == AnalysisStatus::Ok);
+		assert(an.untrimmed.count == 41);
+		assert(an.loopLength == 16 && an.trimmed.count == 16);
+		// The trimmed cycle is a rotation of the pattern
+		bool rotation = false;
+		for (int r = 0; r < 16 && !rotation; r++) {
+			rotation = true;
+			for (int j = 0; j < 16; j++)
+				rotation = rotation && an.trimmed.values[j] == pat[(j + r) % 16];
+		}
+		assert(rotation);
 	}
 	// Without a grid the last duration is held to the longest other span
 	EventLog& log = fresh();
@@ -419,6 +442,8 @@ static void stoppedSourceStillLoops() {
 	}
 	analyze(log, t + 30, an);
 	assert(an.status == AnalysisStatus::NoClock);
+	// No grid: the sequences carry that, so their tempo isn't offered as the recorded one
+	assert(!an.trimmed.grid && !an.untrimmed.grid && !an.raw.grid);
 	float longest = 0;
 	for (int i = 0; i < 9; i++)
 		longest = std::max(longest, an.raw.durations[i]);

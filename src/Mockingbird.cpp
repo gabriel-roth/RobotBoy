@@ -108,7 +108,7 @@ struct MockingbirdSnapshot {
 	bool haveUndo = false;
 	bool haveSources = false;
 	int logCount = 0;  // events so far while recording
-	// While recording, the display's page of the log: the newest events,
+	// While recording, the display's window on the log: the newest events,
 	// from log index recFirst (values still settling may change)
 	int recFirst = 0;
 	int recShown = 0;
@@ -117,7 +117,8 @@ struct MockingbirdSnapshot {
 
 // Analysis results for the footer, posted by the audio thread and turned
 // into text by the UI
-enum class StatusCode { None, NotStepped, Full, NoClock, Loop, Grid };
+// Full: the raw log filled while recording. Capped: the result was cut to kMaxSteps.
+enum class StatusCode { None, NotStepped, Full, Capped, NoClock, Loop, Grid };
 
 struct Mockingbird : Module, MenuUndoFilter {
 	enum ParamId {
@@ -406,6 +407,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 				// sample, goes with the reset, so step 1 lasts a whole step
 				ticker.reset();
 				tick = ticker.process(timebase, bpm, stepsPerBar, args.sampleTime);
+				// A new sequence shows step 1 at once, even in TRIG mode where a reset waits for a trigger
+				if (playerResetPending)
+					player.rewind();
 				resetEvent = true;
 				playerResetPending = false;
 			}
@@ -507,8 +511,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 		cur.src.logEnd = requestEnd;
 		cur.src.have = true;
 		int swingPct = (int) std::lround(a.grid.swing * 100.0);
-		if (recFull || a.truncated)
+		if (recFull)
 			postStatus(StatusCode::Full);
+		else if (a.truncated)
+			postStatus(StatusCode::Capped);
 		else if (a.status == shapes::AnalysisStatus::NoClock)
 			postStatus(StatusCode::NoClock);
 		else if (a.loopLength > 0)
@@ -692,7 +698,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		p.haveSources = cur.src.have;
 		p.sourcesSerial = sourcesSerial;
 		p.logCount = recording ? log.count : 0;
-		p.recFirst = shapes::viewStart(p.logCount, p.logCount - 1);
+		p.recFirst = shapes::recentStart(p.logCount);
 		p.recShown = clamp(p.logCount - p.recFirst, 0, shapes::kViewSteps);
 		for (int i = 0; i < p.recShown; i++)
 			p.recValues[i] = log.values[p.recFirst + i];
@@ -736,7 +742,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_t* dataJ = json_object_get(moduleJ, "data");
 		if (!dataJ)
 			return;
-		for (const char* key : {"values", "durations", "set", "tempoBpm", "swing", "logTimes", "logValues", "logEnd"})
+		for (const char* key : {"values", "durations", "set", "tempoBpm", "swing", "grid", "logTimes", "logValues", "logEnd"})
 			json_object_del(dataJ, key);
 		json_object_set_new(dataJ, "keepSequence", json_true());
 	}
@@ -778,6 +784,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "set", floatArray(s.set, clamp(s.setCount, 0, shapes::kMaxSet)));
 		json_object_set_new(rootJ, "tempoBpm", json_real(s.tempoBpm));
 		json_object_set_new(rootJ, "swing", json_real(s.swing));
+		json_object_set_new(rootJ, "grid", json_boolean(s.grid));
 		if (k && k->have) {
 			int c = clamp(k->log.count, 0, shapes::kMaxEvents);
 			json_t* timesJ = json_array();
@@ -873,6 +880,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		s = shapes::StepSequence();
 		s.tempoBpm = std::clamp(numberOf(rootJ, "tempoBpm", 120.0), 1.0, 1000.0);
 		s.swing = clamp((float) numberOf(rootJ, "swing", 0.5), 0.5f, 0.75f);
+		json_t* gridJ = json_object_get(rootJ, "grid");
+		s.grid = !gridJ || !json_is_false(gridJ);
 		int n = readArray(rootJ, "values", buf.data(), shapes::kMaxSteps);
 		for (int i = 0; i < n; i++)
 			s.values[i] = clamp((float) buf[i], -10.f, 10.f);
@@ -916,7 +925,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 // Two sequences that play and edit the same
 static bool sameSequence(const shapes::StepSequence& a, const shapes::StepSequence& b) {
-	if (a.count != b.count || a.setCount != b.setCount || a.tempoBpm != b.tempoBpm || a.swing != b.swing)
+	if (a.count != b.count || a.setCount != b.setCount || a.tempoBpm != b.tempoBpm || a.swing != b.swing
+	    || a.grid != b.grid)
 		return false;
 	int n = clamp(a.count, 0, shapes::kMaxSteps);
 	for (int i = 0; i < n; i++)
@@ -1054,7 +1064,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 		const float gx = pad, gy = readoutY + mm2px(1.8f), gw = box.size.x - 2 * pad;
 		const float gh = box.size.y - mm2px(8.f) - gy;
 
-		// While recording, the events so far; else the sequence, a page at a time
+		// While recording, the newest events and their own range; else the sequence, a page at a time
 		bool rec = s.recording;
 		int count, first, shown, sel = -1;
 		const float* vals;
@@ -1204,7 +1214,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 		}
 
 		// Footer: REC, else a message, else a TRIG clock with nothing patched;
-		// the page's steps on the right when there's more than one page
+		// the page's steps on the right when the sequence has more than one page
 		float fy = box.size.y - mm2px(2.f);
 		shapeui::fontSize(vg, footerPx);
 		char text[kMessageChars + 1] = {};
@@ -1223,7 +1233,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgFillColor(vg, shapeui::screenColor(statusColor));
 			nvgText(vg, gx, fy, status, nullptr);
 		}
-		if (count > shapes::kViewSteps && shown > 0) {
+		if (!rec && count > shapes::kViewSteps && shown > 0) {
 			std::string page = string::f("%d-%d", first + 1, first + shown);
 			nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
 			nvgFillColor(vg, shapeui::screenColor(shapeui::timeTextColor()));
@@ -1345,6 +1355,7 @@ struct MockingbirdWidget : ModuleWidget {
 		switch ((StatusCode) m->statusCode.load(std::memory_order_relaxed)) {
 			case StatusCode::NotStepped: text = "NOT STEPPED"; break;
 			case StatusCode::Full: text = "FULL"; break;
+			case StatusCode::Capped: text = string::f("%d MAX", shapes::kMaxSteps); break;
 			case StatusCode::NoClock: text = "NO CLOCK FOUND"; break;
 			case StatusCode::Loop: text = string::f("LOOP %d", loop) + swingText; break;
 			case StatusCode::Grid: text = "GRID 1/16" + swingText; break;
@@ -1411,15 +1422,17 @@ struct MockingbirdWidget : ModuleWidget {
 		// A recording's result is on its way: it replaces the sequence
 		bool idle = known && !snap.recording && !snap.analysing;
 		menu->addChild(new MenuSeparator);
-		// INT at the recorded step rate: a recorded step is a 16th at seq.tempoBpm
-		double recordedBpm = hasSeq ? snap.seq.tempoBpm : 120.0;
+		// INT at the recorded step rate: a recorded step is a 16th at seq.tempoBpm.
+		// Without a grid that tempo is only a placeholder.
+		bool hasTempo = hasSeq && snap.seq.grid;
+		double recordedBpm = hasTempo ? snap.seq.tempoBpm : 120.0;
 		menu->addChild(createMenuItem("Set tempo from recording", "", [=]() {
 			double stepSeconds = 60.0 / (4.0 * recordedBpm);
 			double bpm = 240.0 / (module->stepsPerBar * stepSeconds);
 			withMenuUndo(module, "set tempo from recording", [=]() {
 				module->params[M::TEMPO_PARAM].setValue(clamp((float) bpm, shapeui::kMinBpm, shapeui::kMaxBpm));
 			});
-		}, !hasSeq));
+		}, !hasTempo));
 		// The sequence changes as history steps of their own (see the widget's step())
 		menu->addChild(createMenuItem("Undo loop trim", "", [=]() { module->rebuildRequest.store(1); },
 			!(idle && snap.haveSources)));

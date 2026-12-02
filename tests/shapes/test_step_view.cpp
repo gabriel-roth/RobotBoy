@@ -25,6 +25,13 @@ static void paging() {
 	assert(viewStart(1024, 1023) == 960);
 }
 
+static void recent() {
+	assert(recentStart(0) == 0);
+	assert(recentStart(64) == 0);
+	assert(recentStart(65) == 1);
+	assert(recentStart(1024) == 960);
+}
+
 static void range() {
 	ViewRange e = viewRange(nullptr, 0);
 	assert(near(e.lo, -0.5f) && near(e.hi, 0.5f) && near(e.base(), 0.f));
@@ -52,6 +59,7 @@ static void range() {
 
 int main() {
 	paging();
+	recent();
 	range();
 	printf("test_step_view ok\n");
 	return 0;

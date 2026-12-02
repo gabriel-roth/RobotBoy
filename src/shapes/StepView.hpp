@@ -15,6 +15,11 @@ inline int viewStart(int count, int index) {
 	return index / kViewSteps * kViewSteps;
 }
 
+// First event of the recording view: the newest kViewSteps events, sliding one at a time
+inline int recentStart(int count) {
+	return std::max(count - kViewSteps, 0);
+}
+
 // Vertical range for n values: their span padded 10% each side, at least
 // 1 V, centred. Non-finite values are skipped; none at all gives -0.5..0.5.
 struct ViewRange {

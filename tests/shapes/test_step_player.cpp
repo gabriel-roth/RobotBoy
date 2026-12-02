@@ -90,6 +90,27 @@ static void triggerResetWaits() {
 	assert(o.step == 0 && o.advanced);
 }
 
+static void rewindMovesAtOnce() {
+	// A new sequence in TRIG mode: OUT shows step 0 at once without a step beginning,
+	// and the first trigger plays step 0 rather than advancing past it
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	pulse(p, s, in);
+	pulse(p, s, in);
+	assert(p.step() == 2);
+	p.rewind();
+	auto o = p.process(s, in);
+	assert(o.step == 0 && !o.advanced);
+	in.triggerHigh = true;
+	o = p.process(s, in);
+	assert(o.step == 0 && o.advanced);
+	in.triggerHigh = false;
+	p.process(s, in);
+	assert(pulse(p, s, in) == 1);
+}
+
 static void internalTicks() {
 	for (int spb : {4, 16}) {
 		StepPlayer p;
@@ -349,6 +370,7 @@ int main() {
 	triggerAdvances();
 	noCableNoAdvance();
 	triggerResetWaits();
+	rewindMovesAtOnce();
 	internalTicks();
 	tickerResetWaitsFullStep();
 	internalReset();
