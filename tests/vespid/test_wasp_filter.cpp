@@ -21,6 +21,7 @@
 
 #include "../../src/vespid/WaspFilter.hpp"
 #include "../../src/vespid/engine.hpp"
+#include "../../src/vespid/voicing.hpp"
 #include <cmath>
 #include <cstdio>
 #include <vector>
@@ -412,6 +413,164 @@ static void test_selfosc_onset() {
     }
 }
 
+// ── New British (fitted to the reference; voicing.hpp britishNewControls) ──
+// A module voice at host rate fsHost: VoiceEngine smoothers, Channel's 4x
+// resampling, makeup, the alternating 1e-4 V dither plus SeedNoise, and the
+// modulate-rate control law re-run every ~2.5 ms. `res` and `in` are
+// functions of the host sample index. Returns the makeup'd LP output.
+template <typename ResFn, typename InFn>
+static std::vector<float> britishNewVoice(float fsHost, float fc, ResFn res, InFn in, int n,
+                                          float* peakAbs = nullptr, bool* finite = nullptr) {
+    const wasp::ModeConfig& m = wasp::kBritishNew;
+    wasp::VoiceEngine eng;
+    eng.setSampleRate(fsHost);
+    eng.setAlpha(robotboy::smootherAlpha(fsHost, 0.005f));
+    eng.reset();
+    eng.l.filt.setMode(m);
+    const float fsInt = fsHost * wasp::kOversample;
+    const int modN = std::max(1, (int)(fsHost * 0.0025f));
+    wasp::SeedNoise noise;
+    float dither = 1e-4f, pk = 0.f;
+    bool fin = true;
+    std::vector<float> y(n);
+    for (int i = 0; i < n; ++i) {
+        if (i % modN == 0) {
+            float r = std::clamp(res(i), 0.f, 1.f);
+            wasp::BritishNewControls bn = wasp::britishNewControls(fc, r);
+            float fcInt = std::clamp(bn.fcInt, 0.25f, wasp::kMaxCutoffRatio * fsInt);
+            eng.gTarget = std::tan(kPi * fcInt / fsInt);
+            eng.kC2Target = bn.kC2;
+            wasp::H1Coeffs h = wasp::computeH1(bn.rhoH1, fsInt);
+            eng.beta0Target = h.beta0; eng.beta1Target = h.beta1; eng.alpha1Target = h.alpha1;
+            eng.driveTarget = 2.f * m.inGain;
+        }
+        dither = -dither;
+        float g = eng.gSlew.process(eng.gTarget);
+        float kC2 = eng.kC2Slew.process(eng.kC2Target);
+        float drive = eng.driveSlew.process(eng.driveTarget);
+        wasp::H1Coeffs h1{ eng.beta0Slew.process(eng.beta0Target),
+                           eng.beta1Slew.process(eng.beta1Target),
+                           eng.alpha1Slew.process(eng.alpha1Target) };
+        wasp::Channel::Out o = eng.l.process(in(i) * drive + dither + noise.next(), g, h1, kC2,
+                                             wasp::kOutLp | wasp::kOutBp | wasp::kOutHp | wasp::kOutMix,
+                                             0.5f, m.makeup);
+        y[i] = o.lp;
+        for (float v : {o.lp, o.bp, o.hp, o.mix}) {
+            if (!std::isfinite(v)) fin = false;
+            pk = std::max(pk, std::fabs(v));
+        }
+    }
+    if (peakAbs) *peakAbs = pk;
+    if (finite) *finite = fin;
+    return y;
+}
+
+static double rmsOf(const std::vector<float>& y, int a, int b) {
+    double s = 0, s2 = 0;
+    for (int i = a; i < b; ++i) { s += y[i]; s2 += (double)y[i] * y[i]; }
+    double mean = s / (b - a);
+    return std::sqrt(std::max(0.0, s2 / (b - a) - mean * mean));
+}
+
+// Positive-going zero-crossing frequency over [a, b), mean removed.
+static double zcFreq(const std::vector<float>& y, int a, int b, float fs) {
+    double mean = 0;
+    for (int i = a; i < b; ++i) mean += y[i];
+    mean /= (b - a);
+    int first = -1, last = -1, count = 0;
+    for (int i = a + 1; i < b; ++i)
+        if (y[i - 1] - mean <= 0 && y[i] - mean > 0) {
+            // linear interpolation of the crossing
+            if (first < 0) first = i;
+            last = i; ++count;
+        }
+    return count > 3 ? fs * (count - 1) / (double)(last - first) : 0.0;
+}
+
+// Small-signal gain (dB, host-volts in -> makeup'd LP out) of the new British
+// core at probe fp: the core at 192 kHz with the module's drive-0 staging.
+static double britishNewGainDb(float fc, float res, float fp) {
+    const wasp::ModeConfig& m = wasp::kBritishNew;
+    wasp::WaspFilter w; w.setSampleRate(kFsInt); w.setMode(m); w.reset();
+    wasp::BritishNewControls bn = wasp::britishNewControls(fc, res);
+    float g = std::tan(kPi * bn.fcInt / kFsInt);
+    wasp::H1Coeffs h1 = wasp::computeH1(bn.rhoH1, kFsInt);
+    const float amp = 0.01f;   // host volts: -54 dB re 5 V, small-signal even at +34 dB
+    const int n = (int)(kFsInt * 0.4f), n0 = (int)(kFsInt * 0.25f);
+    double acc = 0;
+    for (int i = 0; i < n; ++i) {
+        float x = amp * std::sin(2.f * kPi * fp * (float)i / kFsInt);
+        float lp = w.process(x * 2.f * m.inGain, g, h1, bn.kC2).lp * m.makeup;
+        if (i >= n0) acc += (double)lp * lp;
+    }
+    double rmsOut = std::sqrt(acc / (n - n0));
+    return 20.0 * std::log10(rmsOut / (amp / std::sqrt(2.0)));
+}
+
+static void test_british_new_taper() {
+    printf("\n12. New British small-signal (reference fit, fc=1000)\n");
+    double pass = britishNewGainDb(1000.f, 0.f, 200.f);
+    double atFc = britishNewGainDb(1000.f, 0.f, 1000.f);
+    char buf[160];
+    snprintf(buf, sizeof(buf), "res 0: passband %.2f dB, at fc %.2f dB (want -5.5 +/-1)", pass, atFc);
+    report(std::fabs(pass) < 0.5, "res 0 passband at unity (+/-0.5 dB)", buf);
+    report(withinDb(atFc, -5.5, 1.0), "res 0 gain at fc within -5.5 +/-1 dB", buf);
+    double peak = -999;
+    for (float fp = 960.f; fp <= 1040.f; fp += 2.f)
+        peak = std::max(peak, britishNewGainDb(1000.f, 0.9f, fp));
+    snprintf(buf, sizeof(buf), "res 0.9 peak %.2f dB above passband (want 26.8 +/-1.5)", peak - pass);
+    report(withinDb(peak - pass, 26.8, 1.5), "res 0.9 peak 26.8 +/-1.5 dB", buf);
+}
+
+static void test_british_new_selfosc() {
+    printf("\n13. New British self-oscillation from silence (module dither + seed noise)\n");
+    for (float fsHost : {44100.f, 48000.f, 96000.f}) {
+        const int n2 = (int)(fsHost * 2.f), n3 = (int)(fsHost * 3.f);
+        auto zero = [](int) { return 0.f; };
+        // res 1.0: running within 2 s, pitch within 10 cents of the knob.
+        std::vector<float> y = britishNewVoice(fsHost, 1000.f, [](int) { return 1.f; }, zero, n2);
+        int last = n2 - (int)(fsHost * 0.25f);
+        double rms = rmsOf(y, last, n2);
+        double f = zcFreq(y, last, n2, fsHost);
+        double cents = f > 0 ? 1200.0 * std::log2(f / 1000.0) : 9999.0;
+        char buf[160];
+        snprintf(buf, sizeof(buf), "%.1f kHz: rms %.4f V at 2 s (want > 0.01), %.1f Hz = %+.1f cents",
+                 fsHost / 1000.f, rms, f, cents);
+        printf("        %s\n", buf);
+        report(rms > 0.01, "res 1.0 self-oscillates within 2 s from silence", buf);
+        report(std::fabs(cents) <= 10.0, "res 1.0 oscillation within 10 cents of fc", buf);
+        // res 0.98: quiet after 3 s.
+        std::vector<float> q = britishNewVoice(fsHost, 1000.f, [](int) { return 0.98f; }, zero, n3);
+        double qr = rmsOf(q, n3 - (int)(fsHost * 0.5f), n3);
+        snprintf(buf, sizeof(buf), "%.1f kHz: res 0.98 rms %.3g V after 3 s (want < 1e-3)", fsHost / 1000.f, qr);
+        report(qr < 1e-3, "res 0.98 does not self-oscillate", buf);
+    }
+    // 100 Hz: the slowest growth; the alternating dither alone never starts it.
+    const float fsHost = 48000.f;
+    const int n = (int)(fsHost * 3.f);
+    std::vector<float> y = britishNewVoice(fsHost, 100.f, [](int) { return 1.f; }, [](int) { return 0.f; }, n);
+    double rms = rmsOf(y, n - (int)(fsHost * 0.5f), n);
+    char buf[128];
+    snprintf(buf, sizeof(buf), "fc 100: rms %.4f V at 3 s (want > 0.1)", rms);
+    report(rms > 0.1, "res 1.0 at fc 100 Hz self-oscillates within 3 s", buf);
+}
+
+static void test_british_new_res_sweep() {
+    printf("\n14. New British: res 0 -> 1 in 10 ms, fc 10 kHz, -6 dBFS saw\n");
+    const float fsHost = 48000.f;
+    const int n = (int)(fsHost * 0.5f), sweep = (int)(fsHost * 0.01f), start = (int)(fsHost * 0.1f);
+    auto res = [=](int i) { return std::clamp((float)(i - start) / sweep, 0.f, 1.f); };
+    auto saw = [=](int i) {   // naive 125 Hz saw, 2.5 V peak (-6 dBFS at 5 V)
+        float ph = std::fmod(125.f * (float)i / fsHost, 1.f);
+        return 2.5f * (2.f * ph - 1.f);
+    };
+    float peak = 0.f; bool finite = true;
+    britishNewVoice(fsHost, 10000.f, res, saw, n, &peak, &finite);
+    char buf[128];
+    snprintf(buf, sizeof(buf), "peak |out| %.2f V over LP/BP/HP/Mix, finite=%d", peak, (int)finite);
+    report(finite && peak < 12.f, "outputs finite and below 12 V", buf);
+}
+
 int main() {
     printf("Wasp filter behavioral test suite\n");
     printf("=================================\n");
@@ -426,6 +585,9 @@ int main() {
     test_drive_staging();
     test_mode_input_staging();
     test_selfosc_onset();
+    test_british_new_taper();
+    test_british_new_selfosc();
+    test_british_new_res_sweep();
     printf("\n=================================\n");
     printf("%d passed, %d failed\n", sPassed, sFailed);
     return sFailed > 0 ? 1 : 0;

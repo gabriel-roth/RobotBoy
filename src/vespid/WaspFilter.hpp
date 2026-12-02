@@ -69,10 +69,23 @@ constexpr ModeConfig kBritish = {
 	/*inGain*/0.25f,
 	/*invNInv*/1.f/4.00f, /*a0OverVHi*/23.44f/1.708f, /*a0OverVLo*/23.44f/3.105f };
 
-// New voicings. Exact copies of the classic constants for now; they are
-// tuned independently of kBritish/kGerman (which stay frozen).
+// New voicings, tuned independently of kBritish/kGerman (which stay frozen).
 constexpr ModeConfig kGermanNew = kGerman;
-constexpr ModeConfig kBritishNew = kBritish;
+// New British (fitted to the reference, voicing.hpp britishNewControls):
+// - inGain 0.48 (+5.7 dB over classic) puts the open-filter clip onset where
+//   the reference's is (240 Hz sine: ~0.2% THD at -10 dBFS, ~10% at -6), and
+//   makeup 1/(2*inGain) keeps the drive-0 passband at unity.
+// - vLo 5.0 (classic 3.105), the negative inverter rail and state-clamp
+//   floor: at 3.1 V a resonant saw clips on the negative side from about
+//   -10 dBFS and the clipping collapses the resonance (harmonic-8 gain at
+//   res 0.9 fell to ~5 dB at -6 dBFS against the reference's 12.6). vHi,
+//   which sets the open-filter clip, is unchanged.
+// wcComp is unused: britishNewControls solves the internal cutoff itself.
+constexpr ModeConfig kBritishNew = {
+	/*c*/0.155f, /*kR2*/1.00f, /*nInv*/4.00f, /*wcComp*/1.08196598f,
+	/*vHi*/1.708f, /*vLo*/5.000f, /*invA0*/23.44f, /*makeup*/1.f / (2.f * 0.48f),
+	/*inGain*/0.48f,
+	/*invNInv*/1.f/4.00f, /*a0OverVHi*/23.44f/1.708f, /*a0OverVLo*/23.44f/5.000f };
 
 class WaspFilter {
 public:

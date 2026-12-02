@@ -128,8 +128,9 @@ struct VoiceEngine {
 	robotboy::OnePoleSmoother gSlew{0.049f};
 	robotboy::OnePoleSmoother kC2Slew{0.f};
 	robotboy::OnePoleSmoother rhoSlew{0.f};
-	// Drive at rest in the default mode (British) is 0.5x: the 2x knob-floor
-	// pre-gain times British's 0.25 level staging (kBritish.inGain). Seeding
+	// Drive at rest in classic British is 0.5x: the 2x knob-floor pre-gain
+	// times its 0.25 level staging (kBritish.inGain). Kept at that value so
+	// classic patches stay bit-identical; new British (0.96x) slews in. Seeding
 	// the smoother there keeps a fresh voice from sweeping in.
 	robotboy::OnePoleSmoother driveSlew{0.5f};
 	// computeH1 is division-heavy, so it runs at modulate rate and these

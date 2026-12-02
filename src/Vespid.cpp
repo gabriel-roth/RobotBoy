@@ -76,6 +76,10 @@ struct Vespid : Module {
 	// close to a real circuit's noise floor, and a much smaller seed makes
 	// German mode's onset noticeably slower.
 	float dither = 1e-4f;
+	// New British adds a quiet white component to that seed: the alternating
+	// dither has no energy below Nyquist, so on its own it can only start
+	// self-oscillation through a settings transient (voicing.hpp, SeedNoise).
+	wasp::SeedNoise seedNoise;
 
 	Vespid() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -176,7 +180,19 @@ struct Vespid : Module {
 				fcLog += freqCvAtten * inputs[FREQ_INPUT].getPolyVoltage(c);
 			float fc = clamp(std::exp2(fcLog), 1.f, wasp::kMaxCutoffHz);
 
-			float fcInt = fc * mode.wcComp;
+			// Resonance.
+			float rho = res;
+			if (resCvConnected)
+				rho += resCvAtten * inputs[RES_INPUT].getPolyVoltage(c) / 10.f;
+			rho = clamp(rho, 0.f, 1.f);
+
+			// New British solves its own internal cutoff and kC2 from a
+			// target Q (voicing.hpp, britishNewControls).
+			const bool britishNew = !Classic && !german;
+			wasp::BritishNewControls bn{0.f, 0.f, 0.f};
+			if (britishNew)
+				bn = wasp::britishNewControls(fc, rho);
+			float fcInt = britishNew ? bn.fcInt : fc * mode.wcComp;
 
 			// Self-oscillation pitch correction (German mode only): the
 			// rail-bounded limit cycle runs ~0.72x the knob's small-signal
@@ -194,14 +210,10 @@ struct Vespid : Module {
 			// kC2eff may legitimately go negative (the self-oscillation
 			// mechanism) — never clamp it.
 			float wcInt = 2.f * float(M_PI) * fcInt;
-			eng.kC2Target = 27e3f * 100e-12f * wcInt
-			               - mode.kR2 * wcInt / (2.f * float(M_PI) * fPole);
+			eng.kC2Target = britishNew ? bn.kC2
+			              : 27e3f * 100e-12f * wcInt
+			                - mode.kR2 * wcInt / (2.f * float(M_PI) * fPole);
 
-			// Resonance.
-			float rho = res;
-			if (resCvConnected)
-				rho += resCvAtten * inputs[RES_INPUT].getPolyVoltage(c) / 10.f;
-			rho = clamp(rho, 0.f, 1.f);
 			eng.rhoTarget = rho;
 
 			// Drive: knob 0..1 -> 2x..64x (2x fixed pre-gain, 30 dB span),
@@ -218,7 +230,7 @@ struct Vespid : Module {
 			// H1 (resonance network) coefficients: computeH1 is division-heavy,
 			// so it's evaluated here (modulate rate) and its outputs are what
 			// gets slewed per-sample, not rho itself.
-			wasp::H1Coeffs h1t = wasp::computeH1(rho, fsInt);
+			wasp::H1Coeffs h1t = wasp::computeH1(britishNew ? bn.rhoH1 : rho, fsInt);
 			eng.beta0Target  = h1t.beta0;
 			eng.beta1Target  = h1t.beta1;
 			eng.alpha1Target = h1t.alpha1;
@@ -235,7 +247,7 @@ struct Vespid : Module {
 	// Blend smoother is advanced once per sample in process(), not here, so
 	// every voice sees the same value. maskL/maskR select which signals each
 	// channel decimates.
-	void processVoice(int c, float m, bool rConnected, int maskL, int maskR, float makeup) {
+	void processVoice(int c, float m, bool rConnected, int maskL, int maskR, float makeup, float seed) {
 		wasp::VoiceEngine& eng = pool.engines[c];
 
 		float g = eng.gSlew.process(eng.gTarget);
@@ -252,13 +264,13 @@ struct Vespid : Module {
 		};
 
 		float inL = inputs[AUDIO_L_INPUT].getPolyVoltage(c);
-		wasp::Channel::Out oL = eng.l.process(inL * drive + dither, g, h1, kC2, maskL, m, makeup);
+		wasp::Channel::Out oL = eng.l.process(inL * drive + seed, g, h1, kC2, maskL, m, makeup);
 		// An unpatched R input is normalled to L: mirror L's outputs (maskL
 		// already includes the R jacks' needs in that case).
 		wasp::Channel::Out oR = oL;
 		if (rConnected) {
 			float inR = inputs[AUDIO_R_INPUT].getPolyVoltage(c);
-			oR = eng.r.process(inR * drive + dither, g, h1, kC2, maskR, m, makeup);
+			oR = eng.r.process(inR * drive + seed, g, h1, kC2, maskR, m, makeup);
 		}
 
 		outputs[LP_L_OUTPUT].setVoltage(oL.lp, c);
@@ -293,6 +305,9 @@ struct Vespid : Module {
 		}
 
 		dither = -dither;
+		float seed = dither;
+		if (character == wasp::Character::British)
+			seed += seedNoise.next();
 		float m = blendSlew.process(blendTarget);
 		bool rConnected = inputs[AUDIO_R_INPUT].isConnected();
 		// Only connected outputs pay for decimation and DC blocking. When R
@@ -306,7 +321,7 @@ struct Vespid : Module {
 		}
 		float makeup = wasp::modeFor(character).makeup;
 		for (int c = 0; c < channels; c++)
-			processVoice(c, m, rConnected, maskL, maskR, makeup);
+			processVoice(c, m, rConnected, maskL, maskR, makeup, seed);
 	}
 
 	json_t* dataToJson() override {
