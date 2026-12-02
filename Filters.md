@@ -100,12 +100,12 @@ In Classic, the self-oscillation point moves with cutoff (earlier on the knob wh
 
 ### Controls
 
-Each knob has an attenuverter and a CV input beside it, laid out in rows. Cutoff and Q share one plate, Drive and Amp drive another, and Mode has its own row.
+Cutoff, Q, Drive and Amp drive each have an attenuverter and a CV input beside them, laid out in rows. Cutoff and Q share one plate, Drive and Amp drive another, and Mode has its own row.
 
 - **Cutoff** — default 750 Hz. The range follows the reference filter in the New voicing.
 - **Q** (resonance) — New: self-oscillation only at the very top of the knob. Classic: begins in the top fifth of the knob at typical cutoffs (earlier at high cutoff). Its CV input covers the full range from a 0–5 V envelope at full attenuverter.
 - **Drive** — 0–100% into the filter core. Adds asymmetric-clipping grit and, in Classic, suppresses resonance as you push it (roughly −12 to +24 dB). In New it is gentler.
-- **Amp drive** — 0–100%, a gain stage after the filter that adds the grit in the New voicing. At 0 it is transparent.
+- **Amp drive** — 0–100%, a gain stage after the filter, in both voicings; the main source of grit in New. At 0 it is transparent.
 - **Mode** — a five-position knob: **Lowpass** (12 dB/oct), **Bandpass** (6 dB/oct — the circuit's two native outputs), **Highpass**, **Notch**, and **Peak**. Lowpass and Bandpass match the original hardware; the other three are new, from the same core. The New voicing's notch is shallower. Mode changes crossfade over 5 ms to avoid clicks (except in Vintage — see below), and Mode has no CV input.
 
 ### Context menu
