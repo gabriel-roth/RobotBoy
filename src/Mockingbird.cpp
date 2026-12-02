@@ -1,0 +1,1061 @@
+#include "plugin.hpp"
+#include "ShapeGenerator.hpp"
+#include "shapes/OutputStage.hpp"
+#include "shapes/ScreenMessage.hpp"
+#include "shapes/StepAnalysis.hpp"
+#include "shapes/StepDetector.hpp"
+#include "shapes/StepPlayer.hpp"
+#include "shapes/StepSequence.hpp"
+#include "shapes/Timebase.hpp"
+
+#include <atomic>
+#include <chrono>
+#include <thread>
+#include <vector>
+
+// Mockingbird: records stepped CV and plays it back as an editable step
+// sequencer.
+
+static constexpr float kMessageSeconds = 3.f;
+// Footer characters a message can use
+static constexpr size_t kMessageChars = 24;
+// Samples between control-rate updates (editing, lights)
+static constexpr int kControlBlock = 32;
+// An edit hold ends once EDIT has been still this long
+static constexpr double kHoldSeconds = 0.5;
+// Edits coalesce into one history step once nothing has changed for this long
+static constexpr double kHistorySeconds = 0.5;
+// A move of EDIT this large in one control block is a jump (Initialize, a
+// typed value, an undone knob move), not a turn: it re-references instead
+static constexpr double kEditJump = 0.1;
+
+static const int kStepsPerBarChoices[] = {1, 2, 3, 4, 6, 8, 12, 16};
+
+// A value one thread writes and others read whole: readers retry while a
+// write is under way.
+template <typename T>
+struct Published {
+	std::atomic<uint32_t> version{0};
+	T data;
+
+	// Writer only: write data between begin() and end()
+	void begin() {
+		version.store(version.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
+		std::atomic_thread_fence(std::memory_order_release);
+	}
+	void end() {
+		version.store(version.load(std::memory_order_relaxed) + 1, std::memory_order_release);
+	}
+	// False when every try met a write in progress
+	bool read(T& out) const {
+		for (int tries = 0; tries < 1000; tries++) {
+			uint32_t v0 = version.load(std::memory_order_acquire);
+			if (v0 & 1) {
+				std::this_thread::yield();
+				continue;
+			}
+			out = data;
+			std::atomic_thread_fence(std::memory_order_acquire);
+			if (version.load(std::memory_order_relaxed) == v0)
+				return true;
+		}
+		return false;
+	}
+};
+
+// The sequence and what it was built from: one recording's log and the two
+// other ways of reading it, for the rebuild items
+struct Take {
+	shapes::StepSequence seq;
+	shapes::StepSequence untrimmed, raw;
+	shapes::EventLog log;
+	double logEnd = 0.0;
+	bool haveSources = false;
+};
+
+// The recording behind the sequence, for the patch
+struct KeptLog {
+	shapes::EventLog log;
+	double end = 0.0;
+	bool have = false;
+};
+
+// What the display and the history read, written by the audio thread
+struct MockingbirdSnapshot {
+	shapes::StepSequence seq;
+	uint32_t serial = 0;  // changeSerial when published
+	int playhead = 0;
+	int selection = 0;
+	shapes::EditMode editMode = shapes::EditMode::Chromatic;
+	shapes::ClockMode clockMode = shapes::ClockMode::Internal;
+	bool recording = false;
+	bool analysing = false;
+	bool triggerConnected = false;
+	bool reversed = false;
+	bool haveUndo = false;
+	bool haveSources = false;
+	int logCount = 0;  // events so far while recording
+};
+
+// Analysis results for the footer, posted by the audio thread and turned
+// into text by the UI
+enum class StatusCode { None, NotStepped, Full, NoClock, Loop, Grid };
+
+struct Mockingbird : Module, MenuUndoFilter {
+	enum ParamId {
+		RECORD_PARAM,
+		CLOCK_PARAM,
+		TEMPO_PARAM,
+		RESET_PARAM,
+		REVERSE_PARAM,
+		SELECT_PARAM,
+		EDIT_PARAM,
+		DOWN_PARAM,
+		UP_PARAM,
+		MODE_PARAM,
+		SHIFT_LEFT_PARAM,
+		SHIFT_RIGHT_PARAM,
+		END_PARAM,
+		PARAMS_LEN
+	};
+	enum InputId {
+		CV_INPUT,
+		TRIG_INPUT,
+		RECORD_INPUT,
+		RESET_INPUT,
+		REVERSE_INPUT,
+		INPUTS_LEN
+	};
+	enum OutputId {
+		TRIG_OUTPUT,
+		MAIN_OUTPUT,
+		OUTPUTS_LEN
+	};
+	enum LightId {
+		RECORD_LIGHT,
+		REVERSE_LIGHT,
+		LIGHTS_LEN
+	};
+
+	enum class Buttons { Latch, Press };
+
+	// Context menu settings, saved with the patch
+	Buttons recordButtons = Buttons::Latch;
+	Buttons reverseButton = Buttons::Press;
+	bool reversed = false;  // REVERSE's latched state
+	shapes::Direction direction = shapes::Direction::Forward;
+	int stepsPerBar = 16;
+	shapes::SlewTolerance slew = shapes::SlewTolerance::Short;
+	shapes::Unstepped unstepped = shapes::Unstepped::SampleOnClock;
+
+	// Audio thread: the sequence, its sources, and the menu Undo slot
+	Take cur, undoSlot, swapTemp;
+	bool haveUndo = false;
+	shapes::EventLog log;
+	shapes::StepDetector detector;
+	shapes::StepPlayer player;
+	shapes::Timebase timebase;
+	shapes::ClockTicker ticker;
+	shapes::StepSchmitt trigSchmitt, recGate, resetGate, reverseGate;
+	shapes::Trigger trigOut;
+	bool recording = false;
+	bool recPrev = false, resetPrev = false, reversePrev = false;
+	bool recFull = false;
+	long recSamples = 0;
+	// Recording has stopped and its analysis isn't back yet
+	bool analysing = false;
+	bool handOffPending = false;
+	double handOffEnd = 0.0;
+	bool playerResetPending = false;
+	// Editing
+	int selection = 0;
+	int lastCount = -1;
+	shapes::EditMode lastMode = shapes::EditMode::Chromatic;
+	shapes::EditKnob editKnob;
+	float editBase = 0.f;
+	shapes::EditMode holdMode = shapes::EditMode::Chromatic;
+	double stillSeconds = 0.0;
+	double lastEdit = 0.5;
+	dsp::BooleanTrigger downButton, upButton, leftButton, rightButton, endButton;
+	int controlCount = 0;
+	int sincePublish = 0;
+	bool changed = true;
+
+	// Audio thread to worker: a recording to analyse (0 idle, 1 asked, 2 done)
+	std::atomic<int> requestState{0};
+	shapes::EventLog requestLog;
+	double requestEnd = 0.0;
+	shapes::Analysis analysis;
+	std::atomic<bool> stopWorker{false};
+	std::thread worker;
+
+	// UI to audio thread: a whole sequence (history steps) or a whole take
+	// (patch load). 0 empty, 1 being written, 2 ready, 3 being taken.
+	std::atomic<int> pendingState{0};
+	Take pending;
+	bool pendingHasTake = false;
+	// Menu requests: Undo, and the rebuilds (1 untrimmed, 2 raw)
+	std::atomic<bool> undoRequest{false};
+	std::atomic<int> rebuildRequest{0};
+
+	// Audio thread to UI
+	std::atomic<uint32_t> changeSerial{0};
+	Published<MockingbirdSnapshot> snapshot;
+	Published<KeptLog> kept;
+	std::atomic<uint32_t> statusSerial{0};
+	std::atomic<int> statusCode{0}, statusLoop{0}, statusSwing{50};
+
+	// UI thread: the state of the last history step, and the analysis of a
+	// patch's recording
+	shapes::StepSequence committed;
+	shapes::Analysis loadAnalysis;
+	Take loadTake;
+
+	// Footer message: the UI writes it, the display reads it
+	shapes::ScreenMessage<kMessageChars> message;
+
+	Mockingbird() {
+		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+		configButton(RECORD_PARAM, "Record");
+		configSwitch(CLOCK_PARAM, 0, 2, 1, "Clock", {"Trigger", "Internal", "As recorded"});
+		shapeui::configBpm(this, TEMPO_PARAM);
+		configButton(RESET_PARAM, "Reset");
+		configButton(REVERSE_PARAM, "Reverse");
+		// Randomizing either would pick or rewrite a step
+		configParam(SELECT_PARAM, 0.f, 1.f, 0.5f, "Select")->randomizeEnabled = false;
+		configParam(EDIT_PARAM, 0.f, 1.f, 0.5f, "Edit")->randomizeEnabled = false;
+		configButton(DOWN_PARAM, "Down");
+		configButton(UP_PARAM, "Up");
+		configSwitch(MODE_PARAM, 0, 2, 1, "Edit mode", {"Continuous", "Chromatic", "Matching"});
+		configButton(SHIFT_LEFT_PARAM, "Shift left");
+		configButton(SHIFT_RIGHT_PARAM, "Shift right");
+		configButton(END_PARAM, "End");
+		configInput(CV_INPUT, "CV");
+		configInput(TRIG_INPUT, "Trigger");
+		configInput(RECORD_INPUT, "Record gate");
+		configInput(RESET_INPUT, "Reset");
+		configInput(REVERSE_INPUT, "Reverse gate");
+		configOutput(TRIG_OUTPUT, "Trigger");
+		configOutput(MAIN_OUTPUT, "Main");
+		configLight(RECORD_LIGHT, "Recording");
+		configLight(REVERSE_LIGHT, "Reversed");
+		player.seed(random::u32());
+		worker = std::thread([this]() { work(); });
+	}
+
+	~Mockingbird() {
+		stopWorker.store(true);
+		if (worker.joinable())
+			worker.join();
+	}
+
+	// Worker thread: analyses each recording handed to it. Touches only the
+	// request slot, the analysis and the atomics.
+	void work() {
+		while (!stopWorker.load()) {
+			if (requestState.load(std::memory_order_acquire) == 1) {
+				shapes::analyze(requestLog, requestEnd, analysis);
+				requestState.store(2, std::memory_order_release);
+			}
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+		}
+	}
+
+	// Settings go back to their defaults; the sequence is content, so it stays
+	void onReset(const ResetEvent& e) override {
+		Module::onReset(e);
+		recordButtons = Buttons::Latch;
+		reverseButton = Buttons::Press;
+		reversed = false;
+		direction = shapes::Direction::Forward;
+		stepsPerBar = 16;
+		slew = shapes::SlewTolerance::Short;
+		unstepped = shapes::Unstepped::SampleOnClock;
+	}
+
+	float cv(int input) {
+		return (float) shapes::sanitize(inputs[input].getVoltage(), 0.0);
+	}
+
+	bool button(int param) {
+		return params[param].getValue() > 0.5f;
+	}
+
+	shapes::EditMode editMode() {
+		return (shapes::EditMode) clamp((int) std::round(params[MODE_PARAM].getValue()), 0, 2);
+	}
+
+	shapes::ClockMode clockMode() {
+		return (shapes::ClockMode) clamp((int) std::round(params[CLOCK_PARAM].getValue()), 0, 2);
+	}
+
+	void process(const ProcessArgs& args) override {
+		takePending();
+		takeAnalysis();
+		takeMenuRequests();
+
+		float in = clamp(cv(CV_INPUT), -10.f, 10.f);
+		bool trigConnected = inputs[TRIG_INPUT].isConnected();
+		bool trigHigh = trigSchmitt.process(cv(TRIG_INPUT));
+		double bpm = shapeui::bpmOf(params[TEMPO_PARAM].getValue());
+		bool tick = ticker.process(timebase, bpm, stepsPerBar, args.sampleTime);
+
+		// RECORD: a press or rising gate starts; Latch stops on the next, Press on release
+		// Gates first, so each Schmitt sees every sample
+		bool recLevel = recGate.process(cv(RECORD_INPUT)) || button(RECORD_PARAM);
+		bool recRise = recLevel && !recPrev;
+		bool recFall = !recLevel && recPrev;
+		recPrev = recLevel;
+		if (recording) {
+			bool stop = recordButtons == Buttons::Latch ? recRise : recFall;
+			if (!stop) {
+				detector.slew = slew;
+				detector.unstepped = unstepped;
+				detector.process(log, recSamples * (double) args.sampleTime, in, trigConnected, trigHigh, tick);
+				recSamples++;
+				if (detector.full()) {
+					recFull = true;
+					stop = true;
+				}
+			}
+			if (stop)
+				stopRecording(recSamples * (double) args.sampleTime);
+		}
+		else if (recRise && !analysing) {
+			// A new recording waits for the last one's analysis (a few ms)
+			detector.slew = slew;
+			detector.unstepped = unstepped;
+			detector.start(log, in, trigConnected);
+			recording = true;
+			recFull = false;
+			ticker.reset();
+			// Its first sample, so a trigger already high is logged at 0
+			tick = ticker.process(timebase, bpm, stepsPerBar, args.sampleTime);
+			detector.process(log, 0.0, in, trigConnected, trigHigh, tick);
+			recSamples = 1;
+			changed = true;
+		}
+		handOff();
+
+		bool resetLevel = resetGate.process(cv(RESET_INPUT)) || button(RESET_PARAM);
+		bool resetEvent = resetLevel && !resetPrev;
+		resetPrev = resetLevel;
+		bool reverseLevel = reverseGate.process(cv(REVERSE_INPUT)) || button(REVERSE_PARAM);
+		if (reverseLevel && !reversePrev && reverseButton == Buttons::Latch)
+			reversed = !reversed;
+		reversePrev = reverseLevel;
+		bool reverse = reverseButton == Buttons::Latch ? reversed : reverseLevel;
+
+		shapes::ClockMode clock = clockMode();
+		const shapes::StepSequence& seq = cur.seq;
+		bool busy = recording || analysing;
+		float out = in;
+		if (!busy) {
+			if (resetEvent || playerResetPending) {
+				// The ticker restarts with the player: its first tick, this
+				// sample, goes with the reset, so step 1 lasts a whole step
+				ticker.reset();
+				tick = ticker.process(timebase, bpm, stepsPerBar, args.sampleTime);
+				resetEvent = true;
+				playerResetPending = false;
+			}
+			shapes::PlayerInput pin;
+			pin.clock = clock;
+			pin.triggerConnected = trigConnected;
+			pin.triggerHigh = trigHigh;
+			pin.resetEvent = resetEvent;
+			pin.reverse = reverse;
+			pin.internalTick = tick;
+			pin.sampleTime = args.sampleTime;
+			pin.direction = direction;
+			shapes::StepPlayer::Out po = player.process(seq, pin);
+			if (!seq.empty()) {
+				out = clamp((float) shapes::sanitize(seq.values[clamp(po.step, 0, seq.count - 1)], 0.0), -10.f, 10.f);
+				if (po.advanced)
+					trigOut.fire();
+			}
+		}
+		outputs[MAIN_OUTPUT].setVoltage(out);
+		outputs[TRIG_OUTPUT].setVoltage(trigOut.process(args.sampleTime));
+
+		if (++controlCount >= kControlBlock) {
+			controlCount = 0;
+			if (!busy)
+				edit(kControlBlock * (double) args.sampleTime);
+			lights[RECORD_LIGHT].setBrightness(recording ? 1.f : 0.f);
+			lights[REVERSE_LIGHT].setBrightness(reverse ? 1.f : 0.f);
+			if (changed || ++sincePublish * kControlBlock >= shapeui::kPublishInterval) {
+				publish(trigConnected, reverse);
+				changed = false;
+				sincePublish = 0;
+			}
+		}
+	}
+
+	// The sequence changed: the history and the display need to know
+	void bump() {
+		changeSerial.fetch_add(1, std::memory_order_release);
+		changed = true;
+	}
+
+	void postStatus(StatusCode code, int loop = 0, int swingPct = 50) {
+		statusCode.store((int) code, std::memory_order_relaxed);
+		statusLoop.store(loop, std::memory_order_relaxed);
+		statusSwing.store(swingPct, std::memory_order_relaxed);
+		statusSerial.fetch_add(1, std::memory_order_release);
+	}
+
+	void stopRecording(double end) {
+		detector.stop(log);
+		recording = false;
+		analysing = true;
+		changed = true;
+		if (log.count == 0) {
+			// Trigger mode with no triggers: nothing to analyse
+			analysing = false;
+			playerResetPending = true;
+			postStatus(StatusCode::NotStepped);
+			return;
+		}
+		handOffPending = true;
+		handOffEnd = end;
+	}
+
+	// The worker takes one recording at a time
+	void handOff() {
+		if (!handOffPending || requestState.load(std::memory_order_acquire) != 0)
+			return;
+		requestLog = log;
+		requestEnd = handOffEnd;
+		handOffPending = false;
+		requestState.store(1, std::memory_order_release);
+	}
+
+	void takeAnalysis() {
+		if (requestState.load(std::memory_order_acquire) != 2)
+			return;
+		const shapes::Analysis& a = analysis;
+		analysing = false;
+		playerResetPending = true;
+		changed = true;
+		if (a.status == shapes::AnalysisStatus::NotStepped) {
+			requestState.store(0, std::memory_order_release);
+			postStatus(StatusCode::NotStepped);
+			return;
+		}
+		saveUndo();
+		cur.seq = a.trimmed;
+		cur.untrimmed = a.untrimmed;
+		cur.raw = a.raw;
+		cur.log = requestLog;
+		cur.logEnd = requestEnd;
+		cur.haveSources = true;
+		int swingPct = (int) std::lround(a.grid.swing * 100.0);
+		if (recFull || a.truncated)
+			postStatus(StatusCode::Full);
+		else if (a.status == shapes::AnalysisStatus::NoClock)
+			postStatus(StatusCode::NoClock);
+		else if (a.loopLength > 0)
+			postStatus(StatusCode::Loop, a.loopLength, swingPct);
+		else
+			postStatus(StatusCode::Grid, 0, swingPct);
+		requestState.store(0, std::memory_order_release);
+		sequenceReplaced(true);
+	}
+
+	void saveUndo() {
+		undoSlot = cur;
+		haveUndo = true;
+	}
+
+	// After the whole sequence changed: the player, selection and EDIT follow
+	void sequenceReplaced(bool sources) {
+		player.clampTo(cur.seq.count);
+		lastCount = -1;
+		editKnob.reference(lastEdit);
+		if (sources)
+			publishKept();
+		bump();
+	}
+
+	void publishKept() {
+		kept.begin();
+		kept.data.log = cur.log;
+		kept.data.end = cur.logEnd;
+		kept.data.have = cur.haveSources;
+		kept.end();
+	}
+
+	void takePending() {
+		int ready = 2;
+		if (pendingState.load(std::memory_order_acquire) != 2 || !pendingState.compare_exchange_strong(ready, 3, std::memory_order_acq_rel))
+			return;
+		bool whole = pendingHasTake;
+		if (whole) {
+			cur = pending;
+			// A loaded patch starts without a menu Undo
+			haveUndo = false;
+		}
+		else
+			cur.seq = pending.seq;
+		pendingState.store(0, std::memory_order_release);
+		sequenceReplaced(whole);
+	}
+
+	// Ignored while a recording is under way: its result replaces the sequence
+	void takeMenuRequests() {
+		bool undo = undoRequest.exchange(false);
+		int r = rebuildRequest.exchange(0);
+		if (recording || analysing)
+			return;
+		if (undo && haveUndo) {
+			swapTemp = cur;
+			cur = undoSlot;
+			undoSlot = swapTemp;
+			sequenceReplaced(true);
+		}
+		if (r != 0 && cur.haveSources) {
+			saveUndo();
+			cur.seq = r == 1 ? cur.untrimmed : cur.raw;
+			// The set goes back to the recorded values
+			shapes::resetMatchingSet(cur.seq);
+			sequenceReplaced(false);
+		}
+	}
+
+	// An edit hold ends: the value it left joins the matching set
+	void endHold(double knob) {
+		shapes::StepSequence& s = cur.seq;
+		if (editKnob.held && holdMode != shapes::EditMode::Matching && selection < s.count)
+			shapes::addToSet(s, s.values[selection]);
+		editKnob.reference(knob);
+		stillSeconds = 0.0;
+	}
+
+	// Control rate: SELECT, EDIT and the edit buttons
+	void edit(double dt) {
+		shapes::StepSequence& s = cur.seq;
+		double editKnobPos = params[EDIT_PARAM].getValue();
+		bool jump = std::fabs(editKnobPos - lastEdit) > kEditJump;
+		lastEdit = editKnobPos;
+		bool down = downButton.process(button(DOWN_PARAM));
+		bool up = upButton.process(button(UP_PARAM));
+		bool left = leftButton.process(button(SHIFT_LEFT_PARAM));
+		bool right = rightButton.process(button(SHIFT_RIGHT_PARAM));
+		bool end = endButton.process(button(END_PARAM));
+		if (s.empty()) {
+			selection = 0;
+			lastCount = 0;
+			editKnob.reference(editKnobPos);
+			return;
+		}
+
+		// SELECT across the steps, with hysteresis; a new length maps afresh
+		double pos = clamp(params[SELECT_PARAM].getValue(), 0.f, 1.f) * (s.count - 1);
+		if (s.count != lastCount || std::fabs(pos - selection) > 0.8) {
+			int sel = clamp((int) std::lround(pos), 0, s.count - 1);
+			if (sel != selection || s.count != lastCount) {
+				endHold(editKnobPos);
+				selection = sel;
+				changed = true;
+			}
+			lastCount = s.count;
+		}
+		selection = clamp(selection, 0, s.count - 1);
+
+		shapes::EditMode mode = editMode();
+		if (mode != lastMode) {
+			endHold(editKnobPos);
+			lastMode = mode;
+			changed = true;
+		}
+		if (jump)
+			endHold(editKnobPos);
+
+		// EDIT: from the step's value when it took hold
+		double turns = 0.0;
+		bool wasHeld = editKnob.held;
+		if (editKnob.update(editKnobPos, turns)) {
+			if (!wasHeld) {
+				editBase = s.values[selection];
+				holdMode = mode;
+			}
+			if (editKnob.moved) {
+				float v = shapes::relativeEdit(s, editBase, turns, mode);
+				if (v != s.values[selection]) {
+					s.values[selection] = v;
+					bump();
+				}
+				editKnob.wrote(editKnobPos);
+				stillSeconds = 0.0;
+			}
+			else if ((stillSeconds += dt) >= kHoldSeconds)
+				endHold(editKnobPos);
+		}
+
+		if (down || up) {
+			endHold(editKnobPos);
+			int dir = up ? 1 : -1;
+			shapes::setStep(s, selection, shapes::nudge(s, s.values[selection], dir, mode), mode);
+			bump();
+		}
+		if (left || right) {
+			endHold(editKnobPos);
+			shapes::rotate(s, left ? -1 : 1);
+			bump();
+		}
+		if (end && selection < s.count - 1) {
+			endHold(editKnobPos);
+			saveUndo();
+			shapes::truncateAfter(cur.seq, selection);
+			player.clampTo(cur.seq.count);
+			bump();
+		}
+	}
+
+	void publish(bool trigConnected, bool reverse) {
+		snapshot.begin();
+		MockingbirdSnapshot& p = snapshot.data;
+		p.seq = cur.seq;
+		p.serial = changeSerial.load(std::memory_order_relaxed);
+		p.playhead = player.step();
+		p.selection = selection;
+		p.editMode = editMode();
+		p.clockMode = clockMode();
+		p.recording = recording;
+		p.analysing = analysing;
+		p.triggerConnected = trigConnected;
+		p.reversed = reverse;
+		p.haveUndo = haveUndo;
+		p.haveSources = cur.haveSources;
+		p.logCount = recording ? log.count : 0;
+		snapshot.end();
+	}
+
+	// UI thread: hands a sequence, or a whole take, to the audio thread. A
+	// post it hasn't taken yet is replaced (a take keeps its sources).
+	void post(const shapes::StepSequence* seq, const Take* take) {
+		for (;;) {
+			int s = pendingState.load(std::memory_order_acquire);
+			if (s == 1 || s == 3) {
+				std::this_thread::yield();
+				continue;
+			}
+			if (!pendingState.compare_exchange_weak(s, 1, std::memory_order_acq_rel))
+				continue;
+			if (take) {
+				pending = *take;
+				pendingHasTake = true;
+			}
+			else {
+				pending.seq = *seq;
+				pendingHasTake = s == 2 && pendingHasTake;
+			}
+			pendingState.store(2, std::memory_order_release);
+			return;
+		}
+	}
+
+	// UI thread scratch, kept off the stack
+	MockingbirdSnapshot uiSnapshot;
+	KeptLog uiKept;
+
+	// Menu undo snapshots leave the sequence out: undoing a settings change
+	// restores the settings, never an older sequence
+	void filterMenuUndoJson(json_t* moduleJ) override {
+		json_t* dataJ = json_object_get(moduleJ, "data");
+		if (!dataJ)
+			return;
+		for (const char* key : {"values", "durations", "set", "tempoBpm", "swing", "logTimes", "logValues", "logEnd"})
+			json_object_del(dataJ, key);
+		json_object_set_new(dataJ, "keepSequence", json_true());
+	}
+
+	static json_t* floatArray(const float* v, int n) {
+		json_t* a = json_array();
+		for (int i = 0; i < n; i++)
+			json_array_append_new(a, json_real(v[i]));
+		return a;
+	}
+
+	json_t* dataToJson() override {
+		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "recordButtons", json_integer((int) recordButtons));
+		json_object_set_new(rootJ, "reverseButton", json_integer((int) reverseButton));
+		json_object_set_new(rootJ, "reversed", json_boolean(reversed));
+		json_object_set_new(rootJ, "direction", json_integer((int) direction));
+		json_object_set_new(rootJ, "stepsPerBar", json_integer(stepsPerBar));
+		json_object_set_new(rootJ, "slew", json_integer((int) slew));
+		json_object_set_new(rootJ, "unstepped", json_integer((int) unstepped));
+
+		// A post the audio thread hasn't taken yet is the latest state (a
+		// patch loaded with the engine stopped, say); else the snapshot
+		shapes::StepSequence& s = jsonSeq;
+		s = shapes::StepSequence();
+		const KeptLog* k = nullptr;
+		if (pendingState.load(std::memory_order_acquire) == 2) {
+			s = pending.seq;
+			if (pendingHasTake) {
+				uiKept.log = pending.log;
+				uiKept.end = pending.logEnd;
+				uiKept.have = pending.haveSources;
+				k = &uiKept;
+			}
+		}
+		else if (snapshot.read(uiSnapshot))
+			s = uiSnapshot.seq;
+		if (!k && kept.read(uiKept))
+			k = &uiKept;
+		int n = clamp(s.count, 0, shapes::kMaxSteps);
+		json_object_set_new(rootJ, "values", floatArray(s.values, n));
+		json_object_set_new(rootJ, "durations", floatArray(s.durations, n));
+		json_object_set_new(rootJ, "set", floatArray(s.set, clamp(s.setCount, 0, shapes::kMaxSet)));
+		json_object_set_new(rootJ, "tempoBpm", json_real(s.tempoBpm));
+		json_object_set_new(rootJ, "swing", json_real(s.swing));
+		if (k && k->have) {
+			int c = clamp(k->log.count, 0, shapes::kMaxEvents);
+			json_t* timesJ = json_array();
+			for (int i = 0; i < c; i++)
+				json_array_append_new(timesJ, json_real(k->log.times[i]));
+			json_object_set_new(rootJ, "logTimes", timesJ);
+			json_object_set_new(rootJ, "logValues", floatArray(k->log.values, c));
+			json_object_set_new(rootJ, "logEnd", json_real(k->end));
+		}
+		return rootJ;
+	}
+	shapes::StepSequence jsonSeq;
+
+	static int intOf(json_t* rootJ, const char* key, int lo, int hi, int fallback) {
+		json_t* j = json_object_get(rootJ, key);
+		if (!j || !json_is_integer(j))
+			return fallback;
+		int v = (int) json_integer_value(j);
+		return v >= lo && v <= hi ? v : fallback;
+	}
+
+	static double numberOf(json_t* rootJ, const char* key, double fallback) {
+		json_t* j = json_object_get(rootJ, key);
+		if (!j || !json_is_number(j))
+			return fallback;
+		double v = json_number_value(j);
+		return std::isfinite(v) ? v : fallback;
+	}
+
+	// The numbers in an array, up to max; anything else stops it there
+	static int readArray(json_t* rootJ, const char* key, double* out, int max) {
+		json_t* a = json_object_get(rootJ, key);
+		if (!a || !json_is_array(a))
+			return 0;
+		int n = std::min((int) json_array_size(a), max);
+		for (int i = 0; i < n; i++) {
+			json_t* j = json_array_get(a, i);
+			if (!j || !json_is_number(j) || !std::isfinite(json_number_value(j)))
+				return i;
+			out[i] = json_number_value(j);
+		}
+		return n;
+	}
+
+	void dataFromJson(json_t* rootJ) override {
+		recordButtons = (Buttons) intOf(rootJ, "recordButtons", 0, 1, 0);
+		reverseButton = (Buttons) intOf(rootJ, "reverseButton", 0, 1, 1);
+		json_t* j = json_object_get(rootJ, "reversed");
+		reversed = j && json_is_true(j);
+		direction = (shapes::Direction) intOf(rootJ, "direction", 0, 2, 0);
+		int spb = intOf(rootJ, "stepsPerBar", 1, 16, 16);
+		stepsPerBar = 16;
+		for (int c : kStepsPerBarChoices)
+			if (c == spb)
+				stepsPerBar = c;
+		slew = (shapes::SlewTolerance) intOf(rootJ, "slew", 0, 2, 0);
+		unstepped = (shapes::Unstepped) intOf(rootJ, "unstepped", 0, 1, 0);
+		// A menu undo step: settings only
+		j = json_object_get(rootJ, "keepSequence");
+		if (j && json_is_true(j))
+			return;
+
+		Take& t = loadTake;
+		t = Take();
+		parseSequence(rootJ, t.seq);
+		parseLog(rootJ, t);
+		// The rebuild items' sequences come from the recording
+		if (t.log.count > 0) {
+			shapes::analyze(t.log, t.logEnd, loadAnalysis);
+			if (loadAnalysis.status != shapes::AnalysisStatus::NotStepped) {
+				t.untrimmed = loadAnalysis.untrimmed;
+				t.raw = loadAnalysis.raw;
+				t.haveSources = true;
+			}
+		}
+		committed = t.seq;
+		post(nullptr, &t);
+	}
+
+	// Missing or bad data gives an empty sequence; longer arrays are cut to fit
+	void parseSequence(json_t* rootJ, shapes::StepSequence& s) {
+		std::vector<double> buf(shapes::kMaxSet);
+		s = shapes::StepSequence();
+		s.tempoBpm = std::clamp(numberOf(rootJ, "tempoBpm", 120.0), 1.0, 1000.0);
+		s.swing = clamp((float) numberOf(rootJ, "swing", 0.5), 0.5f, 0.75f);
+		int n = readArray(rootJ, "values", buf.data(), shapes::kMaxSteps);
+		for (int i = 0; i < n; i++)
+			s.values[i] = clamp((float) buf[i], -10.f, 10.f);
+		s.count = n;
+		// A step at the stored tempo stands in for a missing duration
+		float step = (float) (60.0 / (4.0 * s.tempoBpm));
+		int d = readArray(rootJ, "durations", buf.data(), n);
+		for (int i = 0; i < n; i++)
+			s.durations[i] = i < d && buf[i] > 0.0 ? (float) std::min(buf[i], 3600.0) : step;
+		// Re-added one by one, so the set is sorted and spaced as edits expect
+		int m = readArray(rootJ, "set", buf.data(), shapes::kMaxSet);
+		if (m == 0)
+			shapes::resetMatchingSet(s);
+		for (int i = 0; i < m; i++)
+			shapes::addToSet(s, clamp((float) buf[i], -10.f, 10.f));
+	}
+
+	// A log whose times run backward or past its end is dropped
+	void parseLog(json_t* rootJ, Take& t) {
+		std::vector<double> times(shapes::kMaxEvents), values(shapes::kMaxEvents);
+		int nt = readArray(rootJ, "logTimes", times.data(), shapes::kMaxEvents);
+		int nv = readArray(rootJ, "logValues", values.data(), shapes::kMaxEvents);
+		int n = std::min(nt, nv);
+		double end = numberOf(rootJ, "logEnd", n > 0 ? times[n - 1] : 0.0);
+		for (int i = 0; i < n; i++) {
+			if (times[i] < 0.0 || (i > 0 && times[i] < times[i - 1]))
+				return;
+		}
+		if (n > 0 && end < times[n - 1])
+			end = times[n - 1];
+		for (int i = 0; i < n; i++) {
+			t.log.times[i] = times[i];
+			t.log.values[i] = clamp((float) values[i], -10.f, 10.f);
+		}
+		t.log.count = n;
+		t.logEnd = end;
+	}
+};
+
+// Two sequences that play and edit the same
+static bool sameSequence(const shapes::StepSequence& a, const shapes::StepSequence& b) {
+	if (a.count != b.count || a.setCount != b.setCount || a.tempoBpm != b.tempoBpm || a.swing != b.swing)
+		return false;
+	int n = clamp(a.count, 0, shapes::kMaxSteps);
+	for (int i = 0; i < n; i++)
+		if (a.values[i] != b.values[i] || a.durations[i] != b.durations[i])
+			return false;
+	int m = clamp(a.setCount, 0, shapes::kMaxSet);
+	for (int i = 0; i < m; i++)
+		if (a.set[i] != b.set[i])
+			return false;
+	return true;
+}
+
+// The whole sequence before and after a run of changes
+struct SequenceChangeAction : history::ModuleAction {
+	shapes::StepSequence before, after;
+	void apply(const shapes::StepSequence& s) {
+		Mockingbird* m = dynamic_cast<Mockingbird*>(APP->engine->getModule(moduleId));
+		if (!m)
+			return;
+		// Set first, so the change it causes isn't pushed again
+		m->committed = s;
+		m->post(&s, nullptr);
+	}
+	void undo() override {
+		apply(before);
+	}
+	void redo() override {
+		apply(after);
+	}
+};
+
+// Placeholder until the display is drawn
+struct MockingbirdDisplay : shapeui::Screen {
+	void drawScreen(NVGcontext* vg) override {}
+};
+
+struct MockingbirdWidget : ModuleWidget {
+	uint32_t seenSerial = 0;
+	uint32_t seenStatus = 0;
+	double changedAt = 0.0;
+	bool settling = false;
+
+	MockingbirdWidget(Mockingbird* module) {
+		setModule(module);
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Mockingbird.svg")));
+		if (module) {
+			seenSerial = module->changeSerial.load();
+			seenStatus = module->statusSerial.load();
+		}
+
+		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
+		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
+		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+
+		MockingbirdDisplay* display = createWidget<MockingbirdDisplay>(mm2px(Vec(18.8, 14.0)));
+		display->box.size = mm2px(Vec(64.0, 48.0));
+		addChild(display);
+
+		const float c1 = 10.16f, c2 = 30.48f, c3 = 50.80f, c4 = 71.12f, c5 = 91.44f;
+		const float r1 = 72.f, r2 = 86.f, r3 = 100.f, r4 = 114.f;
+		using M = Mockingbird;
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c1, r1)), module, M::CV_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c2, r1)), module, M::TRIG_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(c3, r1)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c4, r1)), module, M::RECORD_INPUT));
+		addParam(createParamCentered<CKSSThree>(mm2px(Vec(c5, r1)), module, M::CLOCK_PARAM));
+
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(c1, r2)), module, M::TEMPO_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(c2, r2)), module, M::RESET_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c3, r2)), module, M::RESET_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(c4, r2)), module, M::REVERSE_PARAM, M::REVERSE_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c5, r2)), module, M::REVERSE_INPUT));
+
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(c1, r3)), module, M::SELECT_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(c2, r3)), module, M::EDIT_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(c3, r3)), module, M::DOWN_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(c4, r3)), module, M::UP_PARAM));
+		addParam(createParamCentered<CKSSThree>(mm2px(Vec(c5, r3)), module, M::MODE_PARAM));
+
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(c1, r4)), module, M::SHIFT_LEFT_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(c2, r4)), module, M::SHIFT_RIGHT_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(c3, r4)), module, M::END_PARAM));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(c4, r4)), module, M::TRIG_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(c5, r4)), module, M::MAIN_OUTPUT));
+	}
+
+	void step() override {
+		ModuleWidget::step();
+		Mockingbird* m = getModule<Mockingbird>();
+		if (!m)
+			return;
+		double now = system::getTime();
+		showStatus(m, now);
+
+		// A run of changes becomes one history step once it has settled
+		uint32_t serial = m->changeSerial.load(std::memory_order_acquire);
+		if (serial != seenSerial) {
+			seenSerial = serial;
+			changedAt = now;
+			settling = true;
+		}
+		if (!settling || now - changedAt < kHistorySeconds)
+			return;
+		// Wait for a post to land and for a snapshot that includes the change
+		if (m->pendingState.load(std::memory_order_acquire) != 0)
+			return;
+		MockingbirdSnapshot& snap = m->uiSnapshot;
+		if (!m->snapshot.read(snap) || snap.serial != serial)
+			return;
+		settling = false;
+		if (sameSequence(snap.seq, m->committed))
+			return;
+		SequenceChangeAction* h = new SequenceChangeAction;
+		h->name = "edit Mockingbird sequence";
+		h->moduleId = m->id;
+		h->before = m->committed;
+		h->after = snap.seq;
+		m->committed = snap.seq;
+		APP->history->push(h);
+	}
+
+	// The audio thread's analysis results, as footer text
+	void showStatus(Mockingbird* m, double now) {
+		uint32_t s = m->statusSerial.load(std::memory_order_acquire);
+		if (s == seenStatus)
+			return;
+		seenStatus = s;
+		int loop = m->statusLoop.load(std::memory_order_relaxed);
+		int swing = m->statusSwing.load(std::memory_order_relaxed);
+		// A step is a 16th by definition, so the grid is always 1/16
+		std::string swingText = swing != 50 ? string::f(" SWING %d%%", swing) : "";
+		std::string text;
+		switch ((StatusCode) m->statusCode.load(std::memory_order_relaxed)) {
+			case StatusCode::NotStepped: text = "NOT STEPPED"; break;
+			case StatusCode::Full: text = "FULL"; break;
+			case StatusCode::NoClock: text = "NO CLOCK FOUND"; break;
+			case StatusCode::Loop: text = string::f("LOOP %d", loop) + swingText; break;
+			case StatusCode::Grid: text = "GRID 1/16" + swingText; break;
+			default: return;
+		}
+		m->message.set(text, now + kMessageSeconds);
+	}
+
+	void appendContextMenu(Menu* menu) override {
+		Mockingbird* module = getModule<Mockingbird>();
+		if (!module)
+			return;
+		using M = Mockingbird;
+
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createIndexSubmenuItem("Record buttons", {"Latch", "Press"},
+			[=]() { return (int) module->recordButtons; },
+			[=](int i) {
+				withMenuUndo(module, "set record buttons", [=]() { module->recordButtons = (M::Buttons) i; });
+			}));
+		menu->addChild(createIndexSubmenuItem("Reverse button", {"Latch", "Press"},
+			[=]() { return (int) module->reverseButton; },
+			[=](int i) {
+				// Switching starts forward, rather than in a state left over from Latch
+				if (i == (int) module->reverseButton)
+					return;
+				withMenuUndo(module, "set reverse button", [=]() {
+					module->reverseButton = (M::Buttons) i;
+					module->reversed = false;
+				});
+			}));
+		menu->addChild(createIndexSubmenuItem("Direction", {"Forward", "Ping-pong", "Random"},
+			[=]() { return (int) module->direction; },
+			[=](int i) {
+				withMenuUndo(module, "set direction", [=]() { module->direction = (shapes::Direction) i; });
+			}));
+		std::vector<std::string> spbNames;
+		for (int c : kStepsPerBarChoices)
+			spbNames.push_back(string::f("%d", c));
+		menu->addChild(createIndexSubmenuItem("Steps per bar", spbNames,
+			[=]() {
+				for (int i = 0; i < (int) LENGTHOF(kStepsPerBarChoices); i++)
+					if (kStepsPerBarChoices[i] == module->stepsPerBar)
+						return i;
+				return 0;
+			},
+			[=](int i) {
+				withMenuUndo(module, "set steps per bar", [=]() { module->stepsPerBar = kStepsPerBarChoices[i]; });
+			}));
+		menu->addChild(createIndexSubmenuItem("Slew tolerance", {"Short (2 ms)", "Medium (10 ms)", "Long (40 ms)"},
+			[=]() { return (int) module->slew; },
+			[=](int i) {
+				withMenuUndo(module, "set slew tolerance", [=]() { module->slew = (shapes::SlewTolerance) i; });
+			}));
+		menu->addChild(createIndexSubmenuItem("Unstepped input", {"Sample on clock", "Ignore"},
+			[=]() { return (int) module->unstepped; },
+			[=](int i) {
+				withMenuUndo(module, "set unstepped input", [=]() { module->unstepped = (shapes::Unstepped) i; });
+			}));
+
+		MockingbirdSnapshot& snap = module->uiSnapshot;
+		bool known = module->snapshot.read(snap);
+		bool hasSeq = known && !snap.seq.empty();
+		menu->addChild(new MenuSeparator);
+		// INT at the recorded step rate: a recorded step is a 16th at seq.tempoBpm
+		double recordedBpm = hasSeq ? snap.seq.tempoBpm : 120.0;
+		menu->addChild(createMenuItem("Set tempo from recording", "", [=]() {
+			double stepSeconds = 60.0 / (4.0 * recordedBpm);
+			double bpm = 240.0 / (module->stepsPerBar * stepSeconds);
+			withMenuUndo(module, "set tempo from recording", [=]() {
+				module->params[M::TEMPO_PARAM].setValue(clamp((float) bpm, shapeui::kMinBpm, shapeui::kMaxBpm));
+			});
+		}, !hasSeq));
+		// The sequence changes as history steps of their own (see the widget's step())
+		menu->addChild(createMenuItem("Undo loop trim", "", [=]() { module->rebuildRequest.store(1); },
+			!(known && snap.haveSources)));
+		menu->addChild(createMenuItem("Use raw detection", "", [=]() { module->rebuildRequest.store(2); },
+			!(known && snap.haveSources)));
+		menu->addChild(createMenuItem("Undo", "", [=]() { module->undoRequest.store(true); },
+			!(known && snap.haveUndo)));
+	}
+};
+
+Model* modelMockingbird = createModel<Mockingbird, MockingbirdWidget>("Mockingbird");

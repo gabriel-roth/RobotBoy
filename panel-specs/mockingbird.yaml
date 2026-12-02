@@ -3,6 +3,8 @@
 # 20 HP. SCREEN is 4:3 (64 x 48). Five columns x four rows, each label 7 mm below its control.
 # RECORD and REVERSE are lit buttons: an LEDBezel param with a light at the same spot.
 # CLOCK and MODE are three-position switches (CKSSThree).
+# Regenerate with (see panel-specs/README.md for setup):
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/mockingbird.yaml --out res/Mockingbird.svg
 slug: Mockingbird
 name: MOCKINGBIRD
 hp: 20

@@ -3,6 +3,7 @@
 #include <cassert>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 #include <vector>
 
@@ -305,6 +306,23 @@ static void clampOnShrink() {
 	assert(p.process(small, in).step <= 1);
 }
 
+// The module clamps the player on every sequence swap-in
+static void stateSwapClampsSelection() {
+	StepPlayer p;
+	StepSequence big = makeSeq(256);
+	PlayerInput in = base(ClockMode::Internal);
+	in.internalTick = true;
+	for (int i = 0; i < 200; i++)
+		p.process(big, in);
+	assert(p.step() == 200);
+	p.clampTo(16);
+	StepSequence s = makeSeq(16);
+	auto o = p.process(s, in);
+	assert(o.step < 16);
+	in.internalTick = false;
+	assert(p.process(s, in).step < 16);
+}
+
 static void zeroStepsIsSafe() {
 	StepPlayer p;
 	StepSequence s;
@@ -343,6 +361,7 @@ int main() {
 	pingPongTwoSteps();
 	randomNeverRepeats();
 	singleStep();
+	stateSwapClampsSelection();
 	clampOnShrink();
 	zeroStepsIsSafe();
 	std::puts("test_step_player: ok");
