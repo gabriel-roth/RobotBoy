@@ -1099,6 +1099,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 			s.durations[i] = 0.125f;
 		}
 		shapes::resetMatchingSet(s);
+		snap.length = 16;
 		snap.selection = 4;
 		snap.playhead = 9;
 		havePreview = true;
@@ -1117,6 +1118,15 @@ struct MockingbirdDisplay : shapeui::Screen {
 			case shapes::EditMode::Continuous: return "CONT";
 			case shapes::EditMode::Matching: return "MATCH";
 			default: return "CHROM";
+		}
+	}
+
+	static const char* directionName(int d) {
+		switch (d) {
+			case 1: return "PING";
+			case 2: return "RAND";
+			case 3: return "REV";
+			default: return "FWD";
 		}
 	}
 
@@ -1211,18 +1221,43 @@ struct MockingbirdDisplay : shapeui::Screen {
 			}
 			nvgRect(vg, gx + slotW * (i + 0.5f) - 0.5f * colW, top, colW, bottom - top);
 		};
-		nvgBeginPath(vg);
-		for (int i = 0; i < shown; i++)
-			if (first + i != sel)
-				column(i);
-		NVGcolor rest = rec ? recColor() : nvgTransRGBAf(shapeui::inkColor(), 0.55f);
-		nvgFillColor(vg, shapeui::screenColor(rest));
-		nvgFill(vg);
-		if (sel >= first && sel < first + shown) {
+		// Playback in blue: the steps played, then the rest dimmed; recording in pink
+		const NVGcolor white = nvgRGB(0xff, 0xff, 0xff);
+		const NVGcolor blue = nvgRGB(0x5f, 0xb4, 0xff);
+		int length = (s.length > 0) ? std::min(s.length, count) : count;
+		if (rec) {
 			nvgBeginPath(vg);
-			column(sel - first);
-			nvgFillColor(vg, shapeui::screenColor(shapeui::signalColor()));
+			for (int i = 0; i < shown; i++)
+				column(i);
+			nvgFillColor(vg, shapeui::screenColor(recColor()));
 			nvgFill(vg);
+		}
+		else {
+			for (int pass = 0; pass < 2; pass++) {
+				nvgBeginPath(vg);
+				for (int i = 0; i < shown; i++)
+					if (first + i != sel && (first + i < length) == (pass == 0))
+						column(i);
+				nvgFillColor(vg, shapeui::screenColor(pass == 0 ? blue : nvgTransRGBAf(blue, 0.3f)));
+				nvgFill(vg);
+			}
+			if (sel >= first && sel < first + shown) {
+				nvgBeginPath(vg);
+				column(sel - first);
+				nvgFillColor(vg, shapeui::screenColor(white));
+				nvgFill(vg);
+			}
+		}
+
+		// Empty: no text, just 16 faint column outlines on the baseline
+		if (!rec && count == 0) {
+			float w = gw / 16.f, cw = std::min(w * 0.7f, mm2px(5.f)), ch = gh * 0.5f;
+			nvgBeginPath(vg);
+			for (int i = 0; i < 16; i++)
+				nvgRect(vg, gx + w * (i + 0.5f) - 0.5f * cw, gy + gh - ch, cw, ch);
+			nvgStrokeWidth(vg, mm2px(0.15f));
+			nvgStrokeColor(vg, shapeui::screenColor(nvgTransRGBAf(shapeui::inkColor(), 0.12f)));
+			nvgStroke(vg);
 		}
 
 		// Playhead: a small marker under the playing column
@@ -1234,7 +1269,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgLineTo(vg, cx + w, ty + mm2px(1.2f));
 			nvgLineTo(vg, cx - w, ty + mm2px(1.2f));
 			nvgClosePath(vg);
-			nvgFillColor(vg, shapeui::screenColor(shapeui::inkColor()));
+			nvgFillColor(vg, shapeui::screenColor(nvgRGB(0xff, 0xff, 0xff)));
 			nvgFill(vg);
 		}
 
@@ -1244,26 +1279,28 @@ struct MockingbirdDisplay : shapeui::Screen {
 		nvgFontFaceId(vg, font->handle);
 		const float headerPx = mm2px(2.2f * kText), readoutPx = mm2px(2.6f * kText), footerPx = mm2px(2.2f * kText);
 
-		if (!rec && count == 0) {
-			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-			shapeui::fontSize(vg, readoutPx);
-			nvgFillColor(vg, shapeui::screenColor(shapeui::mutedColor()));
-			nvgText(vg, gx + 0.5f * gw, gy + 0.5f * gh, "EMPTY", nullptr);
-		}
 
-		// Header: length, clock, edit mode; Detect adds the tempo it plays at, when a grid gave one
-		std::string tempo;
-		if (!rec && count > 0 && s.clockSource == ClockSource::Detect && s.seq.grid) {
-			tempo = string::f("%.1f BPM", s.playBpm);
+		// Header: steps (played/all), clock, edit mode, direction; Detect adds its tempo and swing
+		std::string bpm, swingText;
+		if (!rec && count > 0 && s.clockSource == ClockSource::Detect) {
+			if (s.seq.grid)
+				bpm = string::f("%d BPM", (int) std::lround(s.playBpm));
 			int swing = (int) std::lround(s.seq.swing * 100.0);
 			if (swing != 50)
-				tempo += string::f(" SW %d%%", swing);
+				swingText = string::f("SW %d%%", swing);
 		}
-		const char* what = rec ? "EVENTS" : "STEPS";
-		std::string head = string::f("%d %s  %s  %s", count, what, clockName(s.clockSource), modeName(s.editMode));
-		float room = gw - shapeui::textWidth(headerPx, tempo.size()) - mm2px(1.5f);
-		if (shapeui::textWidth(headerPx, head.size()) > room)
-			head = string::f("%d  %s  %s", count, clockName(s.clockSource), modeName(s.editMode));
+		std::string steps = (!rec && length < count) ? string::f("%d/%d STEPS", length, count) : string::f("%d %s", count, rec ? "EVENTS" : "STEPS");
+		std::string head = string::f("%s  %s  %s  %s", steps.c_str(), clockName(s.clockSource), modeName(s.editMode), directionName(s.direction));
+		std::string tempo = bpm.empty() ? swingText : (swingText.empty() ? bpm : bpm + " " + swingText);
+		auto fits = [&](const std::string& tx) {
+			return shapeui::textWidth(headerPx, head.size() + 2 + tx.size()) <= gw;
+		};
+		if (!fits(tempo))
+			tempo = swingText;
+		if (!fits(tempo))
+			tempo.clear();
+		if (!fits(tempo))
+			head = string::f("%s  %s  %s", steps.c_str(), clockName(s.clockSource), modeName(s.editMode));
 		shapeui::fontSize(vg, headerPx);
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
 		nvgFillColor(vg, shapeui::screenColor(shapeui::playTextColor()));
