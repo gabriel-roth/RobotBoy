@@ -130,6 +130,7 @@ struct Vespid : Module {
 	void onReset(const ResetEvent& e) override {
 		Module::onReset(e);
 		pool.resetAll();
+		seedNoise.reset();   // reproducible renders after a reset
 	}
 
 	// Called at ~2.5 ms intervals: reads params/CVs, updates per-voice

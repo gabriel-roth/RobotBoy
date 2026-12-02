@@ -480,7 +480,7 @@ static double zcFreq(const std::vector<float>& y, int a, int b, float fs) {
     int first = -1, last = -1, count = 0;
     for (int i = a + 1; i < b; ++i)
         if (y[i - 1] - mean <= 0 && y[i] - mean > 0) {
-            // linear interpolation of the crossing
+            // count the crossing (sample index, no interpolation)
             if (first < 0) first = i;
             last = i; ++count;
         }
@@ -489,14 +489,14 @@ static double zcFreq(const std::vector<float>& y, int a, int b, float fs) {
 
 // Small-signal gain (dB, host-volts in -> makeup'd LP out) of the new British
 // core at probe fp: the core at 192 kHz with the module's drive-0 staging.
-static double britishNewGainDb(float fc, float res, float fp) {
+static double britishNewGainDb(float fc, float res, float fp, float dur = 0.4f) {
     const wasp::ModeConfig& m = wasp::kBritishNew;
     wasp::WaspFilter w; w.setSampleRate(kFsInt); w.setMode(m); w.reset();
     wasp::BritishNewControls bn = wasp::britishNewControls(fc, res);
     float g = std::tan(kPi * bn.fcInt / kFsInt);
     wasp::H1Coeffs h1 = wasp::computeH1(bn.rhoH1, kFsInt);
     const float amp = 0.01f;   // host volts: -54 dB re 5 V, small-signal even at +34 dB
-    const int n = (int)(kFsInt * 0.4f), n0 = (int)(kFsInt * 0.25f);
+    const int n = (int)(kFsInt * dur), n0 = (int)(kFsInt * (dur - 0.15f));
     double acc = 0;
     for (int i = 0; i < n; ++i) {
         float x = amp * std::sin(2.f * kPi * fp * (float)i / kFsInt);
@@ -520,6 +520,48 @@ static void test_british_new_taper() {
         peak = std::max(peak, britishNewGainDb(1000.f, 0.9f, fp));
     snprintf(buf, sizeof(buf), "res 0.9 peak %.2f dB above passband (want 26.8 +/-1.5)", peak - pass);
     report(withinDb(peak - pass, 26.8, 1.5), "res 0.9 peak 26.8 +/-1.5 dB", buf);
+    double peak0 = -999;
+    for (float fp = 300.f; fp <= 1500.f; fp *= 1.05f)
+        peak0 = std::max(peak0, britishNewGainDb(1000.f, 0.f, fp));
+    snprintf(buf, sizeof(buf), "res 0 peak %.2f dB above passband (want <= +0.5)", peak0 - pass);
+    report(peak0 - pass <= 0.5, "res 0 has no resonant peak (<= +0.5 dB)", buf);
+    double peak100 = -999;
+    for (float fp = 94.f; fp <= 106.f; fp += 0.25f)
+        peak100 = std::max(peak100, britishNewGainDb(100.f, 0.9f, fp, 1.2f));
+    snprintf(buf, sizeof(buf), "fc 100 res 0.9 peak %.2f dB (want >= 22.5)", peak100);
+    report(peak100 >= 22.5, "res 0.9 resonance holds at fc 100 Hz (>= 22.5 dB)", buf);
+}
+
+// Open filter (fc 10 kHz, res 0), 240 Hz sine at -6 dBFS (2.5 V peak), module
+// drive-0 staging: THD (h2..h7) of the makeup'd LP. The reference reads 5.5%;
+// the clip onset is steep, so this guards the inGain/vHi choice.
+static void test_british_new_open_thd() {
+    printf("\n12b. New British open-filter THD at -6 dBFS (240 Hz sine)\n");
+    const wasp::ModeConfig& m = wasp::kBritishNew;
+    wasp::WaspFilter w; w.setSampleRate(kFsInt); w.setMode(m); w.reset();
+    wasp::BritishNewControls bn = wasp::britishNewControls(10000.f, 0.f);
+    float g = std::tan(kPi * bn.fcInt / kFsInt);
+    wasp::H1Coeffs h1 = wasp::computeH1(bn.rhoH1, kFsInt);
+    const float f0 = 240.f;
+    const int nSettle = (int)(kFsInt * 0.25f), nMeas = 800 * 24;   // 24 whole periods
+    std::vector<double> y(nMeas);
+    for (int i = 0; i < nSettle + nMeas; ++i) {
+        float x = 2.5f * std::sin(2.f * kPi * f0 * (float)i / kFsInt);
+        float lp = w.process(x * 2.f * m.inGain, g, h1, bn.kC2).lp * m.makeup;
+        if (i >= nSettle) y[i - nSettle] = lp;
+    }
+    double hm[8] = {};
+    for (int h = 1; h <= 7; ++h) {
+        double re = 0, im = 0, wf = 2.0 * M_PI * h * f0 / kFsInt;
+        for (int i = 0; i < nMeas; ++i) { re += y[i] * std::cos(wf * i); im += y[i] * std::sin(wf * i); }
+        hm[h] = std::sqrt(re * re + im * im);
+    }
+    double hs = 0;
+    for (int h = 2; h <= 7; ++h) hs += hm[h] * hm[h];
+    double thd = 100.0 * std::sqrt(hs) / hm[1];
+    char buf[96];
+    snprintf(buf, sizeof(buf), "THD %.2f%% (want <= 11%%)", thd);
+    report(thd <= 11.0, "open-filter THD at -6 dBFS <= 11%", buf);
 }
 
 static void test_british_new_selfosc() {
@@ -538,6 +580,7 @@ static void test_british_new_selfosc() {
                  fsHost / 1000.f, rms, f, cents);
         printf("        %s\n", buf);
         report(rms > 0.01, "res 1.0 self-oscillates within 2 s from silence", buf);
+        report(rms >= 0.2 && rms <= 0.9, "res 1.0 level within [0.2, 0.9] V rms", buf);
         report(std::fabs(cents) <= 10.0, "res 1.0 oscillation within 10 cents of fc", buf);
         // res 0.98: quiet after 3 s.
         std::vector<float> q = britishNewVoice(fsHost, 1000.f, [](int) { return 0.98f; }, zero, n3);
@@ -545,14 +588,22 @@ static void test_british_new_selfosc() {
         snprintf(buf, sizeof(buf), "%.1f kHz: res 0.98 rms %.3g V after 3 s (want < 1e-3)", fsHost / 1000.f, qr);
         report(qr < 1e-3, "res 0.98 does not self-oscillate", buf);
     }
-    // 100 Hz: the slowest growth; the alternating dither alone never starts it.
+    // 100 Hz (the slowest growth; the alternating dither alone never starts
+    // it) and 10 kHz: running within 3 s, level and pitch as at 1 kHz.
     const float fsHost = 48000.f;
     const int n = (int)(fsHost * 3.f);
-    std::vector<float> y = britishNewVoice(fsHost, 100.f, [](int) { return 1.f; }, [](int) { return 0.f; }, n);
-    double rms = rmsOf(y, n - (int)(fsHost * 0.5f), n);
-    char buf[128];
-    snprintf(buf, sizeof(buf), "fc 100: rms %.4f V at 3 s (want > 0.1)", rms);
-    report(rms > 0.1, "res 1.0 at fc 100 Hz self-oscillates within 3 s", buf);
+    for (float fc : {100.f, 10000.f}) {
+        std::vector<float> y = britishNewVoice(fsHost, fc, [](int) { return 1.f; }, [](int) { return 0.f; }, n);
+        int a = n - (int)(fsHost * 0.5f);
+        double rms = rmsOf(y, a, n);
+        double f = zcFreq(y, a, n, fsHost);
+        double cents = f > 0 ? 1200.0 * std::log2(f / fc) : 9999.0;
+        char buf[128];
+        snprintf(buf, sizeof(buf), "fc %.0f: rms %.4f V at 3 s, %.2f Hz = %+.1f cents", fc, rms, f, cents);
+        printf("        %s\n", buf);
+        report(rms >= 0.2 && rms <= 0.9, "res 1.0 self-oscillates, level within [0.2, 0.9] V rms", buf);
+        report(std::fabs(cents) <= 10.0, "res 1.0 oscillation within 10 cents of fc", buf);
+    }
 }
 
 static void test_british_new_res_sweep() {
@@ -586,6 +637,7 @@ int main() {
     test_mode_input_staging();
     test_selfosc_onset();
     test_british_new_taper();
+    test_british_new_open_thd();
     test_british_new_selfosc();
     test_british_new_res_sweep();
     printf("\n=================================\n");

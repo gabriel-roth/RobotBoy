@@ -138,7 +138,9 @@ inline H1Jw h1AtJw(float rho, float w) {
 // keeps res 0.98 below -89 dBFS at every cutoff.
 constexpr float kSeedNoiseV = 1e-5f;
 struct SeedNoise {
-	uint32_t s = 0x2545F491u;
+	static constexpr uint32_t kSeed = 0x2545F491u;
+	uint32_t s = kSeed;
+	void reset() { s = kSeed; }
 	float next() {
 		s = s * 1664525u + 1013904223u;
 		return (s & 0x80000000u) ? kSeedNoiseV : -kSeedNoiseV;
