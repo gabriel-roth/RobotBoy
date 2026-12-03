@@ -67,6 +67,7 @@ extern "C" json_t* settingsToJson() {
 	json_object_set_new(rootJ, "lucarneRetoursColorScheme",
 		json_string(lucarne::scheme(lucarneDefaultScheme[kSlotRetours]).id));
 	json_object_set_new(rootJ, "mockingbirdColorBlind", json_boolean(mockingbirdColorBlind));
+	json_object_set_new(rootJ, "mockingbirdScaleSlack", json_real(mockingbirdScaleSlack));
 	return rootJ;
 }
 
@@ -76,5 +77,7 @@ extern "C" void settingsFromJson(json_t* rootJ) {
 	lucarneDefaultScheme[kSlotRetours] = lucarne::schemeFromPatch(
 		json_string_value(json_object_get(rootJ, "lucarneRetoursColorScheme")));
 	mockingbirdColorBlind = json_is_true(json_object_get(rootJ, "mockingbirdColorBlind"));
+	if (json_t* j = json_object_get(rootJ, "mockingbirdScaleSlack"))
+		mockingbirdScaleSlack = std::clamp((float) json_number_value(j), 1.f, 3.f);
 }
 #endif

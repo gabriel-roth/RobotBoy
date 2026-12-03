@@ -57,10 +57,40 @@ static void range() {
 	assert(near(b.lo, 0.5f) && near(b.hi, 1.5f));
 }
 
+static ViewRange vr(float lo, float hi) {
+	ViewRange r;
+	r.lo = lo;
+	r.hi = hi;
+	return r;
+}
+
+// The shown scale only moves when the values leave it or fill too little of it
+static void sticky() {
+	// Slack 1: always the values' own range
+	ViewRange r = stickyRange(vr(-5, 5), true, vr(0, 1), 1.f);
+	assert(near(r.lo, 0) && near(r.hi, 1));
+	// No scale yet: the values' range widened by the slack about its middle
+	r = stickyRange(vr(0, 0), false, vr(0, 2), 1.5f);
+	assert(near(r.lo, -0.5f) && near(r.hi, 2.5f));
+	// Inside the shown scale and filling enough of it: unchanged
+	r = stickyRange(vr(-0.5f, 2.5f), true, vr(0.2f, 1.8f), 1.5f);
+	assert(near(r.lo, -0.5f) && near(r.hi, 2.5f));
+	// Leaving it: the new range widened by the slack
+	r = stickyRange(vr(-0.5f, 2.5f), true, vr(0, 4), 1.5f);
+	assert(near(r.lo, -1) && near(r.hi, 5));
+	// Filling less than 1 / slack^2 of it: zooms in
+	r = stickyRange(vr(-10, 10), true, vr(0, 2), 1.5f);
+	assert(near(r.lo, -0.5f) && near(r.hi, 2.5f));
+	// Just over 1 / slack^2: kept
+	r = stickyRange(vr(-1, 3.4f), true, vr(0, 2), 1.5f);
+	assert(near(r.lo, -1) && near(r.hi, 3.4f));
+}
+
 int main() {
 	paging();
 	recent();
 	range();
+	sticky();
 	printf("test_step_view ok\n");
 	return 0;
 }

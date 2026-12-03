@@ -52,4 +52,22 @@ inline ViewRange viewRange(const float* v, int n) {
 	return r;
 }
 
+// The scale a display shows, sticky so edits don't rescale it at every step.
+// need is the values' own range (viewRange). The shown range is kept while it
+// holds need and need fills at least 1 / slack^2 of it; otherwise it becomes
+// need widened by slack about its middle, leaving room to edit before the
+// next change. slack 1 always shows need.
+inline ViewRange stickyRange(ViewRange shown, bool haveShown, ViewRange need, float slack) {
+	slack = std::max(slack, 1.f);
+	float needSpan = need.hi - need.lo;
+	if (haveShown && shown.lo <= need.lo && shown.hi >= need.hi
+		&& shown.hi - shown.lo <= needSpan * slack * slack * 1.0001f)
+		return shown;
+	float mid = 0.5f * (need.lo + need.hi), half = 0.5f * needSpan * slack;
+	ViewRange r;
+	r.lo = mid - half;
+	r.hi = mid + half;
+	return r;
+}
+
 }  // namespace shapes

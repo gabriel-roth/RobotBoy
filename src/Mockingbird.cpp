@@ -22,6 +22,11 @@
 
 // Color-blind mode, for every Mockingbird: kept in Rack's settings.json
 bool mockingbirdColorBlind = false;
+// How much the display's scale sticks while values change (shapes::stickyRange's
+// slack; 1 rescales at every change). For tuning: menu "Scale slack", kept in
+// Rack's settings.json.
+float mockingbirdScaleSlack = 1.5f;
+static const float kScaleSlackChoices[] = {1.f, 1.25f, 1.5f, 2.f, 3.f};
 
 // Mockingbird: records stepped CV and plays it back as an editable step
 // sequencer.
@@ -1898,6 +1903,9 @@ struct MockingbirdDisplay : shapeui::Screen {
 	MockingbirdSnapshot snap;
 	bool havePreview = false;
 	static constexpr float kText = shapeui::kTextScale;
+	// The playback scale shown, kept between frames (see stickyRange)
+	shapes::ViewRange shownRange;
+	bool haveShownRange = false;
 	// The flash: the serial last seen (the first read only takes it, so a
 	// display made later doesn't flash an old loop) and when it changed
 	uint32_t seenFlash = 0;
@@ -2002,6 +2010,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 			shown = clamp(s.recShown, 0, shapes::kViewSteps);
 			vals = s.recValues;
 			r = shapes::viewRange(vals, shown);
+			haveShownRange = false;
 		}
 		else {
 			count = clamp(s.seq.count, 0, shapes::kMaxSteps);
@@ -2009,8 +2018,11 @@ struct MockingbirdDisplay : shapeui::Screen {
 			first = shapes::viewStart(count, sel);
 			shown = std::min(count - first, shapes::kViewSteps);
 			vals = s.seq.values + first;
-			// The whole sequence's range, so pages share a scale
-			r = shapes::viewRange(s.seq.values, count);
+			// The whole sequence's range, so pages share a scale; it sticks
+			// while edits stay inside it
+			r = shapes::stickyRange(shownRange, haveShownRange, shapes::viewRange(s.seq.values, count), mockingbirdScaleSlack);
+			shownRange = r;
+			haveShownRange = true;
 		}
 		float span = r.hi - r.lo;
 		auto yOf = [&](float v) {
@@ -2597,6 +2609,15 @@ struct MockingbirdWidget : ModuleWidget {
 			}));
 		// For every Mockingbird, kept in Rack's settings rather than the patch
 		menu->addChild(createBoolPtrMenuItem("Color-blind mode", "", &mockingbirdColorBlind));
+		// For tuning how often the display rescales; every Mockingbird, in Rack's settings
+		menu->addChild(createIndexSubmenuItem("Scale slack", {"1 (rescale every change)", "1.25", "1.5", "2", "3"},
+			[=]() {
+				for (int i = 0; i < (int) LENGTHOF(kScaleSlackChoices); i++)
+					if (mockingbirdScaleSlack == kScaleSlackChoices[i])
+						return i;
+				return 2;
+			},
+			[=](int i) { mockingbirdScaleSlack = kScaleSlackChoices[i]; }));
 
 		MockingbirdSnapshot& snap = module->uiSnapshot;
 		bool known = module->snapshot.read(snap);
