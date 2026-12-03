@@ -37,8 +37,11 @@ void addToSet(StepSequence& s, float v);
 float quantizeSemitone(float v);
 // One step of an up/down button press; dir is -1 or +1. Clamped to +-10 V.
 float nudge(const StepSequence& s, float v, int dir, EditMode mode);
-// Knob edit: turns is the knob travel as a fraction of full travel. Clamped to +-10 V.
-float relativeEdit(const StepSequence& s, float base, double turns, EditMode mode);
+// Knob edit: turns is the knob travel as a fraction of full travel, room the
+// travel the knob had left in that direction when the hold began. Small turns
+// move 2 V (24 set values in Matching) per full travel; the rate grows toward
+// the knob's end, which reaches +-10 V (the set's end). Clamped to +-10 V.
+float relativeEdit(const StepSequence& s, float base, double turns, double room, EditMode mode);
 // Writes step i; Continuous and Chromatic edits also grow the matching set
 void setStep(StepSequence& s, int i, float v, EditMode mode);
 // dir -1 moves step 2 to step 1, +1 the reverse; durations travel with values
@@ -60,6 +63,7 @@ struct EditKnob {
 	double sign = 1;
 	bool held = false;
 	bool moved = false;  // set by update(): knob is > 0.002 from the last write
+	double room = 1;  // set when a hold begins: turns left to the knob's end
 
 	// Drops any hold and takes knob as the new reference
 	void reference(double knob);

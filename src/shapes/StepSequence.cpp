@@ -11,6 +11,8 @@ namespace {
 constexpr float kSetGap = 0.005f;
 constexpr double kDeadband = 0.02;
 constexpr double kMoveThreshold = 0.002;
+// The least room a hold gets, so a knob near its end still edits
+constexpr double kMinRoom = 0.02;
 
 float clampV(double v) {
 	return (float) std::clamp(v, -10.0, 10.0);
@@ -28,6 +30,17 @@ int nearestIndex(const StepSequence& s, float v) {
 		}
 	}
 	return best;
+}
+
+// Distance for t turns of a hold with room turns left: rate per turn at
+// first, then a cubic on top so that t == room covers limit
+double reach(double t, double room, double rate, double limit) {
+	double lin = rate * t;
+	double excess = limit - rate * room;
+	if (excess <= 0.0)
+		return lin;
+	double u = t / room;
+	return lin + excess * u * u * u;
 }
 
 }  // namespace
@@ -96,16 +109,24 @@ float nudge(const StepSequence& s, float v, int dir, EditMode mode) {
 	return v;
 }
 
-float relativeEdit(const StepSequence& s, float base, double turns, EditMode mode) {
+float relativeEdit(const StepSequence& s, float base, double turns, double room, EditMode mode) {
+	double sign = turns < 0.0 ? -1.0 : 1.0;
+	double t = std::fabs(turns);
+	room = std::max(room, kMinRoom);
+	double b = clampV(base);
 	switch (mode) {
 		case EditMode::Continuous:
-			return clampV(base + turns * 2.0);
-		case EditMode::Chromatic:
-			return clampV(quantizeSemitone(clampV(base + turns * 2.0)));
+		case EditMode::Chromatic: {
+			double limit = sign > 0.0 ? 10.0 - b : b + 10.0;
+			float v = clampV(b + sign * reach(t, room, 2.0, limit));
+			return mode == EditMode::Chromatic ? clampV(quantizeSemitone(v)) : v;
+		}
 		case EditMode::Matching: {
 			if (s.setCount == 0)
 				return clampV(base);
-			long idx = nearestIndex(s, base) + std::lround(turns * 24.0);
+			long idx0 = nearestIndex(s, base);
+			double limit = (double) (sign > 0.0 ? s.setCount - 1 - idx0 : idx0);
+			long idx = idx0 + (long) sign * std::lround(reach(t, room, 24.0, limit));
 			idx = std::clamp(idx, 0L, (long) s.setCount - 1);
 			return clampV(s.set[idx]);
 		}
@@ -190,6 +211,8 @@ bool EditKnob::update(double knob, double& turns) {
 			return false;
 		held = true;
 		sign = d < 0 ? -1.0 : 1.0;
+		double r = std::clamp(ref, 0.0, 1.0);
+		room = std::max((sign > 0 ? 1.0 - r : r) - kDeadband, kMinRoom);
 		moved = true;  // the first write is always due
 		turns = d - sign * kDeadband;
 		return true;

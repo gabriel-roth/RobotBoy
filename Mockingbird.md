@@ -48,7 +48,7 @@ The choice between the last two is in the context menu (see [**Settings**](#sett
 ### EDIT
 
 - **SELECT:** picks the step to edit, across the whole sequence. CV adds to the knob: 10 V spans the sequence.
-- **EDIT:** turn to move the selected step’s value up or down from where it was. The scale depends on **Edit mode**: Continuous and Chromatic move 2 V (24 semitones) across the knob’s travel; Matching moves through 24 values of the matching set. Changing SELECT starts the next step from its own value. CV moves the value as turning the knob does.
+- **EDIT:** turn to move the selected step’s value up or down from where it was. Small turns move finely: in Continuous and Chromatic 2 V (24 semitones) across the knob’s travel, in Matching 24 values of the matching set. The rate speeds up toward the end of the knob’s travel, so turning all the way reaches ±10 V (the ends of the matching set), wherever the step starts. Changing SELECT starts the next step from its own value. CV moves the value as turning the knob does.
 
 ### OUT
 

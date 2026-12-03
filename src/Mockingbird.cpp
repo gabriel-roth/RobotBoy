@@ -1015,7 +1015,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 				c.holdMode = mode;
 			}
 			if (c.knob.moved) {
-				float v = shapes::relativeEdit(s, c.base, turns, mode);
+				float v = shapes::relativeEdit(s, c.base, turns, c.knob.room, mode);
 				if (v != s.values[step]) {
 					s.values[step] = v;
 					bump();
