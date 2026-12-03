@@ -2429,21 +2429,22 @@ struct MockingbirdWidget : ModuleWidget {
 
 		MockingbirdDisplay* display = createWidget<MockingbirdDisplay>(mm2px(Vec(1.5, 17.0)));
 		display->module = module;
-		display->box.size = mm2px(Vec(113.84, 39.0));
+		display->box.size = mm2px(Vec(78.0, 39.0));
 		addChild(display);
 
 		// Positions match panel-specs/mockingbird.yaml
 		using M = Mockingbird;
-		// RECORD row, SEQUENCE at its right (read in process(), the files handled in step())
+		// SEQUENCE beside the display (read in process(), the files handled off the audio thread)
+		addParam(createParamCentered<TL1105>(mm2px(Vec(90.82, 29.0)), module, M::SEQ_PREV_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(98.42, 29.0)), module, M::SEQ_SAVE_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(106.02, 29.0)), module, M::SEQ_NEXT_PARAM));
+		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(98.42, 48.5)), module, M::SEQ_DELETE_PARAM));
+		// RECORD row
 		const float rRec = 70.392f;
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(15.196, rRec)), module, M::CV_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(32.907, rRec)), module, M::TRIG_INPUT));
-		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(50.203, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(58.703, rRec)), module, M::RECORD_INPUT));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(77.579, rRec)), module, M::SEQ_PREV_PARAM));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(85.179, rRec)), module, M::SEQ_SAVE_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(92.779, rRec)), module, M::SEQ_NEXT_PARAM));
-		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(103.059, rRec)), module, M::SEQ_DELETE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(20.473, rRec)), module, M::CV_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(58.42, rRec)), module, M::TRIG_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(92.117, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(100.617, rRec)), module, M::RECORD_INPUT));
 		// PLAY row
 		const float rPlay = 92.725f;
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(10.624, rPlay)), module, M::RESET_PARAM));
