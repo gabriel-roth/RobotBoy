@@ -410,14 +410,14 @@ struct Mockingbird : Module, MenuUndoFilter {
 		configButton(SEQ_NEXT_PARAM, "Next sequence");
 		configButton(SEQ_DELETE_PARAM, "Delete sequence");
 		configInput(CV_INPUT, "CV");
-		configInput(TRIG_INPUT, "Trigger");
+		configInput(TRIG_INPUT, "Trigger in");
 		configInput(RECORD_INPUT, "Record gate");
 		configInput(RESET_INPUT, "Reset");
 		configInput(DIR_INPUT, "Direction CV");
 		configInput(LENGTH_INPUT, "Length CV");
 		configInput(SELECT_INPUT, "Select CV");
 		configInput(EDIT_INPUT, "Edit CV");
-		configOutput(TRIG_OUTPUT, "Trigger");
+		configOutput(TRIG_OUTPUT, "Trigger out");
 		configOutput(MAIN_OUTPUT, "Main");
 		// No tooltips for the lights inside buttons: hovering one shows the
 		// button's, which names its setting
@@ -1967,37 +1967,34 @@ struct MockingbirdWidget : ModuleWidget {
 
 		// Positions match panel-specs/mockingbird.yaml
 		using M = Mockingbird;
-		// RECORD row
-		const float rRec = 70.392f;
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(10.03, rRec)), module, M::CV_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(22.575, rRec)), module, M::TRIG_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(35.905, rRec)), module, M::TEMPO_PARAM));
-		addParam(createLightParamCentered<VCVLightBezelLatch<WhiteLight>>(mm2px(Vec(48.82, rRec)), module, M::DETECT_PARAM, M::DETECT_LIGHT));
-		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(60.535, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(69.035, rRec)), module, M::RECORD_INPUT));
-		// SEQUENCE: read in process(), the files handled in step()
-		addParam(createParamCentered<TL1105>(mm2px(Vec(82.745, rRec)), module, M::SEQ_PREV_PARAM));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(90.345, rRec)), module, M::SEQ_SAVE_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(97.945, rRec)), module, M::SEQ_NEXT_PARAM));
-		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(108.225, rRec)), module, M::SEQ_DELETE_PARAM));
-		// PLAY row
-		const float rPlay = 92.725f;
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(13.279, rPlay)), module, M::RESET_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(21.779, rPlay)), module, M::RESET_INPUT));
-		addParam(createLightParamCentered<VCVLightBezel<RedGreenBlueLight>>(mm2px(Vec(38.123, rPlay)), module, M::DIR_PARAM, M::DIR_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(46.623, rPlay)), module, M::DIR_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(64.167, rPlay)), module, M::LENGTH_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(74.667, rPlay)), module, M::LENGTH_INPUT));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(92.661, rPlay)), module, M::SHIFT_LEFT_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(101.361, rPlay)), module, M::SHIFT_RIGHT_PARAM));
-		// EDIT and output row
-		const float rEdit = 115.059f;
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(15.38, rEdit)), module, M::SELECT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.88, rEdit)), module, M::SELECT_INPUT));
-		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(43.775, rEdit)), module, M::EDIT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(54.275, rEdit)), module, M::EDIT_INPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(82.465, rEdit)), module, M::TRIG_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(100.91, rEdit)), module, M::MAIN_OUTPUT));
+		const float rTop = 70.392f, rMid = 92.725f, rBot = 115.059f;
+		// Top row: RECORD, TRIG OUT at its right
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(13.634, rTop)), module, M::CV_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(29.784, rTop)), module, M::TRIG_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(46.718, rTop)), module, M::TEMPO_PARAM));
+		addParam(createLightParamCentered<VCVLightBezelLatch<WhiteLight>>(mm2px(Vec(63.237, rTop)), module, M::DETECT_PARAM, M::DETECT_LIGHT));
+		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(78.556, rTop)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(87.056, rTop)), module, M::RECORD_INPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(103.206, rTop)), module, M::TRIG_OUTPUT));
+		// Middle row: PLAY (RESET, LENGTH), then EDIT
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(10.123, rMid)), module, M::RESET_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.623, rMid)), module, M::RESET_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(33.01, rMid)), module, M::LENGTH_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.51, rMid)), module, M::LENGTH_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(67.102, rMid)), module, M::SELECT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(77.602, rMid)), module, M::SELECT_INPUT));
+		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(93.621, rMid)), module, M::EDIT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(104.121, rMid)), module, M::EDIT_INPUT));
+		// Bottom row: PLAY (DIRECTION, SHIFT), then SEQUENCE (read in process(), the files handled in step()) and OUT
+		addParam(createLightParamCentered<VCVLightBezel<RedGreenBlueLight>>(mm2px(Vec(10.528, rBot)), module, M::DIR_PARAM, M::DIR_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(19.028, rBot)), module, M::DIR_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(33.72, rBot)), module, M::SHIFT_LEFT_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(42.42, rBot)), module, M::SHIFT_RIGHT_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(65.705, rBot)), module, M::SEQ_PREV_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(73.305, rBot)), module, M::SEQ_SAVE_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(80.905, rBot)), module, M::SEQ_NEXT_PARAM));
+		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(91.185, rBot)), module, M::SEQ_DELETE_PARAM));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(104.562, rBot)), module, M::MAIN_OUTPUT));
 	}
 
 	void step() override {
