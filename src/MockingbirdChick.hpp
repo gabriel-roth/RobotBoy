@@ -45,17 +45,18 @@ constexpr int kCursors = kChannels * kMaxChicks;
 // Select's knob: steps 1..kSelectSteps from the Chick's first step
 constexpr int kSelectSteps = 64;
 
-// The channel colors, the same on the panel's buttons and on the display
+// The channel colors, the same on the panel's buttons and on the display:
+// eight hues washed 40% toward grey #b8b8b8
 inline NVGcolor color(int channel) {
 	static const uint8_t rgb[kChannels][3] = {
-		{0xff, 0x55, 0x55},  // red
-		{0xff, 0x9a, 0x3c},  // orange
-		{0xff, 0xe0, 0x4a},  // yellow
-		{0x7c, 0xe0, 0x5a},  // green
-		{0x34, 0xe0, 0xc0},  // teal
-		{0xa9, 0x8b, 0xff},  // violet
-		{0xff, 0x5f, 0xd8},  // magenta
-		{0xff, 0xb0, 0xb8},  // rose
+		{0xe3, 0x7d, 0x7d},  // red
+		{0xe3, 0xa6, 0x6e},  // orange
+		{0xe3, 0xd0, 0x76},  // yellow
+		{0x94, 0xd0, 0x80},  // green
+		{0x69, 0xd0, 0xbd},  // teal
+		{0xaf, 0x9d, 0xe3},  // violet
+		{0xe3, 0x83, 0xcb},  // magenta
+		{0xe3, 0xb3, 0xb8},  // rose
 	};
 	const uint8_t* c = rgb[clamp(channel, 0, kChannels - 1)];
 	return nvgRGB(c[0], c[1], c[2]);
