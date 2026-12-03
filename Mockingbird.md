@@ -36,7 +36,7 @@
 
 - **IN:** the source, ±10 V. With no sequence, and while recording, OUT follows IN.
 - **TRIGGER:** with a cable, records one step per trigger and clocks playback.
-- **RECORD:** the button or a gate starts recording a new sequence, up to 256 steps, replacing the current one; press again to stop.
+- **RECORD:** the button or a gate starts recording a new sequence, up to 256 steps, replacing the current one; press again to stop (see [**Settings**](#settings)).
 - **SEQUENCE:**
     - **SAVE** (the center button)**:** saves the steps up to LENGTH, with their timing, to the current folder. Direction, TEMPO, and settings are not saved. If a file already holds the same steps, nothing is written.
     - **‹ ›:** load the previous or next file in the current folder.
@@ -74,7 +74,7 @@ Each of Chick's eight rows is one channel:
 - **ON:** turns the channel's edit cursor on or off.
 - **SELECT:** pick a step for editing. The first Chick lets you choose steps 1 to 64; the second offers steps 9 to 72. By default, they pick 1-8 and 9-16, so you can ignore the SELECT knobs for a sequence of up to 16 steps. 
 - **EDIT:** adjusts the channel’s step just like Mockingbird’s own EDIT knob, using Mockingbird’s **Edit mode**.
-- **CV:** Edit CV, as on Mockingbird.
+- **CV:** Edit CV, as on Mockingbird, scaled by the knob beside the jack (0–100%, default 100%).
 
 Each channel has a color, and each channel’s selected step shows on Mockingbird’s display in that color. If two Chicks are connected, the first Chick's color displays on the top half of the step, and the second Chick's color displays on the bottom half. 
 
