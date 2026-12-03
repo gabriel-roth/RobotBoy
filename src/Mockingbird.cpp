@@ -425,7 +425,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		configButton(SEQ_PREV_PARAM, "Previous sequence");
 		configButton(SEQ_SAVE_PARAM, "Save sequence");
 		configButton(SEQ_NEXT_PARAM, "Next sequence");
-		configButton(SEQ_DELETE_PARAM, "Delete sequence");
+		configButton(SEQ_DELETE_PARAM, "Delete saved sequence");
 		configButton(DOUBLE_PARAM, "Double");
 		configInput(CV_INPUT, "CV");
 		configInput(TRIG_INPUT, "Trigger in");
