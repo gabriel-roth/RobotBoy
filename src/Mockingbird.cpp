@@ -122,7 +122,7 @@ struct EditCursor {
 	int armedStep = -1;
 	float armedValue = 0.f;
 	shapes::EditMode armedMode = shapes::EditMode::Chromatic;
-	shapes::Range armedRange = shapes::Range::Bipolar10;
+	shapes::Range armedRange = shapes::Range::Bipolar5;
 	double lastPos = 0.5;  // where the knob last wrote
 	bool holding = false;  // has written since the last hold ended
 	shapes::EditMode holdMode = shapes::EditMode::Chromatic;
@@ -234,7 +234,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// DIR's mode (shapes::Direction), stepped by each press; saved with the patch
 	int dirIndex = 0;
 	// EDIT's travel in Continuous and Chromatic (Matching spans the set)
-	shapes::Range editRange = shapes::Range::Bipolar10;
+	shapes::Range editRange = shapes::Range::Bipolar5;
 
 	// Audio thread: the sequence, its sources, and the menu Undo slot
 	Take cur, undoSlot, swapTemp;
@@ -525,7 +525,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		thresholdIndex = kDefaultThreshold;
 		slew = shapes::SlewTolerance::Short;
 		dirIndex = 0;
-		editRange = shapes::Range::Bipolar10;
+		editRange = shapes::Range::Bipolar5;
 	}
 
 	float cv(int input) {
@@ -1416,7 +1416,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		editModeSetting = (shapes::EditMode) intOf(rootJ, "editMode", 0, 2, (int) shapes::EditMode::Chromatic);
 		json_t* loopsJ = json_object_get(rootJ, "detectLoops");
 		detectLoops = loopsJ ? json_is_true(loopsJ) : true;
-		editRange = (shapes::Range) intOf(rootJ, "editRange", 0, (int) shapes::Range::kNumRanges - 1, (int) shapes::Range::Bipolar10);
+		editRange = (shapes::Range) intOf(rootJ, "editRange", 0, (int) shapes::Range::kNumRanges - 1, (int) shapes::Range::Bipolar5);
 		json_t* stopJ = json_object_get(rootJ, "stopAtLoop");
 		stopAtLoop = stopJ && json_is_true(stopJ);
 		json_t* detectJ = json_object_get(rootJ, "detect");
@@ -2508,7 +2508,7 @@ struct MockingbirdWidget : ModuleWidget {
 				for (int i = 0; i < 4; i++)
 					if (module->editRange == kEditRanges[i])
 						return i;
-				return 1;
+				return 0;
 			},
 			[=](int i) {
 				withMenuUndo(module, "set edit range", [=]() { module->editRange = kEditRanges[i]; });

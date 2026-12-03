@@ -93,7 +93,7 @@ Undo (Ctrl+Z) covers recordings, edits, shifts, DOUBLE and loading a file, and r
 - **Detect loops:** trims a recording to one cycle when it repeats (default on). Applies to the next recording.
 - **Stop at loop:** stops recording when the first loop is found (default off).
 - **Edit mode:** **Continuous** (any value), **Chromatic** (semitones, default) or **Matching** (only values already in the sequence, plus values set in the other modes).
-- **Edit range:** the span of EDIT’s travel in Continuous and Chromatic: ±5 V, ±10 V (default), 0–5 V or 0–10 V.
+- **Edit range:** the span of EDIT’s travel in Continuous and Chromatic: ±5 V (default), ±10 V, 0–5 V or 0–10 V.
 - **Steps per bar:** steps per bar of TEMPO with **Use internal clock**: 1, 2, 3, 4, 6, 8, 12 or 16 (default 16).
 - **Detect threshold:** the smallest jump recorded as a new step: 10 mV, 1/4, 1/2, 1 (default) or 2 semitones.
 - **Slew tolerance:** how long a slewed input may take to settle: Short (2 ms, default), Medium (10 ms) or Long (40 ms).
