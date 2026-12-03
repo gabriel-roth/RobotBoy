@@ -99,6 +99,9 @@ struct MockingbirdChick : Module {
 	// click, a typed value, a patch or preset load): Mockingbird takes it as
 	// a new reference, not an edit
 	std::atomic<bool> rereference[chick::kChannels];
+	// A value typed into an Edit knob's menu, in volts, for Mockingbird to
+	// write to the channel's step (NAN: none)
+	std::atomic<float> typedVolts[chick::kChannels];
 
 	int lightCount = 0;
 	int seenBeat = 0;
@@ -156,8 +159,11 @@ struct MockingbirdChick : Module {
 			double knob;
 			char* end = nullptr;
 			float v = std::strtof(text.c_str(), &end);
-			if (end != text.c_str() && mockingbirdKnobForVolts(host(), v, knob))
+			if (end != text.c_str() && mockingbirdKnobForVolts(host(), v, knob)) {
 				setValue((float) knob);
+				if (MockingbirdChick* m = dynamic_cast<MockingbirdChick*>(module))
+					m->typedVolts[paramId - EDIT_PARAM].store(v);
+			}
 			else
 				ParamQuantity::setDisplayValueString(text);
 			flag();
@@ -173,6 +179,7 @@ struct MockingbirdChick : Module {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		for (int i = 0; i < chick::kChannels; i++) {
 			rereference[i].store(false);
+			typedVolts[i].store(NAN);
 			std::string n = std::to_string(i + 1);
 			ParamQuantity* sel = configParam<SelectQuantity>(SELECT_PARAM + i, 1.f, (float) chick::kSelectSteps, (float) (i + 1), "Select " + n);
 			sel->snapEnabled = true;

@@ -322,6 +322,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// UI to audio thread: EDIT is being set without a turn (Initialize, a
 	// typed value, a patch or undo restoring the module)
 	std::atomic<bool> rereference{false};
+	// A value typed into EDIT's menu, in volts, for the selected step (NAN: none)
+	std::atomic<float> typedVolts{NAN};
 	// Menu requests: Undo, and the rebuilds (1 untrimmed, 2 raw)
 	std::atomic<bool> undoRequest{false};
 	std::atomic<int> rebuildRequest{0};
@@ -448,8 +450,11 @@ struct Mockingbird : Module, MenuUndoFilter {
 			double knob;
 			char* end = nullptr;
 			float v = std::strtof(text.c_str(), &end);
-			if (end != text.c_str() && mockingbirdKnobForVolts(module, v, knob))
+			if (end != text.c_str() && mockingbirdKnobForVolts(module, v, knob)) {
 				setValue((float) knob);
+				if (Mockingbird* m = dynamic_cast<Mockingbird*>(module))
+					m->typedVolts.store(v);
+			}
 			else
 				ParamQuantity::setDisplayValueString(text);
 			flag();
@@ -736,6 +741,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 				mainCursor.cvConnected = inputs[EDIT_INPUT].isConnected();
 				mainCursor.pickup.disarm();
 				mainCursor.still = 0.0;
+				typedVolts.store(NAN);
 				idleChicks(kControlBlock * (double) args.sampleTime);
 			}
 			lights[RECORD_LIGHT].setBrightness(recording ? 1.f : 0.f);
@@ -1043,6 +1049,20 @@ struct Mockingbird : Module, MenuUndoFilter {
 		}
 	}
 
+	// A value typed into a cursor's EDIT: the step takes it as the knob would
+	// (in the Edit range, on a semitone in Chromatic, the nearest set value in
+	// Matching). The knob was moved there too, so it picks up from here.
+	bool typeCursor(EditCursor& c, int step, float volts, shapes::EditMode mode) {
+		shapes::StepSequence& s = cur.seq;
+		if (step < 0 || step >= s.count || !std::isfinite(volts))
+			return false;
+		endHold(c, step, c.pos);
+		float v = shapes::valueForKnob(s, shapes::knobForValue(s, volts, mode, editLo(), editHi()), mode, editLo(), editHi());
+		shapes::setStep(s, step, v, mode);
+		bump();
+		return true;
+	}
+
 	// A cursor's EDIT: once it has passed through the step's value, the step
 	// follows the knob. True when it wrote the step.
 	bool turnCursor(EditCursor& c, int step, shapes::EditMode mode, double dt) {
@@ -1159,6 +1179,12 @@ struct Mockingbird : Module, MenuUndoFilter {
 				c.step = target;
 				changed = true;
 			}
+			MockingbirdChick* ch = chicks[i / chick::kChannels];
+			float typed = ch ? ch->typedVolts[i % chick::kChannels].exchange(NAN) : NAN;
+			if (std::isfinite(typed) && typeCursor(c, c.step, typed, mode)) {
+				chickEditCursor = i;
+				chickEditSerial++;
+			}
 			if (c.step < 0 || !mayTurn) {
 				endHold(c, c.step, c.pos);
 				c.pickup.disarm();
@@ -1175,6 +1201,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		for (int i = 0; i < chick::kCursors; i++) {
 			EditCursor& c = chickCursors[i];
 			readChickCursor(i, dt);
+			if (MockingbirdChick* ch = chicks[i / chick::kChannels])
+				ch->typedVolts[i % chick::kChannels].store(NAN);
 			if (c.step >= 0)
 				changed = true;
 			c.step = -1;
@@ -1206,6 +1234,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			lastCount = 0;
 			mainCursor.pickup.disarm();
 			mainCursor.armedStep = -1;
+			typedVolts.store(NAN);
 			idleChicks(dt);
 			return;
 		}
@@ -1242,6 +1271,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 			if (step >= 0)
 				owner[step] = (int8_t) (1 + i);
 		}
+
+		float typed = typedVolts.exchange(NAN);
+		if (std::isfinite(typed))
+			typeCursor(mainCursor, selection, typed, mode);
 
 		// EDIT, once it has passed through the step's value; a Chick on the step overrides it
 		if (owner[selection] == 0 && !notTurned && !cvChanged)
@@ -2596,7 +2629,13 @@ bool mockingbirdKnobForVolts(Module* host, float volts, double& knob) {
 	Mockingbird* m = dynamic_cast<Mockingbird*>(host);
 	if (!m || !std::isfinite(volts))
 		return false;
-	knob = shapes::knobForValue(m->uiSequence(), volts, m->editMode(), m->editLo(), m->editHi());
+	// On the value the step will take (a semitone, a set value), so the knob
+	// sits where it picks up
+	const shapes::StepSequence& s = m->uiSequence();
+	shapes::EditMode mode = m->editMode();
+	double lo = m->editLo(), hi = m->editHi();
+	float v = shapes::valueForKnob(s, shapes::knobForValue(s, volts, mode, lo, hi), mode, lo, hi);
+	knob = shapes::knobForValue(s, v, mode, lo, hi);
 	return true;
 }
 
