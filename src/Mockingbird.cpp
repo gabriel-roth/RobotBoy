@@ -1,13 +1,18 @@
 #include "plugin.hpp"
+#include "FolderAccess.hpp"
 #include "ShapeGenerator.hpp"
+#include "shapes/LyrebirdPaths.hpp"
 #include "shapes/OutputStage.hpp"
 #include "shapes/ScreenMessage.hpp"
+#include "shapes/SequenceFiles.hpp"
 #include "shapes/StepAnalysis.hpp"
 #include "shapes/StepDetector.hpp"
 #include "shapes/StepPlayer.hpp"
 #include "shapes/StepSequence.hpp"
 #include "shapes/StepView.hpp"
 #include "shapes/Timebase.hpp"
+
+#include <osdialog.h>
 
 #include <atomic>
 #include <chrono>
@@ -150,6 +155,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 		EDIT_PARAM,
 		SHIFT_LEFT_PARAM,
 		SHIFT_RIGHT_PARAM,
+		SEQ_PREV_PARAM,
+		SEQ_SAVE_PARAM,
+		SEQ_NEXT_PARAM,
+		SEQ_DELETE_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -266,6 +275,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	Take pending;
 	bool pendingHasTake = false;
 	bool pendingClearsUndo = false;  // a patch load starts without a menu Undo
+	bool pendingSavesUndo = false;  // a sequence load keeps what it replaced for the menu Undo
 	// UI to audio thread: EDIT is being set without a turn (Initialize, a
 	// typed value, a patch or undo restoring the module)
 	std::atomic<bool> rereference{false};
@@ -293,6 +303,35 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 	// Footer message: the UI writes it, the display reads it
 	shapes::ScreenMessage<kMessageChars> message;
+
+	// Saved sequences. The widget's step() does all the file work on the UI
+	// thread; process() reaches it through the requests.
+	// The folder of the last Save as; empty means the default. Saved with the patch.
+	shapes::SharedPath<1023> seqFolder;
+	// The file last loaded or saved, by stem; saved with the patch
+	shapes::SharedPath<255> currentSeq;
+	// The file the sequence matches, for the display; "" for none
+	shapes::SharedPath<255> seqTitle;
+	// SEQUENCE presses, from process()
+	std::atomic<int> seqStepRequest{0}, seqSaveRequest{0}, seqDeleteRequest{0};
+	dsp::BooleanTrigger seqPrevTrigger, seqNextTrigger, seqSaveTrigger, seqDeleteTrigger;
+	// The folder may have changed (a patch load, Save as)
+	std::atomic<bool> seqRescan{true};
+	// UI thread only: the folder's sequences, by name
+	struct SeqEntry {
+		std::string name, file;
+		shapes::StepSequence seq;
+	};
+	std::vector<SeqEntry> seqEntries;
+	std::string seqDir;
+	std::string seqDeleteArmed;
+	double seqDeleteArmedUntil = 0.0;
+	// What seqTitle was last worked out for
+	uint32_t titleSerial = ~0u;
+	int titleLength = -1;
+	bool titleStale = true;
+	// A load: the whole take, with no recording
+	Take seqLoadTake;
 
 	// LENGTH and SELECT show steps, not knob travel: the steps in use (CV
 	// included), out of the sequence's length. A typed number picks that step.
@@ -366,6 +405,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 		configParam<EditQuantity>(EDIT_PARAM, 0.f, 1.f, 0.5f, "Edit")->randomizeEnabled = false;
 		configButton(SHIFT_LEFT_PARAM, "Shift left");
 		configButton(SHIFT_RIGHT_PARAM, "Shift right");
+		configButton(SEQ_PREV_PARAM, "Previous sequence");
+		configButton(SEQ_SAVE_PARAM, "Save sequence");
+		configButton(SEQ_NEXT_PARAM, "Next sequence");
+		configButton(SEQ_DELETE_PARAM, "Delete sequence");
 		configInput(CV_INPUT, "CV");
 		configInput(TRIG_INPUT, "Trigger");
 		configInput(RECORD_INPUT, "Record gate");
@@ -483,6 +526,15 @@ struct Mockingbird : Module, MenuUndoFilter {
 		ClockSource source = clockSource(trigConnected);
 		if (dirButton.process(button(DIR_PARAM)))
 			dirIndex = (dirIndex + 1) % 4;
+		// SEQUENCE: the widget does the file work
+		if (seqPrevTrigger.process(button(SEQ_PREV_PARAM)))
+			seqStepRequest.fetch_sub(1);
+		if (seqNextTrigger.process(button(SEQ_NEXT_PARAM)))
+			seqStepRequest.fetch_add(1);
+		if (seqSaveTrigger.process(button(SEQ_SAVE_PARAM)))
+			seqSaveRequest.fetch_add(1);
+		if (seqDeleteTrigger.process(button(SEQ_DELETE_PARAM)))
+			seqDeleteRequest.fetch_add(1);
 		int dir = direction();
 
 		// RECORD: a press or rising gate starts; Latch stops on the next, Press on release
@@ -814,6 +866,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 			return;
 		bool whole = pendingHasTake;
 		if (whole) {
+			// A loaded sequence: the menu Undo brings back what it replaced
+			if (pendingSavesUndo)
+				saveUndo();
 			cur = pending;
 			if (pendingClearsUndo)
 				haveUndo = false;
@@ -963,7 +1018,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 	// UI thread: hands a sequence, or a whole take, to the audio thread. A
 	// post it hasn't taken yet is replaced (a take keeps its sources).
-	void post(const shapes::StepSequence* seq, const Take* take, bool clearsUndo = false) {
+	void post(const shapes::StepSequence* seq, const Take* take, bool clearsUndo = false, bool savesUndo = false) {
 		for (;;) {
 			int s = pendingState.load(std::memory_order_acquire);
 			if (s == 1 || s == 3) {
@@ -977,11 +1032,13 @@ struct Mockingbird : Module, MenuUndoFilter {
 				pending = *take;
 				pendingHasTake = true;
 				pendingClearsUndo = clearsUndo || (keep && pendingClearsUndo);
+				pendingSavesUndo = !pendingClearsUndo && (savesUndo || (keep && pendingSavesUndo));
 			}
 			else {
 				pending.seq = *seq;
 				pendingHasTake = keep;
 				pendingClearsUndo = keep && pendingClearsUndo;
+				pendingSavesUndo = keep && pendingSavesUndo;
 			}
 			pendingState.store(2, std::memory_order_release);
 			return;
@@ -1010,6 +1067,18 @@ struct Mockingbird : Module, MenuUndoFilter {
 		return a;
 	}
 
+	// The sequence's own data, as patches and sequence files hold it
+	static void sequenceToJson(json_t* rootJ, const shapes::StepSequence& s) {
+		int n = clamp(s.count, 0, shapes::kMaxSteps);
+		json_object_set_new(rootJ, "values", floatArray(s.values, n));
+		json_object_set_new(rootJ, "durations", floatArray(s.durations, n));
+		json_object_set_new(rootJ, "set", floatArray(s.set, clamp(s.setCount, 0, shapes::kMaxSet)));
+		json_object_set_new(rootJ, "tempoBpm", json_real(s.tempoBpm));
+		json_object_set_new(rootJ, "refBpm", json_real(s.refBpm));
+		json_object_set_new(rootJ, "swing", json_real(s.swing));
+		json_object_set_new(rootJ, "grid", json_boolean(s.grid));
+	}
+
 	json_t* dataToJson() override {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "recordButtons", json_integer((int) recordButtons));
@@ -1035,14 +1104,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 			s = uiSnapshot.seq;
 		if (!k && sources.read(uiSources))
 			k = &uiSources;
-		int n = clamp(s.count, 0, shapes::kMaxSteps);
-		json_object_set_new(rootJ, "values", floatArray(s.values, n));
-		json_object_set_new(rootJ, "durations", floatArray(s.durations, n));
-		json_object_set_new(rootJ, "set", floatArray(s.set, clamp(s.setCount, 0, shapes::kMaxSet)));
-		json_object_set_new(rootJ, "tempoBpm", json_real(s.tempoBpm));
-		json_object_set_new(rootJ, "refBpm", json_real(s.refBpm));
-		json_object_set_new(rootJ, "swing", json_real(s.swing));
-		json_object_set_new(rootJ, "grid", json_boolean(s.grid));
+		sequenceToJson(rootJ, s);
+		json_object_set_new(rootJ, "sequenceFolder", json_string(seqFolder.get().c_str()));
+		json_object_set_new(rootJ, "sequence", json_string(currentSeq.get().c_str()));
 		if (k && k->have) {
 			int c = clamp(k->log.count, 0, shapes::kMaxEvents);
 			json_t* timesJ = json_array();
@@ -1109,6 +1173,11 @@ struct Mockingbird : Module, MenuUndoFilter {
 		thresholdIndex = intOf(rootJ, "threshold", 0, (int) LENGTHOF(kThresholds) - 1, kDefaultThreshold);
 		slew = (shapes::SlewTolerance) intOf(rootJ, "slew", 0, 2, 0);
 		dirIndex = intOf(rootJ, "dir", 0, 3, 0);
+		json_t* folderJ = json_object_get(rootJ, "sequenceFolder");
+		seqFolder.set(folderJ && json_is_string(folderJ) ? json_string_value(folderJ) : "");
+		json_t* seqJ = json_object_get(rootJ, "sequence");
+		currentSeq.set(seqJ && json_is_string(seqJ) ? json_string_value(seqJ) : "");
+		seqRescan.store(true);
 		// A menu undo step: settings only
 		json_t* j = json_object_get(rootJ, "keepSequence");
 		if (j && json_is_true(j))
@@ -1183,6 +1252,259 @@ struct Mockingbird : Module, MenuUndoFilter {
 		}
 		t.log.count = n;
 		t.logEnd = end;
+	}
+
+	// Saved sequences, all on the UI thread
+
+	static std::string defaultSeqFolder() {
+		return asset::user("RobotBoy/Mockingbird");
+	}
+
+	// The saved folder if it's still there, else the default
+	std::string sequenceFolder() {
+		std::string f = seqFolder.get();
+		return !f.empty() && isFolder(f) ? f : defaultSeqFolder();
+	}
+
+	bool writeSequenceFile(const std::string& path, const shapes::StepSequence& s) {
+		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "mockingbirdSequence", json_integer(1));
+		sequenceToJson(rootJ, s);
+		char* text = json_dumps(rootJ, JSON_INDENT(2) | JSON_REAL_PRECISION(9));
+		json_decref(rootJ);
+		if (!text)
+			return false;
+		FILE* f = std::fopen(path.c_str(), "wb");
+		size_t len = std::strlen(text);
+		bool ok = f && std::fwrite(text, 1, len, f) == len;
+		ok = f && std::fclose(f) == 0 && ok;
+		std::free(text);
+		return ok;
+	}
+
+	// False for anything that isn't a sequence with steps
+	bool readSequenceFile(const std::string& path, shapes::StepSequence& s) {
+		json_error_t error;
+		json_t* rootJ = json_load_file(path.c_str(), 0, &error);
+		if (!rootJ)
+			return false;
+		bool ok = json_is_object(rootJ) && json_object_get(rootJ, "mockingbirdSequence");
+		if (ok)
+			parseSequence(rootJ, s);
+		json_decref(rootJ);
+		return ok && s.count > 0;
+	}
+
+	void scanSequences() {
+		std::string dir = sequenceFolder();
+		seqEntries.clear();
+		for (const std::string& file : shapes::sortedPresetNames(fileNames(dir))) {
+			SeqEntry e;
+			if (!readSequenceFile(system::join(dir, file), e.seq))
+				continue;
+			e.name = system::getStem(file);
+			e.file = file;
+			seqEntries.push_back(std::move(e));
+		}
+		seqDir = dir;
+		titleStale = true;
+	}
+
+	// The sequence as SAVE would keep it, from the latest snapshot; false
+	// while a recording is under way or its result is on its way
+	bool savedForm(shapes::StepSequence& out, bool& busy) {
+		busy = false;
+		if (!snapshot.read(uiSnapshot))
+			return false;
+		if (uiSnapshot.recording || uiSnapshot.analysing || pendingState.load(std::memory_order_acquire) != 0) {
+			busy = true;
+			return false;
+		}
+		out = shapes::sequenceToSave(uiSnapshot.seq, uiSnapshot.length);
+		return true;
+	}
+	shapes::StepSequence uiSaved;
+
+	// The listed file holding these steps, the current one if it does; -1 for none
+	int matchingSequence(const shapes::StepSequence& s) {
+		std::string current = currentSeq.get();
+		int first = -1;
+		for (int i = 0; i < (int) seqEntries.size(); i++) {
+			if (!shapes::sameSteps(seqEntries[i].seq, s))
+				continue;
+			if (seqEntries[i].name == current)
+				return i;
+			if (first < 0)
+				first = i;
+		}
+		return first;
+	}
+
+	int currentIndex() {
+		std::string current = currentSeq.get();
+		for (int i = 0; i < (int) seqEntries.size(); i++)
+			if (seqEntries[i].name == current)
+				return i;
+		return -1;
+	}
+
+	void showMessage(const std::string& text) {
+		message.set(text, system::getTime() + kMessageSeconds);
+	}
+
+	// Previous / Next. The folder is listed again first, so files added since show up.
+	void stepSequence(int delta) {
+		bool busy;
+		if (!savedForm(uiSaved, busy)) {
+			if (busy)
+				showMessage("RECORDING");
+			return;
+		}
+		scanSequences();
+		if (seqEntries.empty()) {
+			showMessage("NO SAVED SEQUENCES");
+			return;
+		}
+		int i = shapes::stepIndex(matchingSequence(uiSaved), currentIndex(), (int) seqEntries.size(), delta);
+		const SeqEntry& e = seqEntries[i];
+		// A whole take with no recording; every saved step plays
+		seqLoadTake = Take();
+		seqLoadTake.seq = e.seq;
+		params[LENGTH_PARAM].setValue(1.f);
+		post(nullptr, &seqLoadTake, false, true);
+		currentSeq.set(e.name);
+		seqDeleteArmed.clear();
+		message.set("", 0.0);
+		titleStale = true;
+	}
+
+	// Saves to path unless a file in the same folder already holds these
+	// steps: SAVE then just names it, and Save as (named) renames that file
+	void saveTo(std::string path, bool named) {
+		bool busy;
+		if (!savedForm(uiSaved, busy)) {
+			if (busy)
+				showMessage("RECORDING");
+			return;
+		}
+		if (uiSaved.count <= 0) {
+			showMessage("NOTHING TO SAVE");
+			return;
+		}
+		if (string::lowercase(system::getExtension(path)) != ".json")
+			path += ".json";
+		scanSequences();
+		int match = system::getDirectory(path) == seqDir ? matchingSequence(uiSaved) : -1;
+		std::string replaced;
+		if (match >= 0) {
+			const SeqEntry& m = seqEntries[match];
+			if (!named) {
+				currentSeq.set(m.name);
+				titleStale = true;
+				showMessage("ALREADY SAVED: " + m.name);
+				return;
+			}
+			if (string::lowercase(m.file) != string::lowercase(system::getFilename(path)))
+				replaced = system::join(seqDir, m.file);
+		}
+		if (!writeSequenceFile(path, uiSaved)) {
+			showMessage("SAVE FAILED");
+			return;
+		}
+		if (!replaced.empty())
+			system::remove(replaced);
+		std::string stem = system::getStem(path);
+		currentSeq.set(stem);
+		showMessage("SAVED " + stem);
+		scanSequences();
+	}
+
+	// SAVE: no dialog, the next free name in the folder
+	void quickSave() {
+		std::string dir = sequenceFolder();
+		if (!ensureDirectory(dir)) {
+			showMessage("SAVE FAILED");
+			return;
+		}
+		saveTo(system::join(dir, shapes::nextSequenceName(fileNames(dir))), false);
+	}
+
+	void saveAs() {
+		std::string dir = dialogFolder(sequenceFolder());
+		std::string name = shapes::nextSequenceName(fileNames(dir));
+		osdialog_filters* filters = osdialog_filters_parse("Mockingbird sequence:json");
+		char* path = osdialog_file(OSDIALOG_SAVE, dir.c_str(), name.c_str(), filters);
+		osdialog_filters_free(filters);
+		if (!path)
+			return;
+		std::string chosen = path;
+		std::free(path);
+		std::string folder = system::getDirectory(chosen);
+		seqFolder.set(folder == defaultSeqFolder() ? "" : folder);
+		saveTo(chosen, true);
+	}
+
+	// The first press asks for a second within kMessageSeconds; the second
+	// deletes the file holding these steps. The sequence stays.
+	void deletePress() {
+		bool busy;
+		if (!savedForm(uiSaved, busy)) {
+			if (busy)
+				showMessage("RECORDING");
+			return;
+		}
+		scanSequences();
+		int i = matchingSequence(uiSaved);
+		if (i < 0) {
+			showMessage("NO SEQUENCE TO DELETE");
+			return;
+		}
+		const SeqEntry& e = seqEntries[i];
+		double now = system::getTime();
+		if (seqDeleteArmed != e.name || now >= seqDeleteArmedUntil) {
+			seqDeleteArmed = e.name;
+			seqDeleteArmedUntil = now + kMessageSeconds;
+			showMessage("PRESS AGAIN TO DELETE");
+			return;
+		}
+		seqDeleteArmed.clear();
+		std::string name = e.name;
+		if (!system::remove(system::join(seqDir, e.file))) {
+			showMessage("DELETE FAILED");
+			return;
+		}
+		showMessage("DELETED " + name);
+		scanSequences();
+	}
+
+	// Each frame, from the widget
+	void serviceSequences() {
+		if (seqRescan.exchange(false))
+			scanSequences();
+		if (seqSaveRequest.exchange(0) > 0)
+			quickSave();
+		if (seqDeleteRequest.exchange(0) > 0)
+			deletePress();
+		// Presses on both cancel out
+		int delta = seqStepRequest.exchange(0);
+		if (delta != 0)
+			stepSequence(delta > 0 ? 1 : -1);
+		// The name on the display, worked out again only when something changed
+		bool busy;
+		if (!snapshot.read(uiSnapshot))
+			return;
+		if (!titleStale && uiSnapshot.serial == titleSerial && uiSnapshot.length == titleLength)
+			return;
+		if (!savedForm(uiSaved, busy)) {
+			if (busy)
+				seqTitle.set("");
+			return;
+		}
+		titleSerial = uiSnapshot.serial;
+		titleLength = uiSnapshot.length;
+		titleStale = false;
+		int i = uiSaved.count > 0 ? matchingSequence(uiSaved) : -1;
+		seqTitle.set(i >= 0 ? seqEntries[i].name : "");
 	}
 };
 
@@ -1585,6 +1907,17 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(statusColor, 1.f - labelAlpha)));
 			nvgText(vg, gx, fy, status, nullptr);
 		}
+		// With nothing else to say: the saved sequence these steps match, cut to fit
+		if (!rec && !status && labelAlpha < 1.f && module) {
+			std::string name = module->seqTitle.get();
+			size_t room = (size_t) std::max(0.f, (gw * 0.75f) / std::max(1.f, shapeui::textWidth(footerPx, 1)));
+			if (name.size() > room)
+				name = room > 3 ? name.substr(0, room - 3) + "..." : "";
+			if (!name.empty()) {
+				nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(shapeui::mutedColor(), 1.f - labelAlpha)));
+				nvgText(vg, gx, fy, name.c_str(), nullptr);
+			}
+		}
 		if (flashLabel) {
 			std::string loop = string::f("LOOP: %d", s.flashLoop);
 			nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(flashColor(), flash)));
@@ -1596,6 +1929,15 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgFillColor(vg, shapeui::screenColor(shapeui::timeTextColor()));
 			nvgText(vg, gx + gw, fy, page.c_str(), nullptr);
 		}
+	}
+};
+
+// DELETE: Weaver's small red button
+struct SequenceDeleteButton : app::SvgSwitch {
+	SequenceDeleteButton() {
+		momentary = true;
+		addFrame(Svg::load(asset::plugin(pluginInstance, "res/DeleteButton_0.svg")));
+		addFrame(Svg::load(asset::plugin(pluginInstance, "res/DeleteButton_1.svg")));
 	}
 };
 
@@ -1620,37 +1962,42 @@ struct MockingbirdWidget : ModuleWidget {
 
 		MockingbirdDisplay* display = createWidget<MockingbirdDisplay>(mm2px(Vec(1.5, 17.0)));
 		display->module = module;
-		display->box.size = mm2px(Vec(103.68, 39.0));
+		display->box.size = mm2px(Vec(113.84, 39.0));
 		addChild(display);
 
 		// Positions match panel-specs/mockingbird.yaml
 		using M = Mockingbird;
 		// RECORD row
 		const float rRec = 70.392f;
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(14.632, rRec)), module, M::CV_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(31.779, rRec)), module, M::TRIG_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(49.711, rRec)), module, M::TEMPO_PARAM));
-		addParam(createLightParamCentered<VCVLightBezelLatch<WhiteLight>>(mm2px(Vec(67.228, rRec)), module, M::DETECT_PARAM, M::DETECT_LIGHT));
-		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(83.545, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(92.045, rRec)), module, M::RECORD_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(10.03, rRec)), module, M::CV_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(22.575, rRec)), module, M::TRIG_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(35.905, rRec)), module, M::TEMPO_PARAM));
+		addParam(createLightParamCentered<VCVLightBezelLatch<WhiteLight>>(mm2px(Vec(48.82, rRec)), module, M::DETECT_PARAM, M::DETECT_LIGHT));
+		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(60.535, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(69.035, rRec)), module, M::RECORD_INPUT));
+		// SEQUENCE: read in process(), the files handled in step()
+		addParam(createParamCentered<TL1105>(mm2px(Vec(82.745, rRec)), module, M::SEQ_PREV_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(90.345, rRec)), module, M::SEQ_SAVE_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(97.945, rRec)), module, M::SEQ_NEXT_PARAM));
+		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(108.225, rRec)), module, M::SEQ_DELETE_PARAM));
 		// PLAY row
 		const float rPlay = 92.725f;
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(11.247, rPlay)), module, M::RESET_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(19.747, rPlay)), module, M::RESET_INPUT));
-		addParam(createLightParamCentered<VCVLightBezel<RedGreenBlueLight>>(mm2px(Vec(34.059, rPlay)), module, M::DIR_PARAM, M::DIR_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(42.559, rPlay)), module, M::DIR_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(58.071, rPlay)), module, M::LENGTH_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(68.571, rPlay)), module, M::LENGTH_INPUT));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(84.533, rPlay)), module, M::SHIFT_LEFT_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(93.233, rPlay)), module, M::SHIFT_RIGHT_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(13.279, rPlay)), module, M::RESET_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(21.779, rPlay)), module, M::RESET_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<RedGreenBlueLight>>(mm2px(Vec(38.123, rPlay)), module, M::DIR_PARAM, M::DIR_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(46.623, rPlay)), module, M::DIR_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(64.167, rPlay)), module, M::LENGTH_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(74.667, rPlay)), module, M::LENGTH_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(92.661, rPlay)), module, M::SHIFT_LEFT_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(101.361, rPlay)), module, M::SHIFT_RIGHT_PARAM));
 		// EDIT and output row
 		const float rEdit = 115.059f;
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(13.687, rEdit)), module, M::SELECT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(24.187, rEdit)), module, M::SELECT_INPUT));
-		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(40.389, rEdit)), module, M::EDIT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(50.889, rEdit)), module, M::EDIT_INPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(75.692, rEdit)), module, M::TRIG_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(92.444, rEdit)), module, M::MAIN_OUTPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(15.38, rEdit)), module, M::SELECT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.88, rEdit)), module, M::SELECT_INPUT));
+		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(43.775, rEdit)), module, M::EDIT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(54.275, rEdit)), module, M::EDIT_INPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(82.465, rEdit)), module, M::TRIG_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(100.91, rEdit)), module, M::MAIN_OUTPUT));
 	}
 
 	void step() override {
@@ -1660,6 +2007,7 @@ struct MockingbirdWidget : ModuleWidget {
 			return;
 		double now = system::getTime();
 		showStatus(m, now);
+		m->serviceSequences();
 
 		// A run of changes becomes one history step once it has settled
 		uint32_t serial = m->changeSerial.load(std::memory_order_acquire);
@@ -1788,6 +2136,8 @@ struct MockingbirdWidget : ModuleWidget {
 			!(idle && snap.haveSources)));
 		menu->addChild(createMenuItem("Undo", "", [=]() { module->undoRequest.store(true); },
 			!(idle && snap.haveUndo)));
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuItem("Save sequence as...", "", [=]() { module->saveAs(); }, !(idle && snap.seq.count > 0)));
 	}
 };
 
