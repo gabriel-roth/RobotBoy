@@ -503,7 +503,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			if (end != text.c_str() && mockingbirdKnobForVolts(module, v, knob)) {
 				setValue((float) knob);
 				if (Mockingbird* m = dynamic_cast<Mockingbird*>(module))
-					m->typedVolts.store(v);
+					m->typedVolts.store(clamp(v, -10.f, 10.f));
 			}
 			else
 				ParamQuantity::setDisplayValueString(text);
@@ -1477,10 +1477,15 @@ struct Mockingbird : Module, MenuUndoFilter {
 		shapes::StepSequence& s = jsonSeq;
 		s = shapes::StepSequence();
 		const Sources* k = nullptr;
-		if (pendingState.load(std::memory_order_acquire) == 2) {
+		// Claimed while copied, so another thread's post can't land mid-copy
+		int ready = 2;
+		if (pendingState.compare_exchange_strong(ready, 1, std::memory_order_acq_rel)) {
 			s = pending.seq;
-			if (pendingHasTake)
-				k = &pending.src;
+			if (pendingHasTake) {
+				uiSources = pending.src;
+				k = &uiSources;
+			}
+			pendingState.store(2, std::memory_order_release);
 		}
 		else if (snapshot.read(uiSnapshot))
 			s = uiSnapshot.seq;
@@ -1704,17 +1709,31 @@ struct Mockingbird : Module, MenuUndoFilter {
 		titleStale = true;
 	}
 
+	// The file work's own view of the snapshot (on MetaModule it runs on the
+	// worker, alongside GUI code that uses uiSnapshot): the latest whole
+	// read. A read that meets a write keeps the last one, which is at most a
+	// pass old, so a press is never lost to it.
+	MockingbirdSnapshot fileSnapshot, fileRead;
+	bool haveFileSnapshot = false;
+	bool readFileSnapshot() {
+		if (snapshot.read(fileRead)) {
+			fileSnapshot = fileRead;
+			haveFileSnapshot = true;
+		}
+		return haveFileSnapshot;
+	}
+
 	// The sequence as SAVE would keep it, from the latest snapshot; false
 	// while a recording is under way or its result is on its way
 	bool savedForm(shapes::StepSequence& out, bool& busy) {
 		busy = false;
-		if (!snapshot.read(uiSnapshot))
+		if (!readFileSnapshot())
 			return false;
-		if (uiSnapshot.recording || uiSnapshot.analysing || pendingState.load(std::memory_order_acquire) != 0) {
+		if (fileSnapshot.recording || fileSnapshot.analysing || pendingState.load(std::memory_order_acquire) != 0) {
 			busy = true;
 			return false;
 		}
-		out = shapes::sequenceToSave(uiSnapshot.seq, uiSnapshot.length);
+		out = shapes::sequenceToSave(fileSnapshot.seq, fileSnapshot.length);
 		return true;
 	}
 	shapes::StepSequence uiSaved;
@@ -1960,17 +1979,17 @@ struct Mockingbird : Module, MenuUndoFilter {
 			stepSequence(delta > 0 ? 1 : -1);
 		// The name on the display, worked out again only when something changed
 		bool busy;
-		if (!snapshot.read(uiSnapshot))
+		if (!readFileSnapshot())
 			return;
-		if (!titleStale && uiSnapshot.serial == titleSerial && uiSnapshot.length == titleLength)
+		if (!titleStale && fileSnapshot.serial == titleSerial && fileSnapshot.length == titleLength)
 			return;
 		if (!savedForm(uiSaved, busy)) {
 			if (busy)
 				seqTitle.set("");
 			return;
 		}
-		titleSerial = uiSnapshot.serial;
-		titleLength = uiSnapshot.length;
+		titleSerial = fileSnapshot.serial;
+		titleLength = fileSnapshot.length;
 		titleStale = false;
 		int i = uiSaved.count > 0 ? matchingSequence(uiSaved) : -1;
 		seqTitle.set(i >= 0 ? seqEntries[i].name : "");

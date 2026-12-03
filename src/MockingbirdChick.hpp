@@ -172,7 +172,7 @@ struct MockingbirdChick : Module {
 			if (end != text.c_str() && mockingbirdKnobForVolts(host(), v, knob)) {
 				setValue((float) knob);
 				if (MockingbirdChick* m = dynamic_cast<MockingbirdChick*>(module))
-					m->typedVolts[paramId - EDIT_PARAM].store(v);
+					m->typedVolts[paramId - EDIT_PARAM].store(clamp(v, -10.f, 10.f));
 			}
 			else
 				ParamQuantity::setDisplayValueString(text);
