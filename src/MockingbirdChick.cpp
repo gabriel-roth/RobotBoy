@@ -1,5 +1,7 @@
 #include "MockingbirdChick.hpp"
 
+#include <utility>
+
 // The ON button's light. Rack's RedGreenBlueLight mixes a yellow-green and a
 // cyan, not pure primaries, and adds the light over the button's grey cap:
 // both wash colors out. This one mixes pure red, green and blue and, while
@@ -30,6 +32,30 @@ struct ChickLight : ModuleLightWidget {
 	}
 };
 
+#ifdef METAMODULE
+// MetaModule's firmware turns a latching button with an RGB light into a
+// momentary one, but keeps a latching button with a one-color light: so
+// there each channel's light is one color, its own, made when the light is
+// (the firmware reads the color as it builds the element)
+template <int Channel>
+struct ChickMonoLight : ModuleLightWidget {
+	ChickMonoLight() {
+		addBaseColor(chick::color(Channel));
+	}
+};
+
+template <int Channel>
+static void addOnButton(ModuleWidget* w, Vec pos, Module* module) {
+	w->addParam(createLightParamCentered<VCVLightBezelLatch<ChickMonoLight<Channel>>>(pos, module,
+		MockingbirdChick::ON_PARAM + Channel, MockingbirdChick::ON_LIGHT + 3 * Channel));
+}
+
+template <int... C>
+static void addOnButtons(ModuleWidget* w, Module* module, std::integer_sequence<int, C...>) {
+	(addOnButton<C>(w, mm2px(Vec(15.0, 30.f + 12.25f * C)), module), ...);
+}
+#endif
+
 // The panel: eight rows of ON, SELECT, EDIT, EDIT CV and its amount
 struct MockingbirdChickWidget : ModuleWidget {
 	MockingbirdChickWidget(MockingbirdChick* module) {
@@ -43,11 +69,16 @@ struct MockingbirdChickWidget : ModuleWidget {
 
 		// Positions match panel-specs/mockingbird-chick.yaml
 		using M = MockingbirdChick;
+#ifdef METAMODULE
+		addOnButtons(this, module, std::make_integer_sequence<int, chick::kChannels>());
+#endif
 		for (int i = 0; i < chick::kChannels; i++) {
 			float y = 30.f + 12.25f * i;
+#ifndef METAMODULE
 			auto* on = createLightParamCentered<VCVLightBezelLatch<ChickLight>>(mm2px(Vec(15.0, y)), module, M::ON_PARAM + i, M::ON_LIGHT + 3 * i);
 			static_cast<ChickLight*>(on->getLight())->channel = i;
 			addParam(on);
+#endif
 			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(27.4, y)), module, M::SELECT_PARAM + i));
 			addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(40.2, y)), module, M::EDIT_PARAM + i));
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(53.0, y)), module, M::EDIT_INPUT + i));

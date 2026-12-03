@@ -2,7 +2,7 @@
   "MetaModuleBrandName": "Robot Boy",
   "MetaModuleBrandSlug": "RobotBoy",
   "MetaModulePluginMaintainer": "Gabriel Roth",
-  "MetaModuleDescription": "Combined plugin: Loooop and Löp loopers, MF-20, Onbetap, and Vespid filters, Particules granular texture synth, Ondes wavetable oscillator, Retours delay, Lucarne display expander for Particules and Retours, Skylark, Weaver and Lyrebird shape modulators, and Tune tuner.",
+  "MetaModuleDescription": "Combined plugin: Loooop and Löp loopers, MF-20, Onbetap, and Vespid filters, Particules granular texture synth, Ondes wavetable oscillator, Retours delay, Lucarne display expander for Particules and Retours, Skylark, Weaver and Lyrebird shape modulators, Mockingbird step recorder/sequencer with its Chick expander, and Tune tuner.",
   "MetaModuleIncludedModules": [
     {
       "slug": "Loooop", "name": "Loooop", "displayName": "Loooop",
@@ -120,6 +120,24 @@
                 "CV In", "Record gate In", "Punch gate In", "Clock In", "Previous file In", "Next file In",
                 "Speed CV In", "Smooth CV In", "Trigger In", "Reverse gate In", "End of cycle Out", "Main Out"],
       "names": { "Time": "Record mode", "Save": "Save file", "Play": "Play mode", "Display 1": "Display" } },
+    { "slug": "Mockingbird", "name": "Mockingbird", "displayName": "Mockingbird",
+      "order": ["Record", "Previous sequence", "Save sequence", "Next sequence", "Delete saved sequence",
+                "Reset", "Direction", "Length", "Double", "Shift left", "Shift right", "Tempo", "Select", "Edit",
+                "CV In", "Trigger in", "Record gate In", "Reset In", "Direction CV In", "Length CV In",
+                "Select CV In", "Edit CV In", "Trigger out", "Main Out"],
+      "names": { "Display 1": "Display", "Trigger in": "Trigger In", "Trigger out": "Trigger Out",
+                 "Delete saved sequence": "Delete sequence" } },
+    { "slug": "MockingbirdChick", "name": "Mockingbird Chick", "displayName": "Mockingbird Chick",
+      "groups": {
+        "Ch 1": ["Channel 1", "Select 1", "Edit 1", "Edit 1 CV In", "Edit 1 CV amount"],
+        "Ch 2": ["Channel 2", "Select 2", "Edit 2", "Edit 2 CV In", "Edit 2 CV amount"],
+        "Ch 3": ["Channel 3", "Select 3", "Edit 3", "Edit 3 CV In", "Edit 3 CV amount"],
+        "Ch 4": ["Channel 4", "Select 4", "Edit 4", "Edit 4 CV In", "Edit 4 CV amount"],
+        "Ch 5": ["Channel 5", "Select 5", "Edit 5", "Edit 5 CV In", "Edit 5 CV amount"],
+        "Ch 6": ["Channel 6", "Select 6", "Edit 6", "Edit 6 CV In", "Edit 6 CV amount"],
+        "Ch 7": ["Channel 7", "Select 7", "Edit 7", "Edit 7 CV In", "Edit 7 CV amount"],
+        "Ch 8": ["Channel 8", "Select 8", "Edit 8", "Edit 8 CV In", "Edit 8 CV amount"]
+      } },
     { "slug": "Tune", "name": "Tune", "displayName": "Tune",
       "names": { "Display 0": "Readout", "Display 1": "Scope" } }
 

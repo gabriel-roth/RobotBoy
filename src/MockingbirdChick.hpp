@@ -21,6 +21,7 @@ struct EditKnobWidget : RoundBlackKnob {
 	// Only while it is the newest action and nothing can be redone, so an
 	// undone step, a redo or another param's change is never touched.
 	void dropParamChange() {
+#ifndef METAMODULE
 		history::State* h = APP->history;
 		if (!module || h->actions.empty() || h->actionIndex != (int) h->actions.size())
 			return;
@@ -30,6 +31,7 @@ struct EditKnobWidget : RoundBlackKnob {
 		h->actions.pop_back();
 		h->actionIndex--;
 		delete pc;
+#endif
 	}
 	void step() override {
 		RoundBlackKnob::step();
@@ -44,6 +46,12 @@ constexpr int kMaxChicks = 2;
 constexpr int kCursors = kChannels * kMaxChicks;
 // Select's knob: steps 1..kSelectSteps from the Chick's first step
 constexpr int kSelectSteps = 64;
+// "No typed value" for the typedVolts slots. Not NaN: under -ffast-math
+// (the MetaModule simulator) std::isfinite(NaN) is true.
+constexpr float kNoTyped = 1e9f;
+inline bool isTyped(float v) {
+	return v > -1e8f && v < 1e8f;
+}
 
 // The channel colors, the same on the panel's buttons and on the display:
 // eight hues washed 40% toward white
@@ -102,7 +110,7 @@ struct MockingbirdChick : Module {
 	// a new reference, not an edit
 	std::atomic<bool> rereference[chick::kChannels];
 	// A value typed into an Edit knob's menu, in volts, for Mockingbird to
-	// write to the channel's step (NAN: none)
+	// write to the channel's step (kNoTyped: none)
 	std::atomic<float> typedVolts[chick::kChannels];
 
 	int lightCount = 0;
@@ -181,7 +189,7 @@ struct MockingbirdChick : Module {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		for (int i = 0; i < chick::kChannels; i++) {
 			rereference[i].store(false);
-			typedVolts[i].store(NAN);
+			typedVolts[i].store(chick::kNoTyped);
 			std::string n = std::to_string(i + 1);
 			ParamQuantity* sel = configParam<SelectQuantity>(SELECT_PARAM + i, 1.f, (float) chick::kSelectSteps, (float) (i + 1), "Select " + n);
 			sel->snapEnabled = true;
@@ -229,11 +237,16 @@ struct MockingbirdChick : Module {
 			return;
 		lightCount = 0;
 		for (int i = 0; i < chick::kChannels; i++) {
+			float b = (active && on(i)) ? 1.f : 0.f;
+#ifdef METAMODULE
+			// One light in the channel's color (see MockingbirdChick.cpp)
+			lights[ON_LIGHT + 3 * i].setBrightness(b);
+			continue;
+#endif
 			// Rack shows each channel at the square root of its brightness,
 			// so square them: over ChickLight's black disc the LED then shows
 			// the display's color
 			NVGcolor c = chick::color(i);
-			float b = (active && on(i)) ? 1.f : 0.f;
 			lights[ON_LIGHT + 3 * i + 0].setBrightness(b * c.r * c.r);
 			lights[ON_LIGHT + 3 * i + 1].setBrightness(b * c.g * c.g);
 			lights[ON_LIGHT + 3 * i + 2].setBrightness(b * c.b * c.b);

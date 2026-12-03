@@ -31,17 +31,23 @@ target_sources(RobotBoy PRIVATE
     ${SRC}/src/Lucarne.cpp
     ${SRC}/src/lucarne/GrainLayout.cpp
     ${SRC}/src/lucarne/ScopeLayout.cpp
-    # Shape modulators: Skylark, Weaver, Lyrebird
+    # Shape modulators: Skylark, Weaver, Lyrebird, Mockingbird (+ Chick)
     ${SRC}/src/ShapeGenerator.cpp
     ${SRC}/src/Skylark.cpp
     ${SRC}/src/Weaver.cpp
     ${SRC}/src/Lyrebird.cpp
+    ${SRC}/src/Mockingbird.cpp
+    ${SRC}/src/MockingbirdChick.cpp
     ${SRC}/src/shapes/Recipes.cpp
     ${SRC}/src/shapes/SkylarkEngine.cpp
     ${SRC}/src/shapes/Combine.cpp
     ${SRC}/src/shapes/LyrebirdEngine.cpp
     ${SRC}/src/shapes/TakeFile.cpp
     ${SRC}/src/shapes/TakeSmoother.cpp
+    ${SRC}/src/shapes/StepAnalysis.cpp
+    ${SRC}/src/shapes/StepDetector.cpp
+    ${SRC}/src/shapes/StepPlayer.cpp
+    ${SRC}/src/shapes/StepSequence.cpp
     # Tune (pitch tracking from the CV Funk Tuner, see src/tune/NOTICE.md)
     ${SRC}/src/Tune.cpp
     # Native Loooop/Löp cores

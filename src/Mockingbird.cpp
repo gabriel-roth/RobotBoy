@@ -14,13 +14,26 @@
 #include "shapes/Timebase.hpp"
 
 #include <osdialog.h>
-
-#include <atomic>
+#ifdef METAMODULE
+#include "filesystem/async_filebrowser.hh"
+#include "threads/async_thread.hh"
+#else
 #include <chrono>
 #include <thread>
+#endif
+
+#include <atomic>
 #include <vector>
 
-// Color-blind mode, for every Mockingbird: kept in Rack's settings.json
+// Gives a spinning thread's core away where there are threads to give it to
+static inline void spinYield() {
+#ifndef METAMODULE
+	std::this_thread::yield();
+#endif
+}
+
+// Color-blind mode, for every Mockingbird: kept in Rack's settings.json (VCV;
+// MetaModule has none, so there each module saves its own)
 bool mockingbirdColorBlind = false;
 // How much the display's scale sticks while values change (shapes::stickyRange's
 // slack; 1 would rescale at every change)
@@ -36,8 +49,13 @@ static constexpr size_t kMessageChars = 24;
 static constexpr int kControlBlock = 32;
 // An edit hold ends once EDIT has been still this long
 static constexpr double kHoldSeconds = 0.5;
-// EDIT moves smaller than this are jitter, not turns
+// EDIT moves smaller than this are jitter, not turns. MetaModule's knobs and
+// CV are noisier, and a Continuous step would drift with them.
+#ifdef METAMODULE
+static constexpr double kMoveThreshold = 0.005;
+#else
 static constexpr double kMoveThreshold = 0.002;
+#endif
 // Edits coalesce into one history step once nothing has changed for this long
 static constexpr double kHistorySeconds = 0.5;
 // After EDIT is set without a turn, moves this soon re-reference instead of
@@ -73,7 +91,7 @@ struct Published {
 		for (int tries = 0; tries < 1000; tries++) {
 			uint32_t v0 = version.load(std::memory_order_acquire);
 			if (v0 & 1) {
-				std::this_thread::yield();
+				spinYield();
 				continue;
 			}
 			out = data;
@@ -310,8 +328,18 @@ struct Mockingbird : Module, MenuUndoFilter {
 	uint32_t flashSerial = 0;
 	int flashLoop = 0;
 	shapes::StepSequence flashSeq;
+#ifdef METAMODULE
+	// MetaModule has no std::thread: an AsyncThread does the analysis and the
+	// file work (the widget's step() does the files on VCV). It runs in an
+	// interrupt, so it never waits on another thread.
+	MetaModule::AsyncThread worker{this, [this]() {
+		workOnce();
+		serviceSequences();
+	}};
+#else
 	std::atomic<bool> stopWorker{false};
 	std::thread worker;
+#endif
 
 	// UI to audio thread: a sequence (edits), or a whole take (history steps
 	// that change the recording, patch load). 0 empty, 1 being written, 2
@@ -324,8 +352,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// UI to audio thread: EDIT is being set without a turn (Initialize, a
 	// typed value, a patch or undo restoring the module)
 	std::atomic<bool> rereference{false};
-	// A value typed into EDIT's menu, in volts, for the selected step (NAN: none)
-	std::atomic<float> typedVolts{NAN};
+	// A value typed into EDIT's menu, in volts, for the selected step
+	// (chick::kNoTyped: none)
+	std::atomic<float> typedVolts{chick::kNoTyped};
 	// Menu requests: Undo, and the rebuilds (1 untrimmed, 2 raw)
 	std::atomic<bool> undoRequest{false};
 	std::atomic<int> rebuildRequest{0};
@@ -366,8 +395,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// Footer message: the UI writes it, the display reads it
 	shapes::ScreenMessage<kMessageChars> message;
 
-	// Saved sequences. The widget's step() does all the file work on the UI
-	// thread; process() reaches it through the requests.
+	// Saved sequences. The widget's step() (VCV) or the worker (MetaModule)
+	// does all the file work; process() reaches it through the requests.
 	// The folder of the last Save as; empty means the default. Saved with the patch.
 	shapes::SharedPath<1023> seqFolder;
 	// The file last loaded or saved, by stem; saved with the patch
@@ -394,6 +423,25 @@ struct Mockingbird : Module, MenuUndoFilter {
 	bool titleStale = true;
 	// A load: the whole take, with no recording
 	Take seqLoadTake;
+	// The status serial last turned into a message (the thread doing the file work)
+	uint32_t seenStatus = 0;
+#ifdef METAMODULE
+	// Menu to file thread: open the Save as browser
+	std::atomic<bool> saveAsRequest{false};
+	// GUI context to file thread: the browser's choice (0 none, 1 being
+	// written, 2 ready)
+	std::atomic<int> dialogState{0};
+	std::string dialogPath;
+	// No settings.json here: each module keeps Color-blind mode in the patch
+	bool colorBlind = false;
+	bool colorBlindOn() const {
+		return colorBlind;
+	}
+#else
+	bool colorBlindOn() const {
+		return mockingbirdColorBlind;
+	}
+#endif
 
 	// LENGTH and SELECT show steps, not knob travel: the steps in use (CV
 	// included), out of the sequence's length. A typed number picks that step.
@@ -501,32 +549,43 @@ struct Mockingbird : Module, MenuUndoFilter {
 		// button's, which names its setting
 		// A new module starts with eight 0 V steps to edit; a patch's own
 		// sequence replaces them on load
+		seenStatus = statusSerial.load();
 		cur.seq = shapes::defaultSequence();
 		committed = cur.seq;
 		player.seed(random::u32());
-		worker = std::thread([this]() { work(); });
+#ifdef METAMODULE
+		worker.start();
+#else
+		worker = std::thread([this]() {
+			while (!stopWorker.load()) {
+				workOnce();
+				std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			}
+		});
+#endif
 	}
 
 	~Mockingbird() {
+#ifdef METAMODULE
+		worker.stop();
+#else
 		stopWorker.store(true);
 		if (worker.joinable())
 			worker.join();
+#endif
 	}
 
-	// Worker thread: analyses each recording handed to it, and the log so far
-	// while recording. Touches only the two request slots, their analyses and
-	// the atomics. A finished recording goes first.
-	void work() {
-		while (!stopWorker.load()) {
-			if (requestState.load(std::memory_order_acquire) == 1) {
-				shapes::analyze(requestLog, requestEnd, analysis);
-				requestState.store(2, std::memory_order_release);
-			}
-			else if (liveState.load(std::memory_order_acquire) == 1) {
-				shapes::analyze(liveLog, liveEnd, liveAnalysis);
-				liveState.store(2, std::memory_order_release);
-			}
-			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+	// Worker: analyses each recording handed to it, and the log so far while
+	// recording. Touches only the two request slots, their analyses and the
+	// atomics. A finished recording goes first.
+	void workOnce() {
+		if (requestState.load(std::memory_order_acquire) == 1) {
+			shapes::analyze(requestLog, requestEnd, analysis);
+			requestState.store(2, std::memory_order_release);
+		}
+		else if (liveState.load(std::memory_order_acquire) == 1) {
+			shapes::analyze(liveLog, liveEnd, liveAnalysis);
+			liveState.store(2, std::memory_order_release);
 		}
 	}
 
@@ -744,7 +803,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 				mainCursor.cvConnected = inputs[EDIT_INPUT].isConnected();
 				mainCursor.pickup.disarm();
 				mainCursor.still = 0.0;
-				typedVolts.store(NAN);
+				typedVolts.store(chick::kNoTyped);
 				idleChicks(kControlBlock * (double) args.sampleTime);
 			}
 			lights[RECORD_LIGHT].setBrightness(recording ? 1.f : 0.f);
@@ -1181,8 +1240,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 				changed = true;
 			}
 			MockingbirdChick* ch = chicks[i / chick::kChannels];
-			float typed = ch ? ch->typedVolts[i % chick::kChannels].exchange(NAN) : NAN;
-			if (std::isfinite(typed) && typeCursor(c, c.step, typed, mode)) {
+			float typed = ch ? ch->typedVolts[i % chick::kChannels].exchange(chick::kNoTyped) : chick::kNoTyped;
+			if (chick::isTyped(typed) && typeCursor(c, c.step, typed, mode)) {
 				chickEditCursor = i;
 				chickEditSerial++;
 			}
@@ -1203,7 +1262,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			EditCursor& c = chickCursors[i];
 			readChickCursor(i, dt);
 			if (MockingbirdChick* ch = chicks[i / chick::kChannels])
-				ch->typedVolts[i % chick::kChannels].store(NAN);
+				ch->typedVolts[i % chick::kChannels].store(chick::kNoTyped);
 			if (c.step >= 0)
 				changed = true;
 			c.step = -1;
@@ -1235,7 +1294,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			lastCount = 0;
 			mainCursor.pickup.disarm();
 			mainCursor.armedStep = -1;
-			typedVolts.store(NAN);
+			typedVolts.store(chick::kNoTyped);
 			idleChicks(dt);
 			return;
 		}
@@ -1274,8 +1333,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 				owner[step] = (int8_t) (1 + i);
 		}
 
-		float typed = typedVolts.exchange(NAN);
-		if (std::isfinite(typed))
+		float typed = typedVolts.exchange(chick::kNoTyped);
+		if (chick::isTyped(typed))
 			typeCursor(mainCursor, selection, typed, mode);
 
 		// EDIT, once it has passed through the step's value; a Chick on the step overrides it
@@ -1331,12 +1390,18 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// UI thread: hands a sequence, or a whole take, to the audio thread. A
 	// post it hasn't taken yet is replaced (a take keeps its sources).
 	void post(const shapes::StepSequence* seq, const Take* take, bool clearsUndo = false, bool savesUndo = false) {
+		while (!tryPost(seq, take, clearsUndo, savesUndo))
+			spinYield();
+	}
+
+	// post() without waiting: false while another thread is writing or the
+	// audio thread is taking the slot. MetaModule's file thread runs in an
+	// interrupt and must not wait on the thread it interrupted.
+	bool tryPost(const shapes::StepSequence* seq, const Take* take, bool clearsUndo = false, bool savesUndo = false) {
 		for (;;) {
 			int s = pendingState.load(std::memory_order_acquire);
-			if (s == 1 || s == 3) {
-				std::this_thread::yield();
-				continue;
-			}
+			if (s == 1 || s == 3)
+				return false;
 			if (!pendingState.compare_exchange_weak(s, 1, std::memory_order_acq_rel))
 				continue;
 			bool keep = s == 2 && pendingHasTake;
@@ -1353,7 +1418,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 				pendingSavesUndo = keep && pendingSavesUndo;
 			}
 			pendingState.store(2, std::memory_order_release);
-			return;
+			return true;
 		}
 	}
 
@@ -1399,6 +1464,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "rescaleDisplay", json_boolean(rescaleDisplay));
 		json_object_set_new(rootJ, "stopAtLoop", json_boolean(stopAtLoop));
 		json_object_set_new(rootJ, "detect", json_boolean(detectSetting));
+#ifdef METAMODULE
+		json_object_set_new(rootJ, "colorBlind", json_boolean(colorBlind));
+#endif
 		json_object_set_new(rootJ, "stepsPerBar", json_integer(stepsPerBar));
 		json_object_set_new(rootJ, "threshold", json_integer(thresholdIndex));
 		json_object_set_new(rootJ, "slew", json_integer((int) slew));
@@ -1483,6 +1551,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 		stopAtLoop = stopJ && json_is_true(stopJ);
 		json_t* detectJ = json_object_get(rootJ, "detect");
 		detectSetting = !detectJ || json_is_true(detectJ);
+#ifdef METAMODULE
+		colorBlind = json_is_true(json_object_get(rootJ, "colorBlind"));
+#endif
 		int spb = intOf(rootJ, "stepsPerBar", 1, 16, 16);
 		stepsPerBar = 16;
 		for (int c : kStepsPerBarChoices)
@@ -1575,7 +1646,12 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// Saved sequences, all on the UI thread
 
 	static std::string defaultSeqFolder() {
+#ifdef METAMODULE
+		// On the card, else a USB drive; "" with neither
+		return driveFolder("RobotBoy/Mockingbird");
+#else
 		return asset::user("RobotBoy/Mockingbird");
+#endif
 	}
 
 	// The saved folder if it's still there, else the default
@@ -1689,7 +1765,11 @@ struct Mockingbird : Module, MenuUndoFilter {
 		seqLoadTake = Take();
 		seqLoadTake.seq = e.seq;
 		lengthToFull();
-		post(nullptr, &seqLoadTake, false, true);
+		if (!tryPost(nullptr, &seqLoadTake, false, true)) {
+			// Busy: the press waits for the next pass
+			seqStepRequest.fetch_add(delta);
+			return;
+		}
 		currentSeq.set(e.name);
 		seqDeleteArmed.clear();
 		message.set("", 0.0);
@@ -1747,6 +1827,44 @@ struct Mockingbird : Module, MenuUndoFilter {
 		saveTo(system::join(dir, shapes::nextSequenceName(fileNames(dir))), false);
 	}
 
+	// Save as's choice: the folder it's in is the one to use from now on
+	void saveChosen(const std::string& chosen) {
+		std::string folder = system::getDirectory(chosen);
+		seqFolder.set(folder == defaultSeqFolder() ? "" : folder);
+		saveTo(chosen, true);
+	}
+
+#ifdef METAMODULE
+	// File thread: opens the firmware's browser; its choice comes back
+	// through postDialogPath, and the file thread saves it
+	void saveAs() {
+		std::string dir = dialogFolder(sequenceFolder());
+		if (dir.empty()) {
+			showMessage("NO CARD OR DRIVE");
+			return;
+		}
+		std::string name = shapes::nextSequenceName(fileNames(dir));
+		osdialog_filters* filters = osdialog_filters_parse("Mockingbird sequence:json");
+		async_osdialog_file(OSDIALOG_SAVE, dir.c_str(), name.c_str(), filters, [this](char* path) {
+			if (!path)
+				return;
+			postDialogPath(path);
+			std::free(path);
+		});
+		osdialog_filters_free(filters);
+	}
+
+	// GUI context: the browser's choice, for the file thread
+	void postDialogPath(const char* path) {
+		int expected = 0;
+		if (!dialogState.compare_exchange_strong(expected, 1)) {
+			showMessage("BUSY");
+			return;
+		}
+		dialogPath = path;
+		dialogState.store(2, std::memory_order_release);
+	}
+#else
 	void saveAs() {
 		std::string dir = dialogFolder(sequenceFolder());
 		std::string name = shapes::nextSequenceName(fileNames(dir));
@@ -1757,10 +1875,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 			return;
 		std::string chosen = path;
 		std::free(path);
-		std::string folder = system::getDirectory(chosen);
-		seqFolder.set(folder == defaultSeqFolder() ? "" : folder);
-		saveTo(chosen, true);
+		saveChosen(chosen);
 	}
+#endif
 
 	// The first press asks for a second within kMessageSeconds; the second
 	// deletes the file holding these steps. The sequence stays.
@@ -1795,8 +1912,42 @@ struct Mockingbird : Module, MenuUndoFilter {
 		scanSequences();
 	}
 
-	// Each frame, from the widget
+	// The audio thread's analysis results, as footer text
+	void serviceStatus(double now) {
+		uint32_t s = statusSerial.load(std::memory_order_acquire);
+		if (s == seenStatus)
+			return;
+		seenStatus = s;
+		int loop = statusLoop.load(std::memory_order_relaxed);
+		int swing = statusSwing.load(std::memory_order_relaxed);
+		// A step is a 16th by definition, so the grid is always 1/16
+		std::string swingText = swing != 50 ? string::f(" SWING %d%%", swing) : "";
+		std::string text;
+		switch ((StatusCode) statusCode.load(std::memory_order_relaxed)) {
+			case StatusCode::NotStepped: text = "NOT STEPPED"; break;
+			case StatusCode::Full: text = "FULL"; break;
+			case StatusCode::Capped: text = string::f("%d MAX", shapes::kMaxSteps); break;
+			case StatusCode::NoClock: text = "NO CLOCK FOUND"; break;
+			case StatusCode::Loop: text = string::f("LOOP: %d", loop) + swingText; break;
+			case StatusCode::Grid: text = "GRID 1/16" + swingText; break;
+			case StatusCode::TooLong: text = "SEQUENCE TOO LONG"; break;
+			default: return;
+		}
+		message.set(text, now + kMessageSeconds);
+	}
+
+	// The file work: each frame from the widget (VCV), or the file thread (MetaModule)
 	void serviceSequences() {
+#ifdef METAMODULE
+		serviceStatus(system::getTime());
+		if (dialogState.load(std::memory_order_acquire) == 2) {
+			std::string chosen = dialogPath;
+			dialogState.store(0, std::memory_order_release);
+			saveChosen(chosen);
+		}
+		if (saveAsRequest.exchange(false))
+			saveAs();
+#endif
 		if (seqRescan.exchange(false))
 			scanSequences();
 		if (seqSaveRequest.exchange(0) > 0)
@@ -1843,6 +1994,8 @@ static bool sameSequence(const shapes::StepSequence& a, const shapes::StepSequen
 }
 
 // The whole sequence, and its recording, before and after a run of changes
+#ifndef METAMODULE
+// MetaModule has no history: there only the menu Undo steps back
 struct SequenceChangeAction : history::ModuleAction {
 	shapes::StepSequence before, after;
 	std::shared_ptr<const Sources> beforeSources, afterSources;
@@ -1874,6 +2027,7 @@ struct SequenceChangeAction : history::ModuleAction {
 		apply(after, afterSources, lengthAfter);
 	}
 };
+#endif
 
 
 // Columns logged while recording, as Lyrebird's record colour
@@ -2186,7 +2340,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 		// one stacks away from the line.
 		// With no room there (the line at the plot's edge) they go inside the
 		// column in the screen's color, or past its end if it's too short.
-		if (module && mockingbirdColorBlind && plot && !rec && count > 0) {
+		if (module && module->colorBlindOn() && plot && !rec && count > 0) {
 			const float labelPx = mm2px(2.2f * kText), lh = labelPx, gap = mm2px(0.4f);
 			shapeui::fontSize(vg, labelPx);
 			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
@@ -2409,18 +2563,19 @@ struct SequenceDeleteButton : app::SvgSwitch {
 };
 
 struct MockingbirdWidget : ModuleWidget {
+#ifndef METAMODULE
 	uint32_t seenSerial = 0;
-	uint32_t seenStatus = 0;
 	double changedAt = 0.0;
 	bool settling = false;
+#endif
 
 	MockingbirdWidget(Mockingbird* module) {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Mockingbird.svg")));
-		if (module) {
+#ifndef METAMODULE
+		if (module)
 			seenSerial = module->changeSerial.load();
-			seenStatus = module->statusSerial.load();
-		}
+#endif
 
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
@@ -2467,13 +2622,18 @@ struct MockingbirdWidget : ModuleWidget {
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(103.963, rBot)), module, M::MAIN_OUTPUT));
 	}
 
+#ifndef METAMODULE
+	// VCV: the file work, and history steps for the sequence's changes. On
+	// MetaModule the worker does the file work (a widget there only runs
+	// while it's on screen) and there's no history. In plugin-mm.json the
+	// display is "Display 1".
 	void step() override {
 		ModuleWidget::step();
 		Mockingbird* m = getModule<Mockingbird>();
 		if (!m)
 			return;
 		double now = system::getTime();
-		showStatus(m, now);
+		m->serviceStatus(now);
 		m->serviceSequences();
 
 		// A run of changes becomes one history step once it has settled
@@ -2520,30 +2680,7 @@ struct MockingbirdWidget : ModuleWidget {
 		m->committedSources = src;
 		APP->history->push(h);
 	}
-
-	// The audio thread's analysis results, as footer text
-	void showStatus(Mockingbird* m, double now) {
-		uint32_t s = m->statusSerial.load(std::memory_order_acquire);
-		if (s == seenStatus)
-			return;
-		seenStatus = s;
-		int loop = m->statusLoop.load(std::memory_order_relaxed);
-		int swing = m->statusSwing.load(std::memory_order_relaxed);
-		// A step is a 16th by definition, so the grid is always 1/16
-		std::string swingText = swing != 50 ? string::f(" SWING %d%%", swing) : "";
-		std::string text;
-		switch ((StatusCode) m->statusCode.load(std::memory_order_relaxed)) {
-			case StatusCode::NotStepped: text = "NOT STEPPED"; break;
-			case StatusCode::Full: text = "FULL"; break;
-			case StatusCode::Capped: text = string::f("%d MAX", shapes::kMaxSteps); break;
-			case StatusCode::NoClock: text = "NO CLOCK FOUND"; break;
-			case StatusCode::Loop: text = string::f("LOOP: %d", loop) + swingText; break;
-			case StatusCode::Grid: text = "GRID 1/16" + swingText; break;
-			case StatusCode::TooLong: text = "SEQUENCE TOO LONG"; break;
-			default: return;
-		}
-		m->message.set(text, now + kMessageSeconds);
-	}
+#endif
 
 	void appendContextMenu(Menu* menu) override {
 		Mockingbird* module = getModule<Mockingbird>();
@@ -2604,8 +2741,15 @@ struct MockingbirdWidget : ModuleWidget {
 				withMenuUndo(module, "set edit mode", [=]() { module->editModeSetting = (shapes::EditMode) i; });
 			}));
 		menu->addChild(new MenuSeparator);
+#ifdef METAMODULE
+		// Kept in the patch: MetaModule has no settings.json
+		menu->addChild(createBoolMenuItem("Color-blind mode", "",
+			[=]() { return module->colorBlind; },
+			[=](bool b) { module->colorBlind = b; }));
+#else
 		// For every Mockingbird, kept in Rack's settings rather than the patch
 		menu->addChild(createBoolPtrMenuItem("Color-blind mode", "", &mockingbirdColorBlind));
+#endif
 		// Off: the display's scale is fixed at +-10 V
 		menu->addChild(createBoolMenuItem("Rescale display on note changes", "",
 			[=]() { return module->rescaleDisplay; },
@@ -2625,7 +2769,12 @@ struct MockingbirdWidget : ModuleWidget {
 			!(idle && snap.haveSources)));
 		menu->addChild(createMenuItem("Undo", "", [=]() { module->undoRequest.store(true); },
 			!(idle && snap.haveUndo)));
+#ifdef METAMODULE
+		// The file thread lists the folder, then opens the browser
+		menu->addChild(createMenuItem("Save sequence as...", "", [=]() { module->saveAsRequest.store(true); }, !(idle && snap.seq.count > 0)));
+#else
 		menu->addChild(createMenuItem("Save sequence as...", "", [=]() { module->saveAs(); }, !(idle && snap.seq.count > 0)));
+#endif
 	}
 };
 
@@ -2654,3 +2803,4 @@ bool mockingbirdKnobForVolts(Module* host, float volts, double& knob) {
 }
 
 Model* modelMockingbird = createModel<Mockingbird, MockingbirdWidget>("Mockingbird");
+
