@@ -5,10 +5,18 @@
 // both wash colors out. This one mixes pure red, green and blue and, while
 // lit, draws on a black disc, so it shows the display's colors.
 struct ChickLight : ModuleLightWidget {
+	int channel = 0;
 	ChickLight() {
 		addBaseColor(nvgRGB(0xff, 0, 0));
 		addBaseColor(nvgRGB(0, 0xff, 0));
 		addBaseColor(nvgRGB(0, 0, 0xff));
+	}
+	// In the module browser (no module) Rack lights every color, which mixes
+	// to white: show the channel's color instead
+	void step() override {
+		ModuleLightWidget::step();
+		if (!module)
+			color = chick::color(channel);
 	}
 	void drawBackground(const DrawArgs& args) override {
 		// Off is alpha 0: Rack leaves a base color in rgb
@@ -37,7 +45,9 @@ struct MockingbirdChickWidget : ModuleWidget {
 		using M = MockingbirdChick;
 		for (int i = 0; i < chick::kChannels; i++) {
 			float y = 30.f + 12.25f * i;
-			addParam(createLightParamCentered<VCVLightBezelLatch<ChickLight>>(mm2px(Vec(13.9, y)), module, M::ON_PARAM + i, M::ON_LIGHT + 3 * i));
+			auto* on = createLightParamCentered<VCVLightBezelLatch<ChickLight>>(mm2px(Vec(13.9, y)), module, M::ON_PARAM + i, M::ON_LIGHT + 3 * i);
+			static_cast<ChickLight*>(on->getLight())->channel = i;
+			addParam(on);
 			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(26.3, y)), module, M::SELECT_PARAM + i));
 			addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(39.1, y)), module, M::EDIT_PARAM + i));
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(51.9, y)), module, M::EDIT_INPUT + i));
