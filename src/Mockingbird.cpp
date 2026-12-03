@@ -1253,7 +1253,7 @@ static NVGcolor recColor() {
 
 // A loop found while recording: a brighter pink, near white
 static NVGcolor flashColor() {
-	return nvgRGB(0xff, 0xc0, 0xd6);
+	return nvgRGB(0xff, 0xe4, 0xee);
 }
 
 // How long a found loop shows, and the fade back at its end
@@ -1383,9 +1383,9 @@ struct MockingbirdDisplay : shapeui::Screen {
 
 		nvgSave(vg);
 		bool plot = true;
-		// The flash lights the loop's steps: the first n of the recording, or
-		// the newest n once those have scrolled off the view
-		int flashN = flash > 0.f ? clamp(s.flashLoop, 0, count) : 0;
+		// Once a loop is confirmed while recording, its steps stay lit: the first
+		// n of the recording, or the newest n once those have scrolled off the view
+		int flashN = rec ? clamp(s.liveLoop, 0, count) : 0;
 		int flashFrom = first < flashN ? 0 : count - flashN;
 		auto flashing = [&](int i) {
 			int k = first + i;
@@ -1441,7 +1441,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 				for (int i = 0; i < shown; i++)
 					if (flashing(i) == (pass == 1))
 						column(i);
-				NVGcolor c = pass == 0 ? recColor() : nvgLerpRGBA(recColor(), flashColor(), flash);
+				NVGcolor c = pass == 0 ? recColor() : flashColor();
 				nvgFillColor(vg, shapeui::screenColor(c));
 				nvgFill(vg);
 			}
@@ -1450,18 +1450,12 @@ struct MockingbirdDisplay : shapeui::Screen {
 			for (int pass = 0; pass < 2; pass++) {
 				nvgBeginPath(vg);
 				for (int i = 0; i < shown; i++)
-					if (first + i != sel && !flashing(i) && (first + i < length) == (pass == 0))
+					if (first + i != sel && (first + i < length) == (pass == 0))
 						column(i);
 				nvgFillColor(vg, shapeui::screenColor(pass == 0 ? blue : nvgTransRGBAf(blue, 0.3f)));
 				nvgFill(vg);
 			}
-			// After Stop at loop, the flash finishes on the loop's steps here
-			nvgBeginPath(vg);
-			for (int i = 0; i < shown; i++)
-				if (first + i != sel && flashing(i))
-					column(i);
-			nvgFillColor(vg, shapeui::screenColor(nvgLerpRGBA(blue, flashColor(), flash)));
-			nvgFill(vg);
+
 			if (sel >= first && sel < first + shown) {
 				nvgBeginPath(vg);
 				column(sel - first);
