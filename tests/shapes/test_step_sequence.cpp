@@ -63,20 +63,54 @@ static void nudgeMatching() {
 	assert(near(nudge(e, 0.3f, 1, EditMode::Matching), 0.3));
 }
 
-static void relativeEditModes() {
+// EDIT is absolute: the knob's travel spans +-10 V, or the matching set
+static void knobMapping() {
 	StepSequence s;
-	for (int i = 0; i < 30; i++)
-		s.set[i] = i * 0.1f;
-	s.setCount = 30;
-	assert(near(relativeEdit(s, 0.f, 0.5, EditMode::Continuous), 1.0));
-	assert(near(relativeEdit(s, 0.f, 0.5, EditMode::Chromatic), 1.0));
-	assert(near(relativeEdit(s, 0.f, 0.5, EditMode::Matching), s.set[12]));
-	// Clamps to the set's ends and to +-10 V
-	assert(near(relativeEdit(s, 0.f, -0.5, EditMode::Matching), s.set[0]));
-	assert(near(relativeEdit(s, 2.8f, 0.5, EditMode::Matching), s.set[29]));
-	assert(relativeEdit(s, 9.f, 5.0, EditMode::Continuous) == 10.f);
-	// Base not in the set uses the nearest entry
-	assert(near(relativeEdit(s, 0.52f, 0.0, EditMode::Matching), 0.5));
+	for (int i = 0; i < 5; i++)
+		s.set[i] = i * 0.5f;
+	s.setCount = 5;
+	assert(valueForKnob(s, 0.0, EditMode::Continuous) == -10.f);
+	assert(valueForKnob(s, 1.0, EditMode::Continuous) == 10.f);
+	assert(near(valueForKnob(s, 0.5, EditMode::Continuous), 0.0));
+	assert(near(valueForKnob(s, 0.5 + 0.26 / 20.0, EditMode::Chromatic), 3.0 / 12.0));
+	assert(valueForKnob(s, 1.5, EditMode::Continuous) == 10.f);
+	assert(near(valueForKnob(s, 0.0, EditMode::Matching), 0.0));
+	assert(near(valueForKnob(s, 1.0, EditMode::Matching), 2.0));
+	assert(near(valueForKnob(s, 0.6, EditMode::Matching), 1.0));
+	assert(near(knobForValue(s, 0.f, EditMode::Continuous), 0.5));
+	assert(near(knobForValue(s, -10.f, EditMode::Chromatic), 0.0));
+	assert(near(knobForValue(s, 1.f, EditMode::Matching), 0.5));
+	// Not in the set: the nearest entry
+	assert(near(knobForValue(s, 1.9f, EditMode::Matching), 1.0));
+	// Round trips
+	for (float v : {-9.5f, -1.f, 0.25f, 7.f})
+		assert(near(valueForKnob(s, knobForValue(s, v, EditMode::Continuous), EditMode::Continuous), v, 1e-4));
+	StepSequence e;
+	assert(near(knobForValue(e, 3.f, EditMode::Matching), 0.5));
+	assert(near(valueForKnob(e, 0.9, EditMode::Matching), 0.0));
+}
+
+// The knob takes over a step only once it passes through the step's value
+static void pickupCatchesOnCrossing() {
+	Pickup p;
+	// Armed below the target: moving further away never catches
+	assert(!p.update(0.2, 0.5));
+	assert(!p.update(0.1, 0.5));
+	assert(!p.update(0.45, 0.5));
+	// Crossing catches, and it stays caught either way
+	assert(p.update(0.55, 0.5));
+	assert(p.update(0.1, 0.5));
+	// Armed above, a jump past catches too
+	p.disarm();
+	assert(!p.update(0.9, 0.3));
+	assert(p.update(0.1, 0.3));
+	// Arriving within the tolerance catches without crossing
+	p.disarm();
+	assert(!p.update(0.2, 0.5));
+	assert(p.update(0.499, 0.5));
+	// Starting on the value catches at once
+	p.disarm();
+	assert(p.update(0.5, 0.5));
 }
 
 static void editAddsToSet() {
@@ -139,38 +173,6 @@ static void noteNames() {
 	assert(!strcmp(b, "A4 +0c") && n == 6);
 }
 
-static void jitterNeverEdits() {
-	EditKnob k;
-	k.reference(0.5);
-	std::mt19937 rng(1);
-	std::uniform_real_distribution<double> d(-0.005, 0.005);
-	for (int i = 0; i < 10000; i++) {
-		double t = 0;
-		assert(!k.update(0.5 + d(rng), t));
-	}
-}
-
-static void editKnobTakesHold() {
-	EditKnob k;
-	k.reference(0.5);
-	double t = 0;
-	assert(k.update(0.55, t));
-	assert(near(t, 0.03));
-	assert(k.moved);
-	k.wrote(0.55);
-	assert(k.update(0.551, t));
-	assert(!k.moved);
-	assert(k.update(0.56, t));
-	assert(k.moved && near(t, 0.04));
-	// Downward turns come out negative
-	k.reference(0.5);
-	assert(k.update(0.4, t));
-	assert(near(t, -0.08));
-	// Referencing again drops the hold
-	k.reference(0.4);
-	assert(!k.update(0.41, t));
-}
-
 static void doubles() {
 	StepSequence s;
 	s.count = 5;
@@ -216,14 +218,13 @@ int main() {
 	nudgeContinuous();
 	nudgeChromatic();
 	nudgeMatching();
-	relativeEditModes();
+	knobMapping();
+	pickupCatchesOnCrossing();
 	editAddsToSet();
 	setStaysSortedAndBounded();
 	rotateBothWays();
 	truncate();
 	noteNames();
-	jitterNeverEdits();
-	editKnobTakesHold();
 	printf("test_step_sequence: ok\n");
 	return 0;
 }

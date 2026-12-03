@@ -9,8 +9,7 @@ namespace shapes {
 namespace {
 
 constexpr float kSetGap = 0.005f;
-constexpr double kDeadband = 0.02;
-constexpr double kMoveThreshold = 0.002;
+constexpr double kPickupTolerance = 0.005;
 
 float clampV(double v) {
 	return (float) std::clamp(v, -10.0, 10.0);
@@ -96,21 +95,30 @@ float nudge(const StepSequence& s, float v, int dir, EditMode mode) {
 	return v;
 }
 
-float relativeEdit(const StepSequence& s, float base, double turns, EditMode mode) {
+float valueForKnob(const StepSequence& s, double knob, EditMode mode) {
+	knob = std::clamp(knob, 0.0, 1.0);
 	switch (mode) {
 		case EditMode::Continuous:
-			return clampV(base + turns * 2.0);
+			return clampV(knob * 20.0 - 10.0);
 		case EditMode::Chromatic:
-			return clampV(quantizeSemitone(clampV(base + turns * 2.0)));
+			return clampV(quantizeSemitone(clampV(knob * 20.0 - 10.0)));
 		case EditMode::Matching: {
 			if (s.setCount == 0)
-				return clampV(base);
-			long idx = nearestIndex(s, base) + std::lround(turns * 24.0);
-			idx = std::clamp(idx, 0L, (long) s.setCount - 1);
-			return clampV(s.set[idx]);
+				return 0.f;
+			long idx = std::lround(knob * (s.setCount - 1));
+			return clampV(s.set[std::clamp(idx, 0L, (long) s.setCount - 1)]);
 		}
 	}
-	return base;
+	return 0.f;
+}
+
+double knobForValue(const StepSequence& s, float v, EditMode mode) {
+	if (mode == EditMode::Matching) {
+		if (s.setCount < 2)
+			return 0.5;
+		return (double) nearestIndex(s, v) / (s.setCount - 1);
+	}
+	return (clampV(v) + 10.0) / 20.0;
 }
 
 void setStep(StepSequence& s, int i, float v, EditMode mode) {
@@ -176,31 +184,23 @@ int noteName(float v, char* out, size_t n) {
 	return snprintf(out, n, "%s%ld %c%ldc", names[name], oct + 4, rem < 0 ? '-' : '+', std::labs(rem));
 }
 
-void EditKnob::reference(double knob) {
-	ref = knob;
-	lastWrite = knob;
-	held = false;
-	moved = false;
+void Pickup::disarm() {
+	side = 0;
+	caught = false;
 }
 
-bool EditKnob::update(double knob, double& turns) {
-	double d = knob - ref;
-	if (!held) {
-		if (std::fabs(d) <= kDeadband)
-			return false;
-		held = true;
-		sign = d < 0 ? -1.0 : 1.0;
-		moved = true;  // the first write is always due
-		turns = d - sign * kDeadband;
+bool Pickup::update(double knob, double target) {
+	if (caught)
 		return true;
-	}
-	turns = d - sign * kDeadband;
-	moved = std::fabs(knob - lastWrite) > kMoveThreshold;
-	return true;
-}
-
-void EditKnob::wrote(double knob) {
-	lastWrite = knob;
+	double d = knob - target;
+	if (std::fabs(d) <= kPickupTolerance)
+		return caught = true;
+	int now = d < 0 ? -1 : 1;
+	if (side == 0)
+		side = now;
+	else if (now != side)
+		caught = true;
+	return caught;
 }
 
 }  // namespace shapes

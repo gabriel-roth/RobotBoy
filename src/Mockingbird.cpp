@@ -33,6 +33,8 @@ static constexpr size_t kMessageChars = 24;
 static constexpr int kControlBlock = 32;
 // An edit hold ends once EDIT has been still this long
 static constexpr double kHoldSeconds = 0.5;
+// EDIT moves smaller than this are jitter, not turns
+static constexpr double kMoveThreshold = 0.002;
 // Edits coalesce into one history step once nothing has changed for this long
 static constexpr double kHistorySeconds = 0.5;
 // After EDIT is set without a turn, moves this soon re-reference instead of
@@ -111,11 +113,19 @@ static bool sameSources(const Sources& a, const Sources& b) {
 enum class ClockSource { Trigger, Clock, Detect };
 
 // One edit cursor: Mockingbird's own (SELECT and EDIT) or a Chick channel
+// EDIT is absolute with pickup: the knob takes over its step once it passes
+// through the step's value, and then sets it from where it is
 struct EditCursor {
-	shapes::EditKnob knob;
-	float base = 0.f;  // the step's value when the hold began
+	shapes::Pickup pickup;
+	// What the pickup is armed for: a new step, mode, or value set some other
+	// way (a recording, a shift, undo) arms it afresh
+	int armedStep = -1;
+	float armedValue = 0.f;
+	shapes::EditMode armedMode = shapes::EditMode::Chromatic;
+	double lastPos = 0.5;  // where the knob last wrote
+	bool holding = false;  // has written since the last hold ended
 	shapes::EditMode holdMode = shapes::EditMode::Chromatic;
-	double still = 0.0;  // seconds the knob has been still while held
+	double still = 0.0;  // seconds the knob has been still while holding
 	double pos = 0.5;  // EDIT plus CV / 10, last read
 	double rereferenceLeft = 0.0;
 	bool cvConnected = false;
@@ -543,7 +553,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		return clamp(params[param].getValue() + cv(input) / 10.f, 0.f, 1.f);
 	}
 
-	// EDIT's position for the relative edits: the knob plus CV / 10, unclamped
+	// EDIT's position: the knob plus CV / 10, unclamped
 	double editPosition() {
 		return params[EDIT_PARAM].getValue() + cv(EDIT_INPUT) / 10.0;
 	}
@@ -694,7 +704,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 				// Moves while recording never become edits, and no hold carries over
 				mainCursor.pos = editPosition();
 				mainCursor.cvConnected = inputs[EDIT_INPUT].isConnected();
-				mainCursor.knob.reference(mainCursor.pos);
+				mainCursor.pickup.disarm();
 				mainCursor.still = 0.0;
 				idleChicks(kControlBlock * (double) args.sampleTime);
 			}
@@ -975,9 +985,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// An edit hold ends: the value it left joins the matching set
 	void endHold(EditCursor& c, int step, double knob) {
 		shapes::StepSequence& s = cur.seq;
-		if (c.knob.held && c.holdMode != shapes::EditMode::Matching && step >= 0 && step < s.count)
+		if (c.holding && c.holdMode != shapes::EditMode::Matching && step >= 0 && step < s.count)
 			shapes::addToSet(s, s.values[step]);
-		c.knob.reference(knob);
+		c.holding = false;
+		c.lastPos = knob;
 		c.still = 0.0;
 	}
 
@@ -992,42 +1003,58 @@ struct Mockingbird : Module, MenuUndoFilter {
 			endHold(c, c.step, c.pos);
 	}
 
-	// Every cursor takes its knob's position as the new reference, with no edit
+	// Every cursor lets go: each has to pass through its step's value again
 	void referenceAll() {
-		mainCursor.knob.reference(mainCursor.pos);
+		mainCursor.pickup.disarm();
 		mainCursor.still = 0.0;
 		for (EditCursor& c : chickCursors) {
-			c.knob.reference(c.pos);
+			c.pickup.disarm();
 			c.still = 0.0;
 		}
 	}
 
-	// A cursor's EDIT turned: the step moves from its value when the hold began.
-	// True when it wrote the step.
+	// A cursor's EDIT: once it has passed through the step's value, the step
+	// follows the knob. True when it wrote the step.
 	bool turnCursor(EditCursor& c, int step, shapes::EditMode mode, double dt) {
 		shapes::StepSequence& s = cur.seq;
-		double turns = 0.0;
-		bool wasHeld = c.knob.held;
-		bool wrote = false;
-		if (c.knob.update(c.pos, turns)) {
-			if (!wasHeld) {
-				c.base = s.values[step];
-				c.holdMode = mode;
-			}
-			if (c.knob.moved) {
-				float v = shapes::relativeEdit(s, c.base, turns, mode);
-				if (v != s.values[step]) {
-					s.values[step] = v;
-					bump();
-					wrote = true;
-				}
-				c.knob.wrote(c.pos);
-				c.still = 0.0;
-			}
-			else if ((c.still += dt) >= kHoldSeconds)
-				endHold(c, step, c.pos);
+		float value = s.values[step];
+		if (step != c.armedStep || mode != c.armedMode || value != c.armedValue) {
+			endHold(c, c.armedStep, c.pos);
+			c.pickup.disarm();
+			c.armedStep = step;
+			c.armedMode = mode;
+			c.armedValue = value;
 		}
-		return wrote;
+		if (!c.pickup.caught) {
+			if (!c.pickup.update(c.pos, shapes::knobForValue(s, value, mode)))
+				return false;
+			// Caught: the knob owns the step from here
+			c.lastPos = c.pos;
+			c.holdMode = mode;
+			float v = shapes::valueForKnob(s, c.pos, mode);
+			if (v == value)
+				return false;
+			c.holding = true;
+			s.values[step] = c.armedValue = v;
+			bump();
+			return true;
+		}
+		// Jitter under kMoveThreshold isn't a turn
+		if (std::fabs(c.pos - c.lastPos) <= kMoveThreshold) {
+			if (c.holding && (c.still += dt) >= kHoldSeconds)
+				endHold(c, step, c.pos);
+			return false;
+		}
+		c.lastPos = c.pos;
+		c.still = 0.0;
+		c.holdMode = mode;
+		float v = shapes::valueForKnob(s, c.pos, mode);
+		if (v == value)
+			return false;
+		c.holding = true;
+		s.values[step] = c.armedValue = v;
+		bump();
+		return true;
 	}
 
 	// The Chicks to the right, each told its place and the sequence's length.
@@ -1098,8 +1125,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 				c.step = target;
 				changed = true;
 			}
-			if (c.step < 0 || !mayTurn)
+			if (c.step < 0 || !mayTurn) {
 				endHold(c, c.step, c.pos);
+				c.pickup.disarm();
+			}
 			else if (turnCursor(c, c.step, mode, dt)) {
 				chickEditCursor = i;
 				chickEditSerial++;
@@ -1115,7 +1144,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 			if (c.step >= 0)
 				changed = true;
 			c.step = -1;
-			c.knob.reference(c.pos);
+			c.pickup.disarm();
+			c.armedStep = -1;
 			c.still = 0.0;
 		}
 	}
@@ -1130,7 +1160,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		bool cvChanged = cvConnected != mainCursor.cvConnected;
 		mainCursor.cvConnected = cvConnected;
 		// Any other move is a turn (a mouse, a MIDI mapping, MetaModule's
-		// knob): the EditKnob deadband keeps jitter out
+		// knob): moves under kMoveThreshold are jitter
 		if (rereference.exchange(false))
 			mainCursor.rereferenceLeft = kRereferenceSeconds;
 		bool notTurned = mainCursor.rereferenceLeft > 0.0;
@@ -1140,7 +1170,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		if (s.empty()) {
 			selection = 0;
 			lastCount = 0;
-			mainCursor.knob.reference(editKnobPos);
+			mainCursor.pickup.disarm();
+			mainCursor.armedStep = -1;
 			idleChicks(dt);
 			return;
 		}
@@ -1164,8 +1195,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 			lastMode = mode;
 			changed = true;
 		}
-		if (notTurned || cvChanged)
+		if (notTurned || cvChanged) {
 			endHold(editKnobPos);
+			mainCursor.pickup.disarm();
+		}
 
 		// Who edits each step: Mockingbird's cursor, then the Chicks' in order
 		std::fill(owner, owner + s.count, (int8_t) -1);
@@ -1176,8 +1209,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 				owner[step] = (int8_t) (1 + i);
 		}
 
-		// EDIT: from the step's value when it took hold; a Chick on the step overrides it
-		if (owner[selection] == 0)
+		// EDIT, once it has passed through the step's value; a Chick on the step overrides it
+		if (owner[selection] == 0 && !notTurned && !cvChanged)
 			turnCursor(mainCursor, selection, mode, dt);
 		else
 			endHold(editKnobPos);

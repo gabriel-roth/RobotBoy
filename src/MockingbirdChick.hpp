@@ -9,7 +9,7 @@
 // reads their controls at its control rate and tells each Chick its place in
 // the chain (MockingbirdChick.cpp has the widget).
 
-// EDIT is relative: where the knob sits is worth nothing to undo, so its
+// EDIT picks up its step's value: where the knob sits is worth nothing to undo, so its
 // moves leave no history
 struct EditKnobWidget : RoundBlackKnob {
 	EditKnobWidget() {
