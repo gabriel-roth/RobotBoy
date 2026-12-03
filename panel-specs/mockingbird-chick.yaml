@@ -1,57 +1,57 @@
-# Mockingbird Chick (eight more edit cursors for Mockingbird). 10 HP.
+# Mockingbird Chick (eight more edit cursors for Mockingbird). 12 HP.
 # One sage EDIT plate (Mockingbird's EDIT color, #8a9a83 at 55%). Column headings at the top,
-# eight rows: channel number, ON (lit latch bezel, the channel's color), SELECT (small snap knob),
-# EDIT knob, EDIT CV. Rows 12.25 apart from 30.0.
+# eight rows: channel number, ON (lit latch bezel, the channel's color), SELECT (snap knob),
+# EDIT knob, EDIT CV. Rows 12.25 apart from 30.0; columns 12.8 apart, centred in the plate.
 # Regenerate: ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/mockingbird-chick.yaml --out res/MockingbirdChick.svg
 # Widget positions live in src/MockingbirdChick.cpp and must match.
 slug: MockingbirdChick
 name: CHICK
-hp: 10
+hp: 12
 theme: {title_color: "#e8e8e8"}
 zones:
-  - {x: 1.5, y: 17.0, w: 47.8, h: 106.0, rx: 2, fill: '#8a9a83', opacity: 0.55}
+  - {x: 1.5, y: 17.0, w: 57.96, h: 106.0, rx: 2, fill: '#8a9a83', opacity: 0.55}
 elements:
-  - {text: 'ON', x: 12.4, y: 22.6}
-  - {text: 'SELECT', x: 22.6, y: 22.6}
-  - {text: 'EDIT', x: 33.7, y: 22.6}
-  - {text: 'CV', x: 43.9, y: 22.6}
-  - {text: '1', x: 5.0, y: 31.000}
-  - {name: ON0_PARAM, widget: VCVBezel, x: 12.4, y: 30.000}
-  - {name: SELECT0_PARAM, widget: RoundSmallBlackSnapKnob, x: 22.6, y: 30.000}
-  - {name: EDIT0_PARAM, x: 33.7, y: 30.000}
-  - {name: EDIT0_INPUT, x: 43.9, y: 30.000}
-  - {text: '2', x: 5.0, y: 43.250}
-  - {name: ON1_PARAM, widget: VCVBezel, x: 12.4, y: 42.250}
-  - {name: SELECT1_PARAM, widget: RoundSmallBlackSnapKnob, x: 22.6, y: 42.250}
-  - {name: EDIT1_PARAM, x: 33.7, y: 42.250}
-  - {name: EDIT1_INPUT, x: 43.9, y: 42.250}
-  - {text: '3', x: 5.0, y: 55.500}
-  - {name: ON2_PARAM, widget: VCVBezel, x: 12.4, y: 54.500}
-  - {name: SELECT2_PARAM, widget: RoundSmallBlackSnapKnob, x: 22.6, y: 54.500}
-  - {name: EDIT2_PARAM, x: 33.7, y: 54.500}
-  - {name: EDIT2_INPUT, x: 43.9, y: 54.500}
-  - {text: '4', x: 5.0, y: 67.750}
-  - {name: ON3_PARAM, widget: VCVBezel, x: 12.4, y: 66.750}
-  - {name: SELECT3_PARAM, widget: RoundSmallBlackSnapKnob, x: 22.6, y: 66.750}
-  - {name: EDIT3_PARAM, x: 33.7, y: 66.750}
-  - {name: EDIT3_INPUT, x: 43.9, y: 66.750}
-  - {text: '5', x: 5.0, y: 80.000}
-  - {name: ON4_PARAM, widget: VCVBezel, x: 12.4, y: 79.000}
-  - {name: SELECT4_PARAM, widget: RoundSmallBlackSnapKnob, x: 22.6, y: 79.000}
-  - {name: EDIT4_PARAM, x: 33.7, y: 79.000}
-  - {name: EDIT4_INPUT, x: 43.9, y: 79.000}
-  - {text: '6', x: 5.0, y: 92.250}
-  - {name: ON5_PARAM, widget: VCVBezel, x: 12.4, y: 91.250}
-  - {name: SELECT5_PARAM, widget: RoundSmallBlackSnapKnob, x: 22.6, y: 91.250}
-  - {name: EDIT5_PARAM, x: 33.7, y: 91.250}
-  - {name: EDIT5_INPUT, x: 43.9, y: 91.250}
-  - {text: '7', x: 5.0, y: 104.500}
-  - {name: ON6_PARAM, widget: VCVBezel, x: 12.4, y: 103.500}
-  - {name: SELECT6_PARAM, widget: RoundSmallBlackSnapKnob, x: 22.6, y: 103.500}
-  - {name: EDIT6_PARAM, x: 33.7, y: 103.500}
-  - {name: EDIT6_INPUT, x: 43.9, y: 103.500}
-  - {text: '8', x: 5.0, y: 116.750}
-  - {name: ON7_PARAM, widget: VCVBezel, x: 12.4, y: 115.750}
-  - {name: SELECT7_PARAM, widget: RoundSmallBlackSnapKnob, x: 22.6, y: 115.750}
-  - {name: EDIT7_PARAM, x: 33.7, y: 115.750}
-  - {name: EDIT7_INPUT, x: 43.9, y: 115.750}
+  - {text: 'ON', x: 13.9, y: 22.6}
+  - {text: 'SELECT', x: 26.3, y: 22.6}
+  - {text: 'EDIT', x: 39.1, y: 22.6}
+  - {text: 'CV', x: 51.9, y: 22.6}
+  - {text: '1', x: 5.9, y: 31.000}
+  - {name: ON0_PARAM, widget: VCVBezel, x: 13.9, y: 30.000}
+  - {name: SELECT0_PARAM, widget: RoundBlackSnapKnob, x: 26.3, y: 30.000}
+  - {name: EDIT0_PARAM, x: 39.1, y: 30.000}
+  - {name: EDIT0_INPUT, x: 51.9, y: 30.000}
+  - {text: '2', x: 5.9, y: 43.250}
+  - {name: ON1_PARAM, widget: VCVBezel, x: 13.9, y: 42.250}
+  - {name: SELECT1_PARAM, widget: RoundBlackSnapKnob, x: 26.3, y: 42.250}
+  - {name: EDIT1_PARAM, x: 39.1, y: 42.250}
+  - {name: EDIT1_INPUT, x: 51.9, y: 42.250}
+  - {text: '3', x: 5.9, y: 55.500}
+  - {name: ON2_PARAM, widget: VCVBezel, x: 13.9, y: 54.500}
+  - {name: SELECT2_PARAM, widget: RoundBlackSnapKnob, x: 26.3, y: 54.500}
+  - {name: EDIT2_PARAM, x: 39.1, y: 54.500}
+  - {name: EDIT2_INPUT, x: 51.9, y: 54.500}
+  - {text: '4', x: 5.9, y: 67.750}
+  - {name: ON3_PARAM, widget: VCVBezel, x: 13.9, y: 66.750}
+  - {name: SELECT3_PARAM, widget: RoundBlackSnapKnob, x: 26.3, y: 66.750}
+  - {name: EDIT3_PARAM, x: 39.1, y: 66.750}
+  - {name: EDIT3_INPUT, x: 51.9, y: 66.750}
+  - {text: '5', x: 5.9, y: 80.000}
+  - {name: ON4_PARAM, widget: VCVBezel, x: 13.9, y: 79.000}
+  - {name: SELECT4_PARAM, widget: RoundBlackSnapKnob, x: 26.3, y: 79.000}
+  - {name: EDIT4_PARAM, x: 39.1, y: 79.000}
+  - {name: EDIT4_INPUT, x: 51.9, y: 79.000}
+  - {text: '6', x: 5.9, y: 92.250}
+  - {name: ON5_PARAM, widget: VCVBezel, x: 13.9, y: 91.250}
+  - {name: SELECT5_PARAM, widget: RoundBlackSnapKnob, x: 26.3, y: 91.250}
+  - {name: EDIT5_PARAM, x: 39.1, y: 91.250}
+  - {name: EDIT5_INPUT, x: 51.9, y: 91.250}
+  - {text: '7', x: 5.9, y: 104.500}
+  - {name: ON6_PARAM, widget: VCVBezel, x: 13.9, y: 103.500}
+  - {name: SELECT6_PARAM, widget: RoundBlackSnapKnob, x: 26.3, y: 103.500}
+  - {name: EDIT6_PARAM, x: 39.1, y: 103.500}
+  - {name: EDIT6_INPUT, x: 51.9, y: 103.500}
+  - {text: '8', x: 5.9, y: 116.750}
+  - {name: ON7_PARAM, widget: VCVBezel, x: 13.9, y: 115.750}
+  - {name: SELECT7_PARAM, widget: RoundBlackSnapKnob, x: 26.3, y: 115.750}
+  - {name: EDIT7_PARAM, x: 39.1, y: 115.750}
+  - {name: EDIT7_INPUT, x: 51.9, y: 115.750}

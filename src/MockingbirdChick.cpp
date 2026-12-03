@@ -15,10 +15,10 @@ struct MockingbirdChickWidget : ModuleWidget {
 		using M = MockingbirdChick;
 		for (int i = 0; i < chick::kChannels; i++) {
 			float y = 30.f + 12.25f * i;
-			addParam(createLightParamCentered<VCVLightBezelLatch<RedGreenBlueLight>>(mm2px(Vec(12.4, y)), module, M::ON_PARAM + i, M::ON_LIGHT + 3 * i));
-			addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(22.6, y)), module, M::SELECT_PARAM + i));
-			addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(33.7, y)), module, M::EDIT_PARAM + i));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.9, y)), module, M::EDIT_INPUT + i));
+			addParam(createLightParamCentered<VCVLightBezelLatch<RedGreenBlueLight>>(mm2px(Vec(13.9, y)), module, M::ON_PARAM + i, M::ON_LIGHT + 3 * i));
+			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(26.3, y)), module, M::SELECT_PARAM + i));
+			addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(39.1, y)), module, M::EDIT_PARAM + i));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(51.9, y)), module, M::EDIT_INPUT + i));
 		}
 	}
 };
