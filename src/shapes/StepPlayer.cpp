@@ -115,6 +115,13 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 		}
 	}
 
+	// Recorded timing starts afresh on entry: time from an earlier stretch
+	// in Recorded mode would otherwise fire steps back to back
+	bool recorded = in.clock == ClockMode::Recorded;
+	if (recorded && !wasRecorded)
+		elapsed = 0.0;
+	wasRecorded = recorded;
+
 	bool advance = false;
 	switch (in.clock) {
 		case ClockMode::Trigger:
@@ -136,9 +143,11 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 			double scale = std::isfinite(in.durationScale) && in.durationScale > 0.0 ? in.durationScale : 1.0;
 			d = std::isfinite(d) ? std::max((double) d * scale, dt) : dt;
 			elapsed += dt;
-			// Carry the remainder so rounding doesn't drift
+			// Carry the remainder so rounding doesn't drift, but never more than a
+			// sample: a duration that shrank mid-step (TEMPO jumped) advances once,
+			// not once per sample until the backlog is used up
 			if (elapsed >= d - 1e-12) {
-				elapsed = std::max(elapsed - d, 0.0);
+				elapsed = std::min(std::max(elapsed - d, 0.0), dt);
 				advance = true;
 			}
 			break;
@@ -149,6 +158,8 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 	int len = in.length > 0 ? std::min(in.length, count) : count;
 	int n = next(len, in);
 	cur = n;
+	if (!recorded)
+		elapsed = 0.0;
 	return {cur, true};
 }
 

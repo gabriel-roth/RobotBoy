@@ -19,6 +19,9 @@ struct StepSequence {
 	double tempoBpm = 120.0;
 	float swing = 0.5f;
 	bool grid = true;  // false: analysis found no clock, so tempoBpm is a placeholder
+	// The TEMPO a take plays at its recorded rate (Detect playback scales by
+	// refBpm / TEMPO). 0: unknown, the player falls back to tempoBpm.
+	double refBpm = 0.0;
 	bool empty() const {
 		return count == 0;
 	}

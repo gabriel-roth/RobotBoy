@@ -475,7 +475,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 				case ClockSource::Clock: pin.clock = shapes::ClockMode::Internal; break;
 				case ClockSource::Detect:
 					pin.clock = shapes::ClockMode::Recorded;
-					// TEMPO scales the recorded durations against the recording's tempo
+					// TEMPO scales the recorded durations against the take's reference
+					// tempo, so an untouched TEMPO plays the take at its recorded rate
 					pin.durationScale = referenceBpm(seq) / bpm;
 					break;
 			}
@@ -513,9 +514,14 @@ struct Mockingbird : Module, MenuUndoFilter {
 		}
 	}
 
-	// The tempo a Detect recording was made at (120 without one)
+	// The TEMPO at which a take plays at its recorded rate: its refBpm, else
+	// (a patch from before refBpm) its tempo, else 120. Rounded and clamped
+	// like TEMPO itself, so the scale is exactly 1 until TEMPO is turned.
 	static double referenceBpm(const shapes::StepSequence& seq) {
-		return std::isfinite(seq.tempoBpm) && seq.tempoBpm > 0.0 ? seq.tempoBpm : 120.0;
+		double r = std::isfinite(seq.refBpm) && seq.refBpm > 0.0 ? seq.refBpm
+		           : std::isfinite(seq.tempoBpm) && seq.tempoBpm > 0.0 ? seq.tempoBpm
+		                                                              : 120.0;
+		return shapeui::bpmOf((float) r);
 	}
 
 	void configureDetector() {
@@ -600,9 +606,14 @@ struct Mockingbird : Module, MenuUndoFilter {
 		cur.src.log = requestLog;
 		cur.src.logEnd = requestEnd;
 		cur.src.have = true;
-		// A Detect take plays at its own tempo until TEMPO is turned
-		if (recSource == ClockSource::Detect)
-			params[TEMPO_PARAM].setValue(clamp((float) referenceBpm(cur.seq), shapeui::kMinBpm, shapeui::kMaxBpm));
+		// A Detect take sets TEMPO to its own tempo; a Clock or Trigger take
+		// keeps TEMPO. Either way that TEMPO is the take's reference, so Detect
+		// playback starts at the recorded rate.
+		if (recSource == ClockSource::Detect) {
+			cur.seq.refBpm = 0.0;
+			params[TEMPO_PARAM].setValue((float) referenceBpm(cur.seq));
+		}
+		cur.seq.refBpm = shapeui::bpmOf(params[TEMPO_PARAM].getValue());
 		int swingPct = (int) std::lround(a.grid.swing * 100.0);
 		if (recFull)
 			postStatus(StatusCode::Full);
@@ -672,7 +683,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 		}
 		if (r != 0 && cur.src.have) {
 			saveUndo();
+			double ref = cur.seq.refBpm;
 			cur.seq = r == 1 ? cur.src.untrimmed : cur.src.raw;
+			cur.seq.refBpm = ref;
 			// The set goes back to the recorded values
 			shapes::resetMatchingSet(cur.seq);
 			sequenceReplaced(false);
@@ -825,7 +838,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_t* dataJ = json_object_get(moduleJ, "data");
 		if (!dataJ)
 			return;
-		for (const char* key : {"values", "durations", "set", "tempoBpm", "swing", "grid", "logTimes", "logValues", "logEnd"})
+		for (const char* key : {"values", "durations", "set", "tempoBpm", "refBpm", "swing", "grid", "logTimes", "logValues", "logEnd"})
 			json_object_del(dataJ, key);
 		json_object_set_new(dataJ, "keepSequence", json_true());
 	}
@@ -865,6 +878,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "durations", floatArray(s.durations, n));
 		json_object_set_new(rootJ, "set", floatArray(s.set, clamp(s.setCount, 0, shapes::kMaxSet)));
 		json_object_set_new(rootJ, "tempoBpm", json_real(s.tempoBpm));
+		json_object_set_new(rootJ, "refBpm", json_real(s.refBpm));
 		json_object_set_new(rootJ, "swing", json_real(s.swing));
 		json_object_set_new(rootJ, "grid", json_boolean(s.grid));
 		if (k && k->have) {
@@ -959,6 +973,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 		std::vector<double> buf(shapes::kMaxSet);
 		s = shapes::StepSequence();
 		s.tempoBpm = std::clamp(numberOf(rootJ, "tempoBpm", 120.0), 1.0, 1000.0);
+		// Missing (an older patch) or bad: 0, and playback falls back to tempoBpm
+		double ref = numberOf(rootJ, "refBpm", 0.0);
+		s.refBpm = ref > 0.0 ? shapeui::bpmOf((float) ref) : 0.0;
 		s.swing = clamp((float) numberOf(rootJ, "swing", 0.5), 0.5f, 0.75f);
 		json_t* gridJ = json_object_get(rootJ, "grid");
 		s.grid = !gridJ || !json_is_false(gridJ);
@@ -1005,7 +1022,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 // Two sequences that play and edit the same
 static bool sameSequence(const shapes::StepSequence& a, const shapes::StepSequence& b) {
-	if (a.count != b.count || a.setCount != b.setCount || a.tempoBpm != b.tempoBpm || a.swing != b.swing
+	if (a.count != b.count || a.setCount != b.setCount || a.tempoBpm != b.tempoBpm || a.refBpm != b.refBpm || a.swing != b.swing
 	    || a.grid != b.grid)
 		return false;
 	int n = clamp(a.count, 0, shapes::kMaxSteps);

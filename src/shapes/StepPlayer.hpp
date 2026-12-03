@@ -67,6 +67,7 @@ private:
 	bool prevHigh = false;
 	bool resetPending = false;  // Trigger mode: the next trigger goes to step 0
 	double elapsed = 0.0;  // seconds spent on the current step (Recorded)
+	bool wasRecorded = false;  // the last process() call was in Recorded mode
 	Mulberry32 rng{0x9e3779b9u};
 };
 

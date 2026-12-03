@@ -424,6 +424,58 @@ static void durationScale() {
 	assert(std::labs(n + 1 - 480) <= 1);
 }
 
+// Samples until the next advance (capped so a stall fails rather than hangs)
+static long samplesToAdvance(StepPlayer& p, const StepSequence& s, const PlayerInput& in) {
+	long n = 1;
+	while (!p.process(s, in).advanced) {
+		n++;
+		assert(n < 10 * (long) kSr);
+	}
+	return n;
+}
+
+// TEMPO jumping up mid-way through a long step advances once, then each
+// following step lasts its whole (scaled) duration: no burst of steps
+static void noBurstAfterScaleDrop() {
+	StepPlayer p;
+	StepSequence s = makeSeq(6);
+	s.durations[0] = 2.0f;
+	for (int i = 1; i < 6; i++)
+		s.durations[i] = 0.125f;
+	PlayerInput in = base(ClockMode::Recorded);
+	for (long i = 0; i < (long) (1.5 * kSr); i++)
+		assert(!p.process(s, in).advanced);
+	in.durationScale = 0.1;  // step 0 is now 0.2 s, already past
+	auto o = p.process(s, in);
+	assert(o.advanced && o.step == 1);
+	for (int k = 0; k < 4; k++) {
+		long n = samplesToAdvance(p, s, in);
+		assert(std::labs(n - 600) <= 1);  // 0.0125 s
+	}
+}
+
+// Back from Trigger to Recorded: time from the earlier Recorded stretch is
+// gone, so the playhead's step plays its whole duration
+static void noBurstFromTriggerToRecorded() {
+	StepPlayer p;
+	StepSequence s = makeSeq(6);
+	s.durations[0] = 2.0f;
+	for (int i = 1; i < 6; i++)
+		s.durations[i] = 0.01f;
+	PlayerInput rec = base(ClockMode::Recorded);
+	for (long i = 0; i < (long) (1.5 * kSr); i++)
+		assert(!p.process(s, rec).advanced);
+	PlayerInput trig = base(ClockMode::Trigger);
+	trig.triggerConnected = true;
+	assert(pulse(p, s, trig) == 1);
+	assert(pulse(p, s, trig) == 2);
+	for (int k = 0; k < 3; k++) {
+		long n = samplesToAdvance(p, s, rec);
+		assert(std::labs(n - 480) <= 1);
+	}
+	assert(p.step() == 5);
+}
+
 int main() {
 	triggerAdvances();
 	noCableNoAdvance();
@@ -440,6 +492,8 @@ int main() {
 	lengthBelowPlayhead();
 	lengthRecordedFinishesStep();
 	durationScale();
+	noBurstAfterScaleDrop();
+	noBurstFromTriggerToRecorded();
 	pingPongNoRepeat();
 	pingPongTwoSteps();
 	randomNeverRepeats();
