@@ -294,6 +294,19 @@ struct Mockingbird : Module, MenuUndoFilter {
 	std::atomic<int> statusCode{0}, statusLoop{0}, statusSwing{50};
 	// Bumped when DOUBLE is refused: the display flashes
 	std::atomic<uint32_t> alertSerial{0};
+	// DOUBLE or a sequence load turned LENGTH to full: where it was before,
+	// so undoing that history step turns it back. The first in a run counts.
+	std::atomic<bool> lengthNoted{false};
+	std::atomic<float> lengthBefore{1.f};
+
+	// Turns LENGTH to full as part of a sequence change (either thread)
+	void lengthToFull() {
+		float before = params[LENGTH_PARAM].getValue();
+		bool expected = false;
+		if (lengthNoted.compare_exchange_strong(expected, true))
+			lengthBefore.store(before);
+		params[LENGTH_PARAM].setValue(1.f);
+	}
 
 	// UI thread: the state of the last history step (its sources shared with
 	// the steps that have the same recording), and the analysis of a patch's
@@ -714,7 +727,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			return;
 		}
 		endHold(editPosition());
-		params[LENGTH_PARAM].setValue(1.f);
+		lengthToFull();
 		sequenceReplaced(false);
 	}
 
@@ -1393,7 +1406,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		// A whole take with no recording; every saved step plays
 		seqLoadTake = Take();
 		seqLoadTake.seq = e.seq;
-		params[LENGTH_PARAM].setValue(1.f);
+		lengthToFull();
 		post(nullptr, &seqLoadTake, false, true);
 		currentSeq.set(e.name);
 		seqDeleteArmed.clear();
@@ -1551,10 +1564,15 @@ static bool sameSequence(const shapes::StepSequence& a, const shapes::StepSequen
 struct SequenceChangeAction : history::ModuleAction {
 	shapes::StepSequence before, after;
 	std::shared_ptr<const Sources> beforeSources, afterSources;
-	void apply(const shapes::StepSequence& s, const std::shared_ptr<const Sources>& src) {
+	// LENGTH, when the change turned it (DOUBLE, a sequence load)
+	bool hasLength = false;
+	float lengthBefore = 1.f, lengthAfter = 1.f;
+	void apply(const shapes::StepSequence& s, const std::shared_ptr<const Sources>& src, float length) {
 		Mockingbird* m = dynamic_cast<Mockingbird*>(APP->engine->getModule(moduleId));
 		if (!m || !src)
 			return;
+		if (hasLength)
+			m->params[Mockingbird::LENGTH_PARAM].setValue(length);
 		// Set first, so the change it causes isn't pushed again
 		m->committed = s;
 		m->committedSources = src;
@@ -1568,10 +1586,10 @@ struct SequenceChangeAction : history::ModuleAction {
 		}
 	}
 	void undo() override {
-		apply(before, beforeSources);
+		apply(before, beforeSources, lengthBefore);
 	}
 	void redo() override {
-		apply(after, afterSources);
+		apply(after, afterSources, lengthAfter);
 	}
 };
 
@@ -2089,9 +2107,15 @@ struct MockingbirdWidget : ModuleWidget {
 			m->committedSourcesSerial = snap.sourcesSerial;
 		}
 		settling = false;
+		bool lengthTurned = m->lengthNoted.exchange(false);
 		if (sameSequence(snap.seq, m->committed) && src == m->committedSources)
 			return;
 		SequenceChangeAction* h = new SequenceChangeAction;
+		if (lengthTurned) {
+			h->hasLength = true;
+			h->lengthBefore = m->lengthBefore.load();
+			h->lengthAfter = m->params[Mockingbird::LENGTH_PARAM].getValue();
+		}
 		h->name = "edit Mockingbird sequence";
 		h->moduleId = m->id;
 		h->before = m->committed;
