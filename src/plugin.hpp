@@ -23,6 +23,9 @@ extern Model* modelMockingbird;
 extern Model* modelMockingbirdChick;
 extern Model* modelTune;
 
+// Mockingbird's Color-blind mode (VCV), saved in Rack's settings.json
+extern bool mockingbirdColorBlind;
+
 // A module whose menu-undo snapshots should leave something out (content that
 // a settings change mustn't bring back) edits them here.
 struct MenuUndoFilter {

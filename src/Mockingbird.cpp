@@ -20,6 +20,9 @@
 #include <thread>
 #include <vector>
 
+// Color-blind mode, for every Mockingbird: kept in Rack's settings.json
+bool mockingbirdColorBlind = false;
+
 // Mockingbird: records stepped CV and plays it back as an editable step
 // sequencer.
 
@@ -219,9 +222,6 @@ struct Mockingbird : Module, MenuUndoFilter {
 	shapes::SlewTolerance slew = shapes::SlewTolerance::Short;
 	// DIR's mode (shapes::Direction), stepped by each press; saved with the patch
 	int dirIndex = 0;
-	// The display labels the edited columns: E for EDIT, a Chick's channel
-	// number for its cursor. Kept by Initialize: it's for the person, not the patch.
-	bool colorBlind = false;
 
 	// Audio thread: the sequence, its sources, and the menu Undo slot
 	Take cur, undoSlot, swapTemp;
@@ -1294,7 +1294,6 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "recordButtons", json_integer((int) recordButtons));
 		json_object_set_new(rootJ, "editMode", json_integer((int) editModeSetting));
 		json_object_set_new(rootJ, "detectLoops", json_boolean(detectLoops));
-		json_object_set_new(rootJ, "colorBlind", json_boolean(colorBlind));
 		json_object_set_new(rootJ, "stopAtLoop", json_boolean(stopAtLoop));
 		json_object_set_new(rootJ, "detect", json_boolean(detectSetting));
 		json_object_set_new(rootJ, "stepsPerBar", json_integer(stepsPerBar));
@@ -1375,8 +1374,6 @@ struct Mockingbird : Module, MenuUndoFilter {
 		editModeSetting = (shapes::EditMode) intOf(rootJ, "editMode", 0, 2, (int) shapes::EditMode::Chromatic);
 		json_t* loopsJ = json_object_get(rootJ, "detectLoops");
 		detectLoops = loopsJ ? json_is_true(loopsJ) : true;
-		json_t* colorBlindJ = json_object_get(rootJ, "colorBlind");
-		colorBlind = colorBlindJ && json_is_true(colorBlindJ);
 		json_t* stopJ = json_object_get(rootJ, "stopAtLoop");
 		stopAtLoop = stopJ && json_is_true(stopJ);
 		json_t* detectJ = json_object_get(rootJ, "detect");
@@ -2069,7 +2066,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 		// one stacks away from the line.
 		// With no room there (the line at the plot's edge) they go inside the
 		// column in the screen's color, or past its end if it's too short.
-		if (module && module->colorBlind && plot && !rec && count > 0) {
+		if (module && mockingbirdColorBlind && plot && !rec && count > 0) {
 			const float labelPx = mm2px(2.2f * kText), lh = labelPx, gap = mm2px(0.4f);
 			shapeui::fontSize(vg, labelPx);
 			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
@@ -2484,11 +2481,8 @@ struct MockingbirdWidget : ModuleWidget {
 			[=](int i) {
 				withMenuUndo(module, "set slew tolerance", [=]() { module->slew = (shapes::SlewTolerance) i; });
 			}));
-		menu->addChild(createBoolMenuItem("Color-blind mode", "",
-			[=]() { return module->colorBlind; },
-			[=](bool b) {
-				withMenuUndo(module, "set color-blind mode", [=]() { module->colorBlind = b; });
-			}));
+		// For every Mockingbird, kept in Rack's settings rather than the patch
+		menu->addChild(createBoolPtrMenuItem("Color-blind mode", "", &mockingbirdColorBlind));
 
 		MockingbirdSnapshot& snap = module->uiSnapshot;
 		bool known = module->snapshot.read(snap);

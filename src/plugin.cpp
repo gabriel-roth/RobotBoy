@@ -58,13 +58,15 @@ void init(Plugin* p) {
 	p->addModel(modelTune);
 }
 
-// Rack's settings.json carries the Lucarne "Make default" schemes.
+// Rack's settings.json carries the Lucarne "Make default" schemes and
+// Mockingbird's Color-blind mode.
 extern "C" json_t* settingsToJson() {
 	json_t* rootJ = json_object();
 	json_object_set_new(rootJ, "lucarneParticulesColorScheme",
 		json_string(lucarne::scheme(lucarneDefaultScheme[kSlotParticules]).id));
 	json_object_set_new(rootJ, "lucarneRetoursColorScheme",
 		json_string(lucarne::scheme(lucarneDefaultScheme[kSlotRetours]).id));
+	json_object_set_new(rootJ, "mockingbirdColorBlind", json_boolean(mockingbirdColorBlind));
 	return rootJ;
 }
 
@@ -73,5 +75,6 @@ extern "C" void settingsFromJson(json_t* rootJ) {
 		json_string_value(json_object_get(rootJ, "lucarneParticulesColorScheme")));
 	lucarneDefaultScheme[kSlotRetours] = lucarne::schemeFromPatch(
 		json_string_value(json_object_get(rootJ, "lucarneRetoursColorScheme")));
+	mockingbirdColorBlind = json_is_true(json_object_get(rootJ, "mockingbirdColorBlind"));
 }
 #endif
