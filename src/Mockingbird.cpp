@@ -844,6 +844,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		}
 		saveUndo();
 		cur.seq = detectLoops ? a.trimmed : a.untrimmed;
+		// A new recording plays whole
+		lengthToFull();
 		cur.src.untrimmed = a.untrimmed;
 		cur.src.raw = a.raw;
 		cur.src.log = requestLog;
