@@ -1,5 +1,20 @@
 #include "MockingbirdChick.hpp"
 
+// The ON button's light. Rack adds a light over what's under it, so on the
+// button's grey cap every color washes toward white; while lit it draws on a
+// black disc instead, like the display's colors on its black screen.
+struct ChickLight : RedGreenBlueLight {
+	void drawBackground(const DrawArgs& args) override {
+		if (color.r + color.g + color.b <= 0.f)
+			return;
+		float r = std::min(box.size.x, box.size.y) / 2.f;
+		nvgBeginPath(args.vg);
+		nvgCircle(args.vg, r, r, r);
+		nvgFillColor(args.vg, nvgRGB(0, 0, 0));
+		nvgFill(args.vg);
+	}
+};
+
 // The panel: eight rows of ON, SELECT, EDIT and EDIT CV
 struct MockingbirdChickWidget : ModuleWidget {
 	MockingbirdChickWidget(MockingbirdChick* module) {
@@ -15,7 +30,7 @@ struct MockingbirdChickWidget : ModuleWidget {
 		using M = MockingbirdChick;
 		for (int i = 0; i < chick::kChannels; i++) {
 			float y = 30.f + 12.25f * i;
-			addParam(createLightParamCentered<VCVLightBezelLatch<RedGreenBlueLight>>(mm2px(Vec(13.9, y)), module, M::ON_PARAM + i, M::ON_LIGHT + 3 * i));
+			addParam(createLightParamCentered<VCVLightBezelLatch<ChickLight>>(mm2px(Vec(13.9, y)), module, M::ON_PARAM + i, M::ON_LIGHT + 3 * i));
 			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(26.3, y)), module, M::SELECT_PARAM + i));
 			addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(39.1, y)), module, M::EDIT_PARAM + i));
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(51.9, y)), module, M::EDIT_INPUT + i));
