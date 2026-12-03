@@ -27,6 +27,8 @@ struct StepSequence {
 	}
 };
 
+// What a new module starts with: eight 0 V sixteenths at 120 BPM
+StepSequence defaultSequence();
 // Rebuilds the set from the values (values within 5 mV count as one)
 void resetMatchingSet(StepSequence& s);
 // Inserts v unless an entry is within 5 mV; ignored when the set is full

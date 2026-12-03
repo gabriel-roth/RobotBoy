@@ -463,6 +463,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 		configOutput(MAIN_OUTPUT, "Main");
 		// No tooltips for the lights inside buttons: hovering one shows the
 		// button's, which names its setting
+		// A new module starts with eight 0 V steps to edit; a patch's own
+		// sequence replaces them on load
+		cur.seq = shapes::defaultSequence();
+		committed = cur.seq;
 		player.seed(random::u32());
 		worker = std::thread([this]() { work(); });
 	}

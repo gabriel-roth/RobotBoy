@@ -196,7 +196,20 @@ static void doubles() {
 	assert(!doubleSteps(empty, 0));
 }
 
+// A new module starts with eight 0 V sixteenth steps at 120 BPM
+static void startingSequence() {
+	StepSequence s = defaultSequence();
+	assert(s.count == 8);
+	for (int i = 0; i < 8; i++) {
+		assert(s.values[i] == 0.f);
+		assert(near(s.durations[i], 0.125));
+	}
+	assert(s.setCount == 1 && s.set[0] == 0.f);
+	assert(s.grid && near(s.tempoBpm, 120.0));
+}
+
 int main() {
+	startingSequence();
 	doubles();
 	podCopy();
 	matchingSetDedupes();

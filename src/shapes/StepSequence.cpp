@@ -48,6 +48,15 @@ void addToSet(StepSequence& s, float v) {
 	s.setCount++;
 }
 
+StepSequence defaultSequence() {
+	StepSequence s;
+	s.count = 8;
+	for (int i = 0; i < s.count; i++)
+		s.durations[i] = (float) (60.0 / (4.0 * s.tempoBpm));
+	resetMatchingSet(s);
+	return s;
+}
+
 void resetMatchingSet(StepSequence& s) {
 	s.setCount = 0;
 	for (int i = 0; i < s.count; i++)
