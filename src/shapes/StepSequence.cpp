@@ -95,13 +95,13 @@ float nudge(const StepSequence& s, float v, int dir, EditMode mode) {
 	return v;
 }
 
-float valueForKnob(const StepSequence& s, double knob, EditMode mode) {
+float valueForKnob(const StepSequence& s, double knob, EditMode mode, double lo, double hi) {
 	knob = std::clamp(knob, 0.0, 1.0);
 	switch (mode) {
 		case EditMode::Continuous:
-			return clampV(knob * 20.0 - 10.0);
+			return clampV(lo + knob * (hi - lo));
 		case EditMode::Chromatic:
-			return clampV(quantizeSemitone(clampV(knob * 20.0 - 10.0)));
+			return clampV(std::clamp((double) quantizeSemitone(clampV(lo + knob * (hi - lo))), lo, hi));
 		case EditMode::Matching: {
 			if (s.setCount == 0)
 				return 0.f;
@@ -112,13 +112,15 @@ float valueForKnob(const StepSequence& s, double knob, EditMode mode) {
 	return 0.f;
 }
 
-double knobForValue(const StepSequence& s, float v, EditMode mode) {
+double knobForValue(const StepSequence& s, float v, EditMode mode, double lo, double hi) {
 	if (mode == EditMode::Matching) {
 		if (s.setCount < 2)
 			return 0.5;
 		return (double) nearestIndex(s, v) / (s.setCount - 1);
 	}
-	return (clampV(v) + 10.0) / 20.0;
+	if (hi <= lo)
+		return 0.5;
+	return std::clamp((v - lo) / (hi - lo), 0.0, 1.0);
 }
 
 void setStep(StepSequence& s, int i, float v, EditMode mode) {

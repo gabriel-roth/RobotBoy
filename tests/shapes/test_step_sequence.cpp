@@ -85,6 +85,15 @@ static void knobMapping() {
 	// Round trips
 	for (float v : {-9.5f, -1.f, 0.25f, 7.f})
 		assert(near(valueForKnob(s, knobForValue(s, v, EditMode::Continuous), EditMode::Continuous), v, 1e-4));
+	// A narrower range: the travel spans lo..hi; values outside sit at the ends
+	assert(near(valueForKnob(s, 0.0, EditMode::Continuous, 0.0, 5.0), 0.0));
+	assert(near(valueForKnob(s, 1.0, EditMode::Continuous, 0.0, 5.0), 5.0));
+	assert(near(valueForKnob(s, 0.5, EditMode::Chromatic, -5.0, 5.0), 0.0));
+	assert(near(knobForValue(s, -3.f, EditMode::Continuous, -5.0, 5.0), 0.2));
+	assert(near(knobForValue(s, 7.f, EditMode::Continuous, 0.0, 5.0), 1.0));
+	assert(near(knobForValue(s, -1.f, EditMode::Chromatic, 0.0, 10.0), 0.0));
+	// Matching ignores the range
+	assert(near(valueForKnob(s, 1.0, EditMode::Matching, 0.0, 1.0), 2.0));
 	StepSequence e;
 	assert(near(knobForValue(e, 3.f, EditMode::Matching), 0.5));
 	assert(near(valueForKnob(e, 0.9, EditMode::Matching), 0.0));

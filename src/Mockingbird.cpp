@@ -122,6 +122,7 @@ struct EditCursor {
 	int armedStep = -1;
 	float armedValue = 0.f;
 	shapes::EditMode armedMode = shapes::EditMode::Chromatic;
+	shapes::Range armedRange = shapes::Range::Bipolar10;
 	double lastPos = 0.5;  // where the knob last wrote
 	bool holding = false;  // has written since the last hold ended
 	shapes::EditMode holdMode = shapes::EditMode::Chromatic;
@@ -232,6 +233,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 	shapes::SlewTolerance slew = shapes::SlewTolerance::Short;
 	// DIR's mode (shapes::Direction), stepped by each press; saved with the patch
 	int dirIndex = 0;
+	// EDIT's travel in Continuous and Chromatic (Matching spans the set)
+	shapes::Range editRange = shapes::Range::Bipolar10;
 
 	// Audio thread: the sequence, its sources, and the menu Undo slot
 	Take cur, undoSlot, swapTemp;
@@ -522,6 +525,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		thresholdIndex = kDefaultThreshold;
 		slew = shapes::SlewTolerance::Short;
 		dirIndex = 0;
+		editRange = shapes::Range::Bipolar10;
 	}
 
 	float cv(int input) {
@@ -1018,20 +1022,24 @@ struct Mockingbird : Module, MenuUndoFilter {
 	bool turnCursor(EditCursor& c, int step, shapes::EditMode mode, double dt) {
 		shapes::StepSequence& s = cur.seq;
 		float value = s.values[step];
-		if (step != c.armedStep || mode != c.armedMode || value != c.armedValue) {
+		shapes::Range range = editRange;
+		double lo = shapes::centreVolts(range) - shapes::halfSpan(range);
+		double hi = shapes::centreVolts(range) + shapes::halfSpan(range);
+		if (step != c.armedStep || mode != c.armedMode || range != c.armedRange || value != c.armedValue) {
 			endHold(c, c.armedStep, c.pos);
 			c.pickup.disarm();
 			c.armedStep = step;
 			c.armedMode = mode;
+			c.armedRange = range;
 			c.armedValue = value;
 		}
 		if (!c.pickup.caught) {
-			if (!c.pickup.update(c.pos, shapes::knobForValue(s, value, mode)))
+			if (!c.pickup.update(c.pos, shapes::knobForValue(s, value, mode, lo, hi)))
 				return false;
 			// Caught: the knob owns the step from here
 			c.lastPos = c.pos;
 			c.holdMode = mode;
-			float v = shapes::valueForKnob(s, c.pos, mode);
+			float v = shapes::valueForKnob(s, c.pos, mode, lo, hi);
 			if (v == value)
 				return false;
 			c.holding = true;
@@ -1048,7 +1056,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		c.lastPos = c.pos;
 		c.still = 0.0;
 		c.holdMode = mode;
-		float v = shapes::valueForKnob(s, c.pos, mode);
+		float v = shapes::valueForKnob(s, c.pos, mode, lo, hi);
 		if (v == value)
 			return false;
 		c.holding = true;
@@ -1327,6 +1335,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "recordButtons", json_integer((int) recordButtons));
 		json_object_set_new(rootJ, "editMode", json_integer((int) editModeSetting));
 		json_object_set_new(rootJ, "detectLoops", json_boolean(detectLoops));
+		json_object_set_new(rootJ, "editRange", json_integer((int) editRange));
 		json_object_set_new(rootJ, "stopAtLoop", json_boolean(stopAtLoop));
 		json_object_set_new(rootJ, "detect", json_boolean(detectSetting));
 		json_object_set_new(rootJ, "stepsPerBar", json_integer(stepsPerBar));
@@ -1407,6 +1416,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		editModeSetting = (shapes::EditMode) intOf(rootJ, "editMode", 0, 2, (int) shapes::EditMode::Chromatic);
 		json_t* loopsJ = json_object_get(rootJ, "detectLoops");
 		detectLoops = loopsJ ? json_is_true(loopsJ) : true;
+		editRange = (shapes::Range) intOf(rootJ, "editRange", 0, (int) shapes::Range::kNumRanges - 1, (int) shapes::Range::Bipolar10);
 		json_t* stopJ = json_object_get(rootJ, "stopAtLoop");
 		stopAtLoop = stopJ && json_is_true(stopJ);
 		json_t* detectJ = json_object_get(rootJ, "detect");
@@ -2490,6 +2500,18 @@ struct MockingbirdWidget : ModuleWidget {
 			[=]() { return (int) module->editModeSetting; },
 			[=](int i) {
 				withMenuUndo(module, "set edit mode", [=]() { module->editModeSetting = (shapes::EditMode) i; });
+			}));
+		// In the other birds' order; Matching spans the matching set instead
+		static const shapes::Range kEditRanges[] = {shapes::Range::Bipolar5, shapes::Range::Bipolar10, shapes::Range::Unipolar5, shapes::Range::Unipolar10};
+		menu->addChild(createIndexSubmenuItem("Edit range", {"+-5 V", "+-10 V", "0-5 V", "0-10 V"},
+			[=]() {
+				for (int i = 0; i < 4; i++)
+					if (module->editRange == kEditRanges[i])
+						return i;
+				return 1;
+			},
+			[=](int i) {
+				withMenuUndo(module, "set edit range", [=]() { module->editRange = kEditRanges[i]; });
 			}));
 		std::vector<std::string> spbNames;
 		for (int c : kStepsPerBarChoices)

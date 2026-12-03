@@ -37,11 +37,12 @@ void addToSet(StepSequence& s, float v);
 float quantizeSemitone(float v);
 // One step of an up/down button press; dir is -1 or +1. Clamped to +-10 V.
 float nudge(const StepSequence& s, float v, int dir, EditMode mode);
-// EDIT is absolute: the knob's travel (0..1) spans +-10 V in Continuous and
-// Chromatic, and the matching set from lowest to highest in Matching
-float valueForKnob(const StepSequence& s, double knob, EditMode mode);
-// Where v sits on that travel (in Matching, its nearest set entry's place)
-double knobForValue(const StepSequence& s, float v, EditMode mode);
+// EDIT is absolute: the knob's travel (0..1) spans lo..hi volts in Continuous
+// and Chromatic, and the matching set from lowest to highest in Matching
+float valueForKnob(const StepSequence& s, double knob, EditMode mode, double lo = -10.0, double hi = 10.0);
+// Where v sits on that travel, clamped to its ends (in Matching, its nearest
+// set entry's place)
+double knobForValue(const StepSequence& s, float v, EditMode mode, double lo = -10.0, double hi = 10.0);
 // Writes step i; Continuous and Chromatic edits also grow the matching set
 void setStep(StepSequence& s, int i, float v, EditMode mode);
 // dir -1 moves step 2 to step 1, +1 the reverse; durations travel with values
