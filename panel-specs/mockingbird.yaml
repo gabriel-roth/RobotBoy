@@ -1,93 +1,82 @@
-# Mockingbird: deliberately bare-bones placeholder panel (black on white, generic labels,
-# everything on a grid). Real panel design comes later.
-# 20 HP. SCREEN is 4:3 (64 x 48). Five columns x four rows; each label 7 mm below its
-# control, or 8.5 mm below a knob so it clears the knob.
-# RECORD and DIR are lit buttons: an LEDBezel param with a light at the same spot.
-# DETECT is a lit latch (VCVLightLatch, the VCVButton footprint, its light inside).
+# Mockingbird (CV step recorder / step sequencer, bird family). 21 HP.
+# Approved 2026-12-02 after design rounds in local/panel-mockups/mockingbird/ (round 2 layout,
+# round 4 card C colours: plum RECORD at 65%, blue PLAY, sage EDIT, grey output).
 # Regenerate with (see panel-specs/README.md for setup):
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/mockingbird.yaml --out res/Mockingbird.svg
+# Widget positions live in src/Mockingbird.cpp (MockingbirdWidget) and must match.
+# RECORD, DETECT and DIR are lit bezels (VCVBezel footprint): RECORD a red light, DETECT a
+# latching white light, DIR an RGB light whose colour is the direction.
+# Vertical: display 17-56 (39 tall, full width). Three plate rows of equal height
+# (123 - 56 - 3 x 2.0) / 3 = 20.333, 2.0 apart: RECORD 58-78.333, PLAY 80.333-100.667,
+# bottom (EDIT + output) 102.667-123. In each row the label + control block (label cap top
+# to knob bottom: 2.25 + 6.5 + 4.8 = 13.55) is centered: label baseline top + 5.64,
+# controls top + 12.14 (6.5 below the label, as Lyrebird).
+# Horizontal: in each row, equal gaps between control units and from the plate edges to the
+# outermost units (pairs are one unit: button/knob + jack).
+#  - RECORD (1.5-105.18): IN 8.03, TRIG 8.03, TEMPO 9.6, DETECT 7.2, REC pair (bezel + jack
+#    8.5 apart, 16.115): gaps (103.68 - 48.975) / 6 = 9.117.
+#  - PLAY (1.5-105.18): RESET (button + jack 8.5, 15.565), DIR (bezel + jack 8.5, 16.115),
+#    LENGTH (knob + jack 10.5, 19.315), SHIFT (buttons 8.7 apart, chevrons 4.5 outside,
+#    about 19.2): gaps (103.68 - 70.195) / 5 = 6.697.
+#  - Bottom: EDIT plate (SELECT, EDIT: knob + jack 10.5 apart, 19.315 each) and output plate
+#    (TRIG 8.03, OUT ring 10.7), the same gap g in both: 6g = 103.68 - 2.0 - 38.63 - 18.73,
+#    g = 7.387. EDIT plate 1.5-62.291, output plate 64.291-105.18.
+# Title flush left with the display (ink at 1.5), Lyrebird's size and tracking.
 slug: Mockingbird
 name: MOCKINGBIRD
-hp: 20
-
-theme:
-  background: "#ffffff"
-  text_color: "#000000"
-  title_color: "#000000"
-
-title:
-  size: 11
-
-overlaps_ok:
-  # Lit buttons: the light sits on the bezel by design.
-  - [RECORD_PARAM, RECORD_LIGHT]
-  - [DIR_PARAM, DIR_LIGHT]
-
-grids:
-  main:
-    cols: [10.16, 30.48, 50.80, 71.12, 91.44]
-    rows:
-      r1: 72
-      r2: 86
-      r3: 100
-      r4: 114
-      l1: 79
-      l2: 93
-      l3: 107
-      l4: 121
-      k1: 80.5
-      k3: 108.5
-      k4: 122.5
-
+hp: 21
+title: {size: 9.5, tracking: 3.182, x: 52.028, dy: 2.75}
+theme: {title_color: "#e8e8e8"}
+zones:
+  - {x: 1.5, y: 17.0, w: 103.68, h: 39.0, rx: 2, fill: "#0c0e10", opacity: 1.0}
+  # RECORD: Weaver's plum at 65% over the panel
+  - {x: 1.5, y: 58.0, w: 103.68, h: 20.333, rx: 2, fill: "#713957", opacity: 0.65}
+  # PLAY
+  - {x: 1.5, y: 80.333, w: 103.68, h: 20.334, rx: 2, fill: "#7f9fb3", opacity: 0.55}
+  # EDIT: Lyrebird's sage
+  - {x: 1.5, y: 102.667, w: 60.791, h: 20.333, rx: 2, fill: "#8a9a83", opacity: 0.55}
+  # Output + OUT ring
+  - {x: 64.291, y: 102.667, w: 40.889, h: 20.333, rx: 2, fill: "#9a9a9a", opacity: 0.55}
+  - {x: 87.094, y: 109.457, w: 10.70, h: 10.70, rx: 5.35, fill: "#ffffff", opacity: 1.0}
+  - {x: 87.844, y: 110.207, w: 9.20, h: 9.20, rx: 4.60, fill: "#707070", opacity: 1.0}
 elements:
-  - {name: SCREEN, kind: widget, rect: {x: 18.8, y: 14, w: 64, h: 48}}
-
-  # Row 1
-  - {name: CV_INPUT, grid: main, col: 1, row: r1}
-  - {text: IN, grid: main, col: 1, row: l1}
-  - {name: TRIG_INPUT, grid: main, col: 2, row: r1}
-  - {text: TRIG, grid: main, col: 2, row: l1}
-  - {name: TEMPO_PARAM, grid: main, col: 3, row: r1}
-  - {text: TEMPO, grid: main, col: 3, row: k1}
-  - {name: DETECT_PARAM, widget: VCVButton, grid: main, col: 4, row: r1}
-  - {text: DETECT, grid: main, col: 4, row: l1}
-  - {name: RECORD_PARAM, widget: LEDBezel, grid: main, col: 5, row: r1}
-  - {name: RECORD_LIGHT, widget: "MediumLight<RedLight>", grid: main, col: 5, row: r1}
-  - {text: REC, grid: main, col: 5, row: l1}
-
-  # Row 2
-  - {name: RECORD_INPUT, grid: main, col: 1, row: r2}
-  - {text: REC, grid: main, col: 1, row: l2}
-  - {name: RESET_PARAM, widget: VCVButton, grid: main, col: 2, row: r2}
-  - {text: RESET, grid: main, col: 2, row: l2}
-  - {name: RESET_INPUT, grid: main, col: 3, row: r2}
-  - {text: RESET, grid: main, col: 3, row: l2}
-  - {name: DIR_PARAM, widget: LEDBezel, grid: main, col: 4, row: r2}
-  - {name: DIR_LIGHT, widget: "MediumLight<RedGreenBlueLight>", grid: main, col: 4, row: r2}
-  - {text: DIR, grid: main, col: 4, row: l2}
-  - {name: DIR_INPUT, grid: main, col: 5, row: r2}
-  - {text: DIR, grid: main, col: 5, row: l2}
-
-  # Row 3
-  - {name: LENGTH_PARAM, grid: main, col: 1, row: r3}
-  - {text: LENGTH, grid: main, col: 1, row: k3}
-  - {name: LENGTH_INPUT, grid: main, col: 2, row: r3}
-  - {text: LENGTH, grid: main, col: 2, row: l3}
-  - {name: SELECT_PARAM, grid: main, col: 3, row: r3}
-  - {text: SELECT, grid: main, col: 3, row: k3}
-  - {name: SELECT_INPUT, grid: main, col: 4, row: r3}
-  - {text: SELECT, grid: main, col: 4, row: l3}
-  - {name: SHIFT_LEFT_PARAM, widget: VCVButton, grid: main, col: 5, row: r3}
-  - {text: "SHIFT <", grid: main, col: 5, row: l3}
-
-  # Row 4
-  - {name: EDIT_PARAM, grid: main, col: 1, row: r4}
-  - {text: EDIT, grid: main, col: 1, row: k4}
-  - {name: EDIT_INPUT, grid: main, col: 2, row: r4}
-  - {text: EDIT, grid: main, col: 2, row: l4}
-  - {name: SHIFT_RIGHT_PARAM, widget: VCVButton, grid: main, col: 3, row: r4}
-  - {text: "SHIFT >", grid: main, col: 3, row: l4}
-  - {name: TRIG_OUTPUT, grid: main, col: 4, row: r4}
-  - {text: TRIG OUT, grid: main, col: 4, row: l4}
-  - {name: MAIN_OUTPUT, grid: main, col: 5, row: r4}
-  - {text: OUT, grid: main, col: 5, row: l4}
+  - {name: SCREEN, kind: widget, rect: {x: 1.5, y: 17.0, w: 103.68, h: 39.0}}
+  # RECORD: labels 63.64, controls 70.14
+  - {text: IN, x: 14.632, y: 63.64}
+  - {name: CV_INPUT, x: 14.632, y: 70.14}
+  - {text: TRIG, x: 31.779, y: 63.64}
+  - {name: TRIG_INPUT, x: 31.779, y: 70.14}
+  - {text: TEMPO, x: 49.711, y: 63.64}
+  - {name: TEMPO_PARAM, x: 49.711, y: 70.14}
+  - {text: DETECT, x: 67.228, y: 63.64}
+  - {name: DETECT_PARAM, widget: VCVBezel, x: 67.228, y: 70.14}
+  - {text: REC, x: 87.795, y: 63.64}
+  - {name: RECORD_PARAM, widget: VCVBezel, x: 83.545, y: 70.14}
+  - {name: RECORD_INPUT, x: 92.045, y: 70.14}
+  # PLAY: labels 85.973, controls 92.473
+  - {text: RESET, x: 15.497, y: 85.973}
+  - {name: RESET_PARAM, widget: VCVButton, x: 11.247, y: 92.473}
+  - {name: RESET_INPUT, x: 19.747, y: 92.473}
+  - {text: DIR, x: 38.309, y: 85.973}
+  - {name: DIR_PARAM, widget: VCVBezel, x: 34.059, y: 92.473}
+  - {name: DIR_INPUT, x: 42.559, y: 92.473}
+  - {text: LENGTH, x: 63.321, y: 85.973}
+  - {name: LENGTH_PARAM, x: 58.071, y: 92.473}
+  - {name: LENGTH_INPUT, x: 68.571, y: 92.473}
+  - {text: SHIFT, x: 88.883, y: 85.973}
+  - {name: SHIFT_LEFT_PARAM, widget: TL1105, x: 84.533, y: 92.473}
+  - {name: SHIFT_RIGHT_PARAM, widget: TL1105, x: 93.233, y: 92.473}
+  # EDIT and output: labels 108.307, controls 114.807
+  - {text: SELECT, x: 18.937, y: 108.307}
+  - {name: SELECT_PARAM, x: 13.687, y: 114.807}
+  - {name: SELECT_INPUT, x: 24.187, y: 114.807}
+  - {text: EDIT, x: 45.639, y: 108.307}
+  - {name: EDIT_PARAM, x: 40.389, y: 114.807}
+  - {name: EDIT_INPUT, x: 50.889, y: 114.807}
+  - {text: TRIG, x: 75.692, y: 108.307}
+  - {name: TRIG_OUTPUT, x: 75.692, y: 114.807}
+  - {text: OUT, x: 92.444, y: 108.307}
+  - {name: MAIN_OUTPUT, x: 92.444, y: 114.807}
+glyphs:
+  - {src: glyphs/weaver/step-back.svg,    at: [80.033, 92.473]}
+  - {src: glyphs/weaver/step-forward.svg, at: [97.733, 92.473]}

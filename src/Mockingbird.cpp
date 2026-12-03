@@ -1392,38 +1392,39 @@ struct MockingbirdWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		MockingbirdDisplay* display = createWidget<MockingbirdDisplay>(mm2px(Vec(18.8, 14.0)));
+		MockingbirdDisplay* display = createWidget<MockingbirdDisplay>(mm2px(Vec(1.5, 17.0)));
 		display->module = module;
-		display->box.size = mm2px(Vec(64.0, 48.0));
+		display->box.size = mm2px(Vec(103.68, 39.0));
 		addChild(display);
 
 		// Positions match panel-specs/mockingbird.yaml
-		const float c1 = 10.16f, c2 = 30.48f, c3 = 50.80f, c4 = 71.12f, c5 = 91.44f;
-		const float r1 = 72.f, r2 = 86.f, r3 = 100.f, r4 = 114.f;
 		using M = Mockingbird;
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c1, r1)), module, M::CV_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c2, r1)), module, M::TRIG_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(c3, r1)), module, M::TEMPO_PARAM));
-		addParam(createLightParamCentered<VCVLightLatch<MediumSimpleLight<WhiteLight>>>(mm2px(Vec(c4, r1)), module, M::DETECT_PARAM, M::DETECT_LIGHT));
-		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(c5, r1)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
-
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c1, r2)), module, M::RECORD_INPUT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(c2, r2)), module, M::RESET_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c3, r2)), module, M::RESET_INPUT));
-		addParam(createLightParamCentered<VCVLightBezel<RedGreenBlueLight>>(mm2px(Vec(c4, r2)), module, M::DIR_PARAM, M::DIR_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c5, r2)), module, M::DIR_INPUT));
-
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(c1, r3)), module, M::LENGTH_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c2, r3)), module, M::LENGTH_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(c3, r3)), module, M::SELECT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c4, r3)), module, M::SELECT_INPUT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(c5, r3)), module, M::SHIFT_LEFT_PARAM));
-
-		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(c1, r4)), module, M::EDIT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(c2, r4)), module, M::EDIT_INPUT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(c3, r4)), module, M::SHIFT_RIGHT_PARAM));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(c4, r4)), module, M::TRIG_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(c5, r4)), module, M::MAIN_OUTPUT));
+		// RECORD row
+		const float rRec = 70.14f;
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(14.632, rRec)), module, M::CV_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(31.779, rRec)), module, M::TRIG_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(49.711, rRec)), module, M::TEMPO_PARAM));
+		addParam(createLightParamCentered<VCVLightBezelLatch<WhiteLight>>(mm2px(Vec(67.228, rRec)), module, M::DETECT_PARAM, M::DETECT_LIGHT));
+		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(83.545, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(92.045, rRec)), module, M::RECORD_INPUT));
+		// PLAY row
+		const float rPlay = 92.473f;
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(11.247, rPlay)), module, M::RESET_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(19.747, rPlay)), module, M::RESET_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<RedGreenBlueLight>>(mm2px(Vec(34.059, rPlay)), module, M::DIR_PARAM, M::DIR_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(42.559, rPlay)), module, M::DIR_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(58.071, rPlay)), module, M::LENGTH_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(68.571, rPlay)), module, M::LENGTH_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(84.533, rPlay)), module, M::SHIFT_LEFT_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(93.233, rPlay)), module, M::SHIFT_RIGHT_PARAM));
+		// EDIT and output row
+		const float rEdit = 114.807f;
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(13.687, rEdit)), module, M::SELECT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(24.187, rEdit)), module, M::SELECT_INPUT));
+		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(40.389, rEdit)), module, M::EDIT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(50.889, rEdit)), module, M::EDIT_INPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(75.692, rEdit)), module, M::TRIG_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(92.444, rEdit)), module, M::MAIN_OUTPUT));
 	}
 
 	void step() override {
