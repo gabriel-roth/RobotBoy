@@ -171,6 +171,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// Context menu settings, saved with the patch
 	Buttons recordButtons = Buttons::Latch;
 	shapes::EditMode editModeSetting = shapes::EditMode::Chromatic;
+	bool detectLoops = true;  // trim a recording to one loop when it repeats
 	int stepsPerBar = 16;
 	int thresholdIndex = kDefaultThreshold;  // into kThresholds
 	shapes::SlewTolerance slew = shapes::SlewTolerance::Short;
@@ -370,6 +371,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		rereference.store(true);
 		recordButtons = Buttons::Latch;
 		editModeSetting = shapes::EditMode::Chromatic;
+		detectLoops = true;
 		stepsPerBar = 16;
 		thresholdIndex = kDefaultThreshold;
 		slew = shapes::SlewTolerance::Short;
@@ -635,7 +637,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			return;
 		}
 		saveUndo();
-		cur.seq = a.trimmed;
+		cur.seq = detectLoops ? a.trimmed : a.untrimmed;
 		cur.src.untrimmed = a.untrimmed;
 		cur.src.raw = a.raw;
 		cur.src.log = requestLog;
@@ -656,7 +658,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			postStatus(StatusCode::Capped);
 		else if (a.status == shapes::AnalysisStatus::NoClock)
 			postStatus(StatusCode::NoClock);
-		else if (a.loopLength > 0)
+		else if (detectLoops && a.loopLength > 0)
 			postStatus(StatusCode::Loop, a.loopLength, swingPct);
 		else
 			postStatus(StatusCode::Grid, 0, swingPct);
@@ -889,6 +891,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "recordButtons", json_integer((int) recordButtons));
 		json_object_set_new(rootJ, "editMode", json_integer((int) editModeSetting));
+		json_object_set_new(rootJ, "detectLoops", json_boolean(detectLoops));
 		json_object_set_new(rootJ, "stepsPerBar", json_integer(stepsPerBar));
 		json_object_set_new(rootJ, "threshold", json_integer(thresholdIndex));
 		json_object_set_new(rootJ, "slew", json_integer((int) slew));
@@ -970,6 +973,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 	void dataFromJson(json_t* rootJ) override {
 		recordButtons = (Buttons) intOf(rootJ, "recordButtons", 0, 1, 0);
 		editModeSetting = (shapes::EditMode) intOf(rootJ, "editMode", 0, 2, (int) shapes::EditMode::Chromatic);
+		json_t* loopsJ = json_object_get(rootJ, "detectLoops");
+		detectLoops = loopsJ ? json_is_true(loopsJ) : true;
 		int spb = intOf(rootJ, "stepsPerBar", 1, 16, 16);
 		stepsPerBar = 16;
 		for (int c : kStepsPerBarChoices)
@@ -1544,6 +1549,12 @@ struct MockingbirdWidget : ModuleWidget {
 			[=]() { return (int) module->recordButtons; },
 			[=](int i) {
 				withMenuUndo(module, "set record buttons", [=]() { module->recordButtons = (M::Buttons) i; });
+			}));
+		// Applies to the next recording; "Undo loop trim" untrims the current one
+		menu->addChild(createBoolMenuItem("Detect loops", "",
+			[=]() { return module->detectLoops; },
+			[=](bool b) {
+				withMenuUndo(module, "set detect loops", [=]() { module->detectLoops = b; });
 			}));
 		menu->addChild(createIndexSubmenuItem("Edit mode", {"Continuous", "Chromatic", "Matching"},
 			[=]() { return (int) module->editModeSetting; },
