@@ -1,9 +1,15 @@
 #include "MockingbirdChick.hpp"
 
-// The ON button's light. Rack adds a light over what's under it, so on the
-// button's grey cap every color washes toward white; while lit it draws on a
-// black disc instead, like the display's colors on its black screen.
-struct ChickLight : RedGreenBlueLight {
+// The ON button's light. Rack's RedGreenBlueLight mixes a yellow-green and a
+// cyan, not pure primaries, and adds the light over the button's grey cap:
+// both wash colors out. This one mixes pure red, green and blue and, while
+// lit, draws on a black disc, so it shows the display's colors.
+struct ChickLight : ModuleLightWidget {
+	ChickLight() {
+		addBaseColor(nvgRGB(0xff, 0, 0));
+		addBaseColor(nvgRGB(0, 0xff, 0));
+		addBaseColor(nvgRGB(0, 0, 0xff));
+	}
 	void drawBackground(const DrawArgs& args) override {
 		// Off is alpha 0: Rack leaves a base color in rgb
 		if (color.a <= 0.f)
