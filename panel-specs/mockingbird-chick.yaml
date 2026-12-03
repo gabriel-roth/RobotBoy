@@ -8,6 +8,8 @@ slug: MockingbirdChick
 name: CHICK
 hp: 12
 theme: {title_color: "#e8e8e8"}
+# Title as Mockingbird's: size 9.5, tracking 2.3, ink flush left at 1.5 (title_fit.py CHICK 9.5 2.3 1.5).
+title: {size: 9.5, tracking: 2.3, x: 21.353, dy: 2.75}
 zones:
   - {x: 1.5, y: 17.0, w: 57.96, h: 106.0, rx: 2, fill: '#8a9a83', opacity: 0.55}
 elements:
