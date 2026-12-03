@@ -1381,10 +1381,16 @@ struct MockingbirdDisplay : shapeui::Screen {
 			return gy + gh * (r.hi - clamp(v, r.lo, r.hi)) / span;
 		};
 
-		// The plot fades out under the flash
 		nvgSave(vg);
-		nvgGlobalAlpha(vg, 1.f - flash);
-		bool plot = flash < 1.f;
+		bool plot = true;
+		// The flash lights the loop's steps: the first n of the recording, or
+		// the newest n once those have scrolled off the view
+		int flashN = flash > 0.f ? clamp(s.flashLoop, 0, count) : 0;
+		int flashFrom = first < flashN ? 0 : count - flashN;
+		auto flashing = [&](int i) {
+			int k = first + i;
+			return k >= flashFrom && k < flashFrom + flashN;
+		};
 
 		// Matching mode: the values edits snap to
 		if (plot && !rec && count > 0 && s.editMode == shapes::EditMode::Matching) {
@@ -1430,21 +1436,32 @@ struct MockingbirdDisplay : shapeui::Screen {
 		const NVGcolor blue = nvgRGB(0x5f, 0xb4, 0xff);
 		int length = (s.length > 0) ? std::min(s.length, count) : count;
 		if (plot && rec) {
-			nvgBeginPath(vg);
-			for (int i = 0; i < shown; i++)
-				column(i);
-			nvgFillColor(vg, shapeui::screenColor(recColor()));
-			nvgFill(vg);
+			for (int pass = 0; pass < 2; pass++) {
+				nvgBeginPath(vg);
+				for (int i = 0; i < shown; i++)
+					if (flashing(i) == (pass == 1))
+						column(i);
+				NVGcolor c = pass == 0 ? recColor() : nvgLerpRGBA(recColor(), flashColor(), flash);
+				nvgFillColor(vg, shapeui::screenColor(c));
+				nvgFill(vg);
+			}
 		}
 		else if (plot) {
 			for (int pass = 0; pass < 2; pass++) {
 				nvgBeginPath(vg);
 				for (int i = 0; i < shown; i++)
-					if (first + i != sel && (first + i < length) == (pass == 0))
+					if (first + i != sel && !flashing(i) && (first + i < length) == (pass == 0))
 						column(i);
 				nvgFillColor(vg, shapeui::screenColor(pass == 0 ? blue : nvgTransRGBAf(blue, 0.3f)));
 				nvgFill(vg);
 			}
+			// After Stop at loop, the flash finishes on the loop's steps here
+			nvgBeginPath(vg);
+			for (int i = 0; i < shown; i++)
+				if (first + i != sel && flashing(i))
+					column(i);
+			nvgFillColor(vg, shapeui::screenColor(nvgLerpRGBA(blue, flashColor(), flash)));
+			nvgFill(vg);
 			if (sel >= first && sel < first + shown) {
 				nvgBeginPath(vg);
 				column(sel - first);
@@ -1478,44 +1495,6 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgFill(vg);
 		}
 		nvgRestore(vg);
-
-		// The flash: one cycle of the loop as columns across the plot, on its own range
-		if (flash > 0.f) {
-			int n = clamp(s.flashCount, 0, shapes::kMaxSteps);
-			shapes::ViewRange fr = shapes::viewRange(s.flashValues, n);
-			float fspan = fr.hi - fr.lo;
-			auto fy = [&](float v) {
-				if (!std::isfinite(v))
-					v = 0.f;
-				return gy + gh * (fr.hi - clamp(v, fr.lo, fr.hi)) / fspan;
-			};
-			nvgSave(vg);
-			nvgGlobalAlpha(vg, flash);
-			if (fr.lo < 0.f && fr.hi > 0.f) {
-				nvgBeginPath(vg);
-				nvgMoveTo(vg, gx, fy(0.f));
-				nvgLineTo(vg, gx + gw, fy(0.f));
-				nvgStrokeWidth(vg, mm2px(0.15f));
-				nvgStrokeColor(vg, shapeui::screenColor(shapeui::dividerColor()));
-				nvgStroke(vg);
-			}
-			float fw = gw / std::max(n, 1);
-			float fcw = std::min(fw * 0.7f, mm2px(5.f));
-			float fbase = fy(fr.base());
-			nvgBeginPath(vg);
-			for (int i = 0; i < n; i++) {
-				float y = fy(s.flashValues[i]);
-				float top = std::min(y, fbase), bottom = std::max(y, fbase);
-				if (bottom - top < minH) {
-					top = y - 0.5f * minH;
-					bottom = top + minH;
-				}
-				nvgRect(vg, gx + fw * (i + 0.5f) - 0.5f * fcw, top, fcw, bottom - top);
-			}
-			nvgFillColor(vg, shapeui::screenColor(flashColor()));
-			nvgFill(vg);
-			nvgRestore(vg);
-		}
 
 		std::shared_ptr<window::Font> font = shapeui::loadFont();
 		if (!font)
