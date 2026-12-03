@@ -9,8 +9,8 @@
 # Vertical: display 17-56 (39 tall, full width). Three plate rows of equal height
 # (123 - 56 - 3 x 2.0) / 3 = 20.333, 2.0 apart: RECORD 58-78.333, PLAY 80.333-100.667,
 # bottom (EDIT + output) 102.667-123. In each row the label + control block (label cap top
-# to knob bottom: 2.25 + 6.5 + 4.8 = 13.55) is centered: label baseline top + 5.64,
-# controls top + 12.14 (6.5 below the label, as Lyrebird).
+# to knob bottom: 2.25 + 7.0 + 4.8 = 14.05) is centered: label baseline top + 5.39,
+# controls top + 12.39 (7.0 below the label; 6.5 as on Lyrebird was too tight).
 # Horizontal: in each row, equal gaps between control units and from the plate edges to the
 # outermost units (pairs are one unit: button/knob + jack).
 #  - RECORD (1.5-105.18): IN 8.03, TRIG 8.03, TEMPO 9.6, DETECT 7.2, REC pair (bezel + jack
@@ -37,46 +37,46 @@ zones:
   - {x: 1.5, y: 102.667, w: 60.791, h: 20.333, rx: 2, fill: "#8a9a83", opacity: 0.55}
   # Output + OUT ring
   - {x: 64.291, y: 102.667, w: 40.889, h: 20.333, rx: 2, fill: "#9a9a9a", opacity: 0.55}
-  - {x: 87.094, y: 109.457, w: 10.70, h: 10.70, rx: 5.35, fill: "#ffffff", opacity: 1.0}
-  - {x: 87.844, y: 110.207, w: 9.20, h: 9.20, rx: 4.60, fill: "#707070", opacity: 1.0}
+  - {x: 87.094, y: 109.709, w: 10.70, h: 10.70, rx: 5.35, fill: "#ffffff", opacity: 1.0}
+  - {x: 87.844, y: 110.459, w: 9.20, h: 9.20, rx: 4.60, fill: "#707070", opacity: 1.0}
 elements:
   - {name: SCREEN, kind: widget, rect: {x: 1.5, y: 17.0, w: 103.68, h: 39.0}}
-  # RECORD: labels 63.64, controls 70.14
-  - {text: IN, x: 14.632, y: 63.64}
-  - {name: CV_INPUT, x: 14.632, y: 70.14}
-  - {text: TRIGGER, x: 31.779, y: 63.64}
-  - {name: TRIG_INPUT, x: 31.779, y: 70.14}
-  - {text: TEMPO, x: 49.711, y: 63.64}
-  - {name: TEMPO_PARAM, x: 49.711, y: 70.14}
-  - {text: DETECT, x: 67.228, y: 63.64}
-  - {name: DETECT_PARAM, widget: VCVBezel, x: 67.228, y: 70.14}
-  - {text: RECORD, x: 87.795, y: 63.64}
-  - {name: RECORD_PARAM, widget: VCVBezel, x: 83.545, y: 70.14}
-  - {name: RECORD_INPUT, x: 92.045, y: 70.14}
-  # PLAY: labels 85.973, controls 92.473
-  - {text: RESET, x: 15.497, y: 85.973}
-  - {name: RESET_PARAM, widget: VCVButton, x: 11.247, y: 92.473}
-  - {name: RESET_INPUT, x: 19.747, y: 92.473}
-  - {text: DIRECTION, x: 38.309, y: 85.973}
-  - {name: DIR_PARAM, widget: VCVBezel, x: 34.059, y: 92.473}
-  - {name: DIR_INPUT, x: 42.559, y: 92.473}
-  - {text: LENGTH, x: 63.321, y: 85.973}
-  - {name: LENGTH_PARAM, x: 58.071, y: 92.473}
-  - {name: LENGTH_INPUT, x: 68.571, y: 92.473}
-  - {text: SHIFT, x: 88.883, y: 85.973}
-  - {name: SHIFT_LEFT_PARAM, widget: TL1105, x: 84.533, y: 92.473}
-  - {name: SHIFT_RIGHT_PARAM, widget: TL1105, x: 93.233, y: 92.473}
-  # EDIT and output: labels 108.307, controls 114.807
-  - {text: SELECT, x: 18.937, y: 108.307}
-  - {name: SELECT_PARAM, x: 13.687, y: 114.807}
-  - {name: SELECT_INPUT, x: 24.187, y: 114.807}
-  - {text: EDIT, x: 45.639, y: 108.307}
-  - {name: EDIT_PARAM, x: 40.389, y: 114.807}
-  - {name: EDIT_INPUT, x: 50.889, y: 114.807}
-  - {text: TRIGGER, x: 75.692, y: 108.307}
-  - {name: TRIG_OUTPUT, x: 75.692, y: 114.807}
-  - {text: OUT, x: 92.444, y: 108.307}
-  - {name: MAIN_OUTPUT, x: 92.444, y: 114.807}
+  # RECORD: labels 63.392, controls 70.392
+  - {text: IN, x: 14.632, y: 63.392}
+  - {name: CV_INPUT, x: 14.632, y: 70.392}
+  - {text: TRIGGER, x: 31.779, y: 63.392}
+  - {name: TRIG_INPUT, x: 31.779, y: 70.392}
+  - {text: TEMPO, x: 49.711, y: 63.392}
+  - {name: TEMPO_PARAM, x: 49.711, y: 70.392}
+  - {text: DETECT, x: 67.228, y: 63.392}
+  - {name: DETECT_PARAM, widget: VCVBezel, x: 67.228, y: 70.392}
+  - {text: RECORD, x: 87.795, y: 63.392}
+  - {name: RECORD_PARAM, widget: VCVBezel, x: 83.545, y: 70.392}
+  - {name: RECORD_INPUT, x: 92.045, y: 70.392}
+  # PLAY: labels 85.725, controls 92.725
+  - {text: RESET, x: 15.497, y: 85.725}
+  - {name: RESET_PARAM, widget: VCVButton, x: 11.247, y: 92.725}
+  - {name: RESET_INPUT, x: 19.747, y: 92.725}
+  - {text: DIRECTION, x: 38.309, y: 85.725}
+  - {name: DIR_PARAM, widget: VCVBezel, x: 34.059, y: 92.725}
+  - {name: DIR_INPUT, x: 42.559, y: 92.725}
+  - {text: LENGTH, x: 63.321, y: 85.725}
+  - {name: LENGTH_PARAM, x: 58.071, y: 92.725}
+  - {name: LENGTH_INPUT, x: 68.571, y: 92.725}
+  - {text: SHIFT, x: 88.883, y: 85.725}
+  - {name: SHIFT_LEFT_PARAM, widget: TL1105, x: 84.533, y: 92.725}
+  - {name: SHIFT_RIGHT_PARAM, widget: TL1105, x: 93.233, y: 92.725}
+  # EDIT and output: labels 108.059, controls 115.059
+  - {text: SELECT, x: 18.937, y: 108.059}
+  - {name: SELECT_PARAM, x: 13.687, y: 115.059}
+  - {name: SELECT_INPUT, x: 24.187, y: 115.059}
+  - {text: EDIT, x: 45.639, y: 108.059}
+  - {name: EDIT_PARAM, x: 40.389, y: 115.059}
+  - {name: EDIT_INPUT, x: 50.889, y: 115.059}
+  - {text: TRIGGER, x: 75.692, y: 108.059}
+  - {name: TRIG_OUTPUT, x: 75.692, y: 115.059}
+  - {text: OUT, x: 92.444, y: 108.059}
+  - {name: MAIN_OUTPUT, x: 92.444, y: 115.059}
 glyphs:
-  - {src: glyphs/weaver/step-back.svg,    at: [80.033, 92.473]}
-  - {src: glyphs/weaver/step-forward.svg, at: [97.733, 92.473]}
+  - {src: glyphs/weaver/step-back.svg,    at: [80.033, 92.725]}
+  - {src: glyphs/weaver/step-forward.svg, at: [97.733, 92.725]}

@@ -1441,7 +1441,7 @@ struct MockingbirdWidget : ModuleWidget {
 		// Positions match panel-specs/mockingbird.yaml
 		using M = Mockingbird;
 		// RECORD row
-		const float rRec = 70.14f;
+		const float rRec = 70.392f;
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(14.632, rRec)), module, M::CV_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(31.779, rRec)), module, M::TRIG_INPUT));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(49.711, rRec)), module, M::TEMPO_PARAM));
@@ -1449,7 +1449,7 @@ struct MockingbirdWidget : ModuleWidget {
 		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(83.545, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(92.045, rRec)), module, M::RECORD_INPUT));
 		// PLAY row
-		const float rPlay = 92.473f;
+		const float rPlay = 92.725f;
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(11.247, rPlay)), module, M::RESET_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(19.747, rPlay)), module, M::RESET_INPUT));
 		addParam(createLightParamCentered<VCVLightBezel<RedGreenBlueLight>>(mm2px(Vec(34.059, rPlay)), module, M::DIR_PARAM, M::DIR_LIGHT));
@@ -1459,7 +1459,7 @@ struct MockingbirdWidget : ModuleWidget {
 		addParam(createParamCentered<TL1105>(mm2px(Vec(84.533, rPlay)), module, M::SHIFT_LEFT_PARAM));
 		addParam(createParamCentered<TL1105>(mm2px(Vec(93.233, rPlay)), module, M::SHIFT_RIGHT_PARAM));
 		// EDIT and output row
-		const float rEdit = 114.807f;
+		const float rEdit = 115.059f;
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(13.687, rEdit)), module, M::SELECT_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(24.187, rEdit)), module, M::SELECT_INPUT));
 		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(40.389, rEdit)), module, M::EDIT_PARAM));
