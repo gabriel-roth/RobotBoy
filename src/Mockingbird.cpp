@@ -2557,33 +2557,6 @@ struct MockingbirdWidget : ModuleWidget {
 		using M = Mockingbird;
 
 		menu->addChild(new MenuSeparator);
-		menu->addChild(createIndexSubmenuItem("When Trigger unpatched", {"Detect steps automatically", "Use internal clock"},
-			[=]() { return module->detectSetting ? 0 : 1; },
-			[=](int i) {
-				withMenuUndo(module, "set when Trigger unpatched", [=]() { module->detectSetting = i == 0; });
-			}));
-		menu->addChild(createIndexSubmenuItem("Record buttons", {"Latch", "Press"},
-			[=]() { return (int) module->recordButtons; },
-			[=](int i) {
-				withMenuUndo(module, "set record buttons", [=]() { module->recordButtons = (M::Buttons) i; });
-			}));
-		// Applies to the next recording; "Undo loop trim" untrims the current one
-		menu->addChild(createBoolMenuItem("Detect loops", "",
-			[=]() { return module->detectLoops; },
-			[=](bool b) {
-				withMenuUndo(module, "set detect loops", [=]() { module->detectLoops = b; });
-			}));
-		// The first loop found while recording stops it; ignored while Detect loops is off
-		menu->addChild(createBoolMenuItem("Stop at loop", "",
-			[=]() { return module->stopAtLoop; },
-			[=](bool b) {
-				withMenuUndo(module, "set stop at loop", [=]() { module->stopAtLoop = b; });
-			}));
-		menu->addChild(createIndexSubmenuItem("Edit mode", {"Continuous", "Chromatic", "Matching"},
-			[=]() { return (int) module->editModeSetting; },
-			[=](int i) {
-				withMenuUndo(module, "set edit mode", [=]() { module->editModeSetting = (shapes::EditMode) i; });
-			}));
 		// In the other birds' order; Matching spans the matching set instead
 		static const shapes::Range kEditRanges[] = {shapes::Range::Bipolar5, shapes::Range::Bipolar10, shapes::Range::Unipolar5, shapes::Range::Unipolar10};
 		menu->addChild(createIndexSubmenuItem("Range", {"+-5 V", "+-10 V", "0-5 V", "0-10 V"},
@@ -2619,6 +2592,35 @@ struct MockingbirdWidget : ModuleWidget {
 			[=](int i) {
 				withMenuUndo(module, "set slew tolerance", [=]() { module->slew = (shapes::SlewTolerance) i; });
 			}));
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createIndexSubmenuItem("When Trigger unpatched", {"Detect steps automatically", "Use internal clock"},
+			[=]() { return module->detectSetting ? 0 : 1; },
+			[=](int i) {
+				withMenuUndo(module, "set when Trigger unpatched", [=]() { module->detectSetting = i == 0; });
+			}));
+		menu->addChild(createIndexSubmenuItem("Record buttons", {"Latch", "Press"},
+			[=]() { return (int) module->recordButtons; },
+			[=](int i) {
+				withMenuUndo(module, "set record buttons", [=]() { module->recordButtons = (M::Buttons) i; });
+			}));
+		// Applies to the next recording; "Undo loop trim" untrims the current one
+		menu->addChild(createBoolMenuItem("Detect loops", "",
+			[=]() { return module->detectLoops; },
+			[=](bool b) {
+				withMenuUndo(module, "set detect loops", [=]() { module->detectLoops = b; });
+			}));
+		// The first loop found while recording stops it; ignored while Detect loops is off
+		menu->addChild(createBoolMenuItem("Stop at loop", "",
+			[=]() { return module->stopAtLoop; },
+			[=](bool b) {
+				withMenuUndo(module, "set stop at loop", [=]() { module->stopAtLoop = b; });
+			}));
+		menu->addChild(createIndexSubmenuItem("Edit mode", {"Continuous", "Chromatic", "Matching"},
+			[=]() { return (int) module->editModeSetting; },
+			[=](int i) {
+				withMenuUndo(module, "set edit mode", [=]() { module->editModeSetting = (shapes::EditMode) i; });
+			}));
+		menu->addChild(new MenuSeparator);
 		// For every Mockingbird, kept in Rack's settings rather than the patch
 		menu->addChild(createBoolPtrMenuItem("Color-blind mode", "", &mockingbirdColorBlind));
 		// Off: the display's scale is the Range setting, fixed
@@ -2636,11 +2638,10 @@ struct MockingbirdWidget : ModuleWidget {
 		// The sequence changes as history steps of their own (see the widget's step())
 		menu->addChild(createMenuItem("Undo loop trim", "", [=]() { module->rebuildRequest.store(1); },
 			!(idle && snap.haveSources)));
-		menu->addChild(createMenuItem("Use raw detection", "", [=]() { module->rebuildRequest.store(2); },
+		menu->addChild(createMenuItem("Rebuild without grid", "", [=]() { module->rebuildRequest.store(2); },
 			!(idle && snap.haveSources)));
 		menu->addChild(createMenuItem("Undo", "", [=]() { module->undoRequest.store(true); },
 			!(idle && snap.haveUndo)));
-		menu->addChild(new MenuSeparator);
 		menu->addChild(createMenuItem("Save sequence as...", "", [=]() { module->saveAs(); }, !(idle && snap.seq.count > 0)));
 	}
 };

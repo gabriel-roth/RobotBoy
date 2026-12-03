@@ -88,17 +88,18 @@ Undo (Ctrl+Z) covers recordings, edits, shifts, DOUBLE and loading a file, and r
 <a id="settings"> </a>
 ## Settings
 
+- **Range:** the span of EDIT’s travel in Continuous and Chromatic: ±5 V (default), ±10 V, 0–5 V or 0–10 V.
+- **Steps per bar:** steps per bar of TEMPO with **Use internal clock**: 1, 2, 3, 4, 6, 8, 12 or 16 (default 16).
+- **Detect threshold:** the smallest jump recorded as a new step: 10 mV, 1/4, 1/2, 1 (default) or 2 semitones.
+- **Slew tolerance:** how long a slewed input may take to settle: Short (2 ms, default), Medium (10 ms) or Long (40 ms).
 - **When Trigger unpatched:** **Detect steps automatically** (default) or **Use internal clock** (see [**Clocking**](#clocking)).
 - **Record buttons:** **Latch** (default) or **Press** (records only while held).
 - **Detect loops:** trims a recording to one cycle when it repeats (default on). Applies to the next recording.
 - **Stop at loop:** stops recording when the first loop is found (default off).
 - **Edit mode:** **Continuous** (any value), **Chromatic** (semitones, default) or **Matching** (only values already in the sequence, plus values set in the other modes).
-- **Range:** the span of EDIT’s travel in Continuous and Chromatic: ±5 V (default), ±10 V, 0–5 V or 0–10 V.
+- **Color-blind mode:** labels the edited columns on the display: E for EDIT’s step, the channel number for a Chick’s (underlined for the second Chick). Applies to every Mockingbird and is kept between patches (default off).
 - **Rescale display on note changes:** on (default), the display’s scale follows the sequence’s values, changing only when an edit leaves it or the values shrink well inside it. Off, the scale is fixed to the Range.
-- **Steps per bar:** steps per bar of TEMPO with **Use internal clock**: 1, 2, 3, 4, 6, 8, 12 or 16 (default 16).
-- **Detect threshold:** the smallest jump recorded as a new step: 10 mV, 1/4, 1/2, 1 (default) or 2 semitones.
-- **Slew tolerance:** how long a slewed input may take to settle: Short (2 ms, default), Medium (10 ms) or Long (40 ms).
 - **Undo loop trim:** rebuilds the sequence from the whole recording. Edits since the recording are lost.
-- **Use raw detection:** rebuilds the sequence as one step per detected change, without the inferred clock. Edits since the recording are lost.
+- **Rebuild without grid:** rebuilds the sequence as one step per detected change, without the inferred clock. Edits since the recording are lost.
 - **Undo:** swaps back to the sequence before the last recording, rebuild or file load; select again to redo.
 - **Save sequence as…:** file dialog.
