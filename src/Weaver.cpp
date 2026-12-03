@@ -1002,7 +1002,7 @@ Weaver::Weaver() {
 	for (int i = 0; i < 3; i++) {
 		std::string op(1, (char) ('A' + i));
 		// Display settings, not part of the sound
-		configSwitch(A_TRACE_PARAM + i, 0.f, 1.f, 1.f, op + " trace on the display", {"Hidden", "Shown"})->randomizeEnabled = false;
+		configSwitch(A_TRACE_PARAM + i, 0.f, 1.f, 1.f, op + " trace", {"Hidden", "Shown"})->randomizeEnabled = false;
 		// No light tooltip: hovering the latch shows its own, e.g. "A trace on the display: Shown"
 	}
 	configInput(ALGORITHM_INPUT, "Algorithm CV");
