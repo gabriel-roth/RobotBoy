@@ -23,10 +23,8 @@
 // Color-blind mode, for every Mockingbird: kept in Rack's settings.json
 bool mockingbirdColorBlind = false;
 // How much the display's scale sticks while values change (shapes::stickyRange's
-// slack; 1 rescales at every change). For tuning: menu "Scale slack", kept in
-// Rack's settings.json.
-float mockingbirdScaleSlack = 1.5f;
-static const float kScaleSlackChoices[] = {1.f, 1.25f, 1.5f, 2.f, 3.f};
+// slack; 1 would rescale at every change)
+static constexpr float kScaleSlack = 1.5f;
 
 // Mockingbird: records stepped CV and plays it back as an editable step
 // sequencer.
@@ -240,6 +238,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 	int dirIndex = 0;
 	// EDIT's travel in Continuous and Chromatic (Matching spans the set)
 	shapes::Range editRange = shapes::Range::Bipolar5;
+	// The display's playback scale follows the values (sticky); off, it's the Edit range
+	bool rescaleDisplay = true;
 
 	// Audio thread: the sequence, its sources, and the menu Undo slot
 	Take cur, undoSlot, swapTemp;
@@ -549,6 +549,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		slew = shapes::SlewTolerance::Short;
 		dirIndex = 0;
 		editRange = shapes::Range::Bipolar5;
+		rescaleDisplay = true;
 	}
 
 	float cv(int input) {
@@ -1400,6 +1401,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "editMode", json_integer((int) editModeSetting));
 		json_object_set_new(rootJ, "detectLoops", json_boolean(detectLoops));
 		json_object_set_new(rootJ, "editRange", json_integer((int) editRange));
+		json_object_set_new(rootJ, "rescaleDisplay", json_boolean(rescaleDisplay));
 		json_object_set_new(rootJ, "stopAtLoop", json_boolean(stopAtLoop));
 		json_object_set_new(rootJ, "detect", json_boolean(detectSetting));
 		json_object_set_new(rootJ, "stepsPerBar", json_integer(stepsPerBar));
@@ -1480,6 +1482,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		editModeSetting = (shapes::EditMode) intOf(rootJ, "editMode", 0, 2, (int) shapes::EditMode::Chromatic);
 		json_t* loopsJ = json_object_get(rootJ, "detectLoops");
 		detectLoops = loopsJ ? json_is_true(loopsJ) : true;
+		json_t* rescaleJ = json_object_get(rootJ, "rescaleDisplay");
+		rescaleDisplay = !rescaleJ || json_is_true(rescaleJ);
 		editRange = (shapes::Range) intOf(rootJ, "editRange", 0, (int) shapes::Range::kNumRanges - 1, (int) shapes::Range::Bipolar5);
 		json_t* stopJ = json_object_get(rootJ, "stopAtLoop");
 		stopAtLoop = stopJ && json_is_true(stopJ);
@@ -2018,11 +2022,19 @@ struct MockingbirdDisplay : shapeui::Screen {
 			first = shapes::viewStart(count, sel);
 			shown = std::min(count - first, shapes::kViewSteps);
 			vals = s.seq.values + first;
-			// The whole sequence's range, so pages share a scale; it sticks
-			// while edits stay inside it
-			r = shapes::stickyRange(shownRange, haveShownRange, shapes::viewRange(s.seq.values, count), mockingbirdScaleSlack);
-			shownRange = r;
-			haveShownRange = true;
+			if (module && !module->rescaleDisplay) {
+				// Fixed: the Edit range, which EDIT can't leave
+				r.lo = (float) module->editLo();
+				r.hi = (float) module->editHi();
+				haveShownRange = false;
+			}
+			else {
+				// The whole sequence's range, so pages share a scale; it sticks
+				// while edits stay inside it
+				r = shapes::stickyRange(shownRange, haveShownRange, shapes::viewRange(s.seq.values, count), kScaleSlack);
+				shownRange = r;
+				haveShownRange = true;
+			}
 		}
 		float span = r.hi - r.lo;
 		auto yOf = [&](float v) {
@@ -2609,15 +2621,12 @@ struct MockingbirdWidget : ModuleWidget {
 			}));
 		// For every Mockingbird, kept in Rack's settings rather than the patch
 		menu->addChild(createBoolPtrMenuItem("Color-blind mode", "", &mockingbirdColorBlind));
-		// For tuning how often the display rescales; every Mockingbird, in Rack's settings
-		menu->addChild(createIndexSubmenuItem("Scale slack", {"1 (rescale every change)", "1.25", "1.5", "2", "3"},
-			[=]() {
-				for (int i = 0; i < (int) LENGTHOF(kScaleSlackChoices); i++)
-					if (mockingbirdScaleSlack == kScaleSlackChoices[i])
-						return i;
-				return 2;
-			},
-			[=](int i) { mockingbirdScaleSlack = kScaleSlackChoices[i]; }));
+		// Off: the display's scale is the Edit range, fixed
+		menu->addChild(createBoolMenuItem("Rescale display on note changes", "",
+			[=]() { return module->rescaleDisplay; },
+			[=](bool b) {
+				withMenuUndo(module, "set rescale display", [=]() { module->rescaleDisplay = b; });
+			}));
 
 		MockingbirdSnapshot& snap = module->uiSnapshot;
 		bool known = module->snapshot.read(snap);
