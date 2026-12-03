@@ -320,21 +320,16 @@ struct Mockingbird : Module, MenuUndoFilter {
 		}
 	};
 
-	// The DIR bezel's light shows the same tooltip as its button, not "Direction light"
-	struct DirLightInfo : LightInfo {
-		std::string getName() override {
-			static const char* const names[] = {"Forward", "Ping-pong", "Random", "Reverse"};
-			Mockingbird* m = dynamic_cast<Mockingbird*>(module);
-			return m ? std::string("Direction: ") + names[m->direction()] : "Direction";
-		}
-	};
-
 	// DIR's tooltip names the direction playing (the button's choice plus its CV)
 	struct DirQuantity : ParamQuantity {
 		std::string getDisplayValueString() override {
 			static const char* const names[] = {"Forward", "Ping-pong", "Random", "Reverse"};
 			Mockingbird* m = dynamic_cast<Mockingbird*>(module);
 			return m ? names[m->direction()] : "";
+		}
+		// The tooltip is the direction alone, not "Direction: ..."
+		std::string getString() override {
+			return getDisplayValueString();
 		}
 	};
 
@@ -381,7 +376,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		configOutput(MAIN_OUTPUT, "Main");
 		configLight(DETECT_LIGHT, "Detect");
 		configLight(RECORD_LIGHT, "Recording");
-		configLight<DirLightInfo>(DIR_LIGHT, "Direction");
+		// No light tooltip: hovering the bezel shows the button's, the direction alone
 		player.seed(random::u32());
 		worker = std::thread([this]() { work(); });
 	}
