@@ -442,7 +442,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		configButton<DirQuantity>(DIR_PARAM, "Direction");
 		configParam<StepsQuantity>(LENGTH_PARAM, 0.f, 1.f, 1.f, "Length")->randomizeEnabled = false;
 		// Randomizing either would pick or rewrite a step
-		configParam<StepsQuantity>(SELECT_PARAM, 0.f, 1.f, 0.5f, "Select")->randomizeEnabled = false;
+		configParam<StepsQuantity>(SELECT_PARAM, 0.f, 1.f, 0.f, "Select")->randomizeEnabled = false;
 		configParam<EditQuantity>(EDIT_PARAM, 0.f, 1.f, 0.5f, "Edit")->randomizeEnabled = false;
 		configButton(SHIFT_LEFT_PARAM, "Shift left");
 		configButton(SHIFT_RIGHT_PARAM, "Shift right");
