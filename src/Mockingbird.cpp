@@ -2065,11 +2065,12 @@ struct MockingbirdDisplay : shapeui::Screen {
 
 		// Color-blind mode: who edits each column, as text by the 0 line on the
 		// side away from the column. E for EDIT's step, the channel number for a
-		// Chick's cursor, in its color; more than one stacks away from the line.
+		// Chick's cursor, in its color (the second Chick's underlined); more than
+		// one stacks away from the line.
 		// With no room there (the line at the plot's edge) they go inside the
 		// column in the screen's color, or past its end if it's too short.
 		if (module && module->colorBlind && plot && !rec && count > 0) {
-			const float labelPx = mm2px(2.2f * kText), lh = labelPx * 0.9f, gap = mm2px(0.4f);
+			const float labelPx = mm2px(2.2f * kText), lh = labelPx, gap = mm2px(0.4f);
 			shapeui::fontSize(vg, labelPx);
 			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 			int chicks = clamp(s.chickCount, 0, chick::kMaxChicks);
@@ -2078,14 +2079,15 @@ struct MockingbirdDisplay : shapeui::Screen {
 				struct Label {
 					std::string text;
 					NVGcolor color;
+					bool underline;
 				};
 				Label labels[1 + chick::kCursors];
 				int n = 0;
 				if (step == sel)
-					labels[n++] = {"E", white};
+					labels[n++] = {"E", white, false};
 				for (int i = 0; i < chicks * chick::kChannels; i++)
 					if (s.cursorSteps[i] == step)
-						labels[n++] = {string::f("%d", i % chick::kChannels + 1), chick::color(i % chick::kChannels)};
+						labels[n++] = {string::f("%d", i % chick::kChannels + 1), chick::color(i % chick::kChannels), i >= chick::kChannels};
 				if (n == 0)
 					continue;
 				float top, bottom;
@@ -2113,7 +2115,19 @@ struct MockingbirdDisplay : shapeui::Screen {
 					if (step >= length)
 						c = nvgTransRGBAf(c, 0.45f);
 					nvgFillColor(vg, shapeui::screenColor(c));
-					nvgText(vg, cx, start + dir * lh * (k + 0.5f), labels[k].text.c_str(), nullptr);
+					float cy = start + dir * lh * (k + 0.5f);
+					nvgText(vg, cx, cy, labels[k].text.c_str(), nullptr);
+					if (labels[k].underline) {
+						float b[4];
+						nvgTextBounds(vg, cx, cy, labels[k].text.c_str(), nullptr, b);
+						float uy = cy + 0.42f * labelPx;
+						nvgBeginPath(vg);
+						nvgMoveTo(vg, b[0], uy);
+						nvgLineTo(vg, b[2], uy);
+						nvgStrokeWidth(vg, mm2px(0.2f));
+						nvgStrokeColor(vg, shapeui::screenColor(c));
+						nvgStroke(vg);
+					}
 				}
 			}
 		}
