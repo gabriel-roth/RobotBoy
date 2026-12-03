@@ -219,6 +219,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 	shapes::SlewTolerance slew = shapes::SlewTolerance::Short;
 	// DIR's mode (shapes::Direction), stepped by each press; saved with the patch
 	int dirIndex = 0;
+	// The display labels the edited columns: E for EDIT, a Chick's channel
+	// number for its cursor. Kept by Initialize: it's for the person, not the patch.
+	bool colorBlind = false;
 
 	// Audio thread: the sequence, its sources, and the menu Undo slot
 	Take cur, undoSlot, swapTemp;
@@ -1291,6 +1294,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "recordButtons", json_integer((int) recordButtons));
 		json_object_set_new(rootJ, "editMode", json_integer((int) editModeSetting));
 		json_object_set_new(rootJ, "detectLoops", json_boolean(detectLoops));
+		json_object_set_new(rootJ, "colorBlind", json_boolean(colorBlind));
 		json_object_set_new(rootJ, "stopAtLoop", json_boolean(stopAtLoop));
 		json_object_set_new(rootJ, "detect", json_boolean(detectSetting));
 		json_object_set_new(rootJ, "stepsPerBar", json_integer(stepsPerBar));
@@ -1371,6 +1375,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		editModeSetting = (shapes::EditMode) intOf(rootJ, "editMode", 0, 2, (int) shapes::EditMode::Chromatic);
 		json_t* loopsJ = json_object_get(rootJ, "detectLoops");
 		detectLoops = loopsJ ? json_is_true(loopsJ) : true;
+		json_t* colorBlindJ = json_object_get(rootJ, "colorBlind");
+		colorBlind = colorBlindJ && json_is_true(colorBlindJ);
 		json_t* stopJ = json_object_get(rootJ, "stopAtLoop");
 		stopAtLoop = stopJ && json_is_true(stopJ);
 		json_t* detectJ = json_object_get(rootJ, "detect");
@@ -2056,6 +2062,62 @@ struct MockingbirdDisplay : shapeui::Screen {
 		if (!font)
 			return;
 		nvgFontFaceId(vg, font->handle);
+
+		// Color-blind mode: who edits each column, as text by the 0 line on the
+		// side away from the column. E for EDIT's step, the channel number for a
+		// Chick's cursor, in its color; more than one stacks away from the line.
+		// With no room there (the line at the plot's edge) they go inside the
+		// column in the screen's color, or past its end if it's too short.
+		if (module && module->colorBlind && plot && !rec && count > 0) {
+			const float labelPx = mm2px(2.2f * kText), lh = labelPx * 0.9f, gap = mm2px(0.4f);
+			shapeui::fontSize(vg, labelPx);
+			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+			int chicks = clamp(s.chickCount, 0, chick::kMaxChicks);
+			for (int j = 0; j < shown; j++) {
+				int step = first + j;
+				struct Label {
+					std::string text;
+					NVGcolor color;
+				};
+				Label labels[1 + chick::kCursors];
+				int n = 0;
+				if (step == sel)
+					labels[n++] = {"E", white};
+				for (int i = 0; i < chicks * chick::kChannels; i++)
+					if (s.cursorSteps[i] == step)
+						labels[n++] = {string::f("%d", i % chick::kChannels + 1), chick::color(i % chick::kChannels)};
+				if (n == 0)
+					continue;
+				float top, bottom;
+				columnSpan(j, top, bottom);
+				bool up = vals[j] >= r.base();
+				float need = gap + n * lh;
+				// dir: +1 stacks downward from start, -1 upward
+				float start = up ? bottom + gap : top - gap;
+				float dir = up ? 1.f : -1.f;
+				bool inside = false;
+				if (up ? start + n * lh > gy + gh : start - n * lh < gy) {
+					if (bottom - top >= need) {
+						inside = true;
+						start = up ? bottom - gap : top + gap;
+						dir = -dir;
+					}
+					else {
+						start = up ? top - gap : bottom + gap;
+						dir = -dir;
+					}
+				}
+				float cx = x0 + slotW * (j + 0.5f);
+				for (int k = 0; k < n; k++) {
+					NVGcolor c = inside ? shapeui::backgroundColor() : labels[k].color;
+					if (step >= length)
+						c = nvgTransRGBAf(c, 0.45f);
+					nvgFillColor(vg, shapeui::screenColor(c));
+					nvgText(vg, cx, start + dir * lh * (k + 0.5f), labels[k].text.c_str(), nullptr);
+				}
+			}
+		}
+
 		const float headerPx = mm2px(2.2f * kText), readoutPx = mm2px(2.6f * kText), footerPx = mm2px(2.2f * kText);
 
 
@@ -2407,6 +2469,11 @@ struct MockingbirdWidget : ModuleWidget {
 			[=]() { return (int) module->slew; },
 			[=](int i) {
 				withMenuUndo(module, "set slew tolerance", [=]() { module->slew = (shapes::SlewTolerance) i; });
+			}));
+		menu->addChild(createBoolMenuItem("Color-blind mode", "",
+			[=]() { return module->colorBlind; },
+			[=](bool b) {
+				withMenuUndo(module, "set color-blind mode", [=]() { module->colorBlind = b; });
 			}));
 
 		MockingbirdSnapshot& snap = module->uiSnapshot;
