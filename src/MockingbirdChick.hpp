@@ -45,8 +45,8 @@ constexpr int kCursors = kChannels * kMaxChicks;
 // Select's knob: steps 1..kSelectSteps from the Chick's first step
 constexpr int kSelectSteps = 64;
 
-// The channel colors, the same on the panel's buttons and on the display:
-// eight hues washed 40% toward white
+// The channel colors on the display: eight hues washed 40% toward white
+// (ledColor below has the buttons' LEDs)
 inline NVGcolor color(int channel) {
 	static const uint8_t rgb[kChannels][3] = {
 		{0xff, 0x99, 0x99},  // red
@@ -57,6 +57,23 @@ inline NVGcolor color(int channel) {
 		{0xcb, 0xb9, 0xff},  // violet
 		{0xff, 0x9f, 0xe8},  // magenta
 		{0xff, 0xd0, 0xd4},  // rose
+	};
+	const uint8_t* c = rgb[clamp(channel, 0, kChannels - 1)];
+	return nvgRGB(c[0], c[1], c[2]);
+}
+
+// The same hues for the buttons' LEDs, unwashed: a small glowing light reads
+// paler than the display's flat color, so it starts from the saturated hue
+inline NVGcolor ledColor(int channel) {
+	static const uint8_t rgb[kChannels][3] = {
+		{0xff, 0x55, 0x55},  // red
+		{0xff, 0x9a, 0x3c},  // orange
+		{0xff, 0xe0, 0x4a},  // yellow
+		{0x7c, 0xe0, 0x5a},  // green
+		{0x34, 0xe0, 0xc0},  // teal
+		{0xa9, 0x8b, 0xff},  // violet
+		{0xff, 0x5f, 0xd8},  // magenta
+		{0xff, 0xb0, 0xb8},  // rose
 	};
 	const uint8_t* c = rgb[clamp(channel, 0, kChannels - 1)];
 	return nvgRGB(c[0], c[1], c[2]);
@@ -200,7 +217,7 @@ struct MockingbirdChick : Module {
 			return;
 		lightCount = 0;
 		for (int i = 0; i < chick::kChannels; i++) {
-			NVGcolor c = chick::color(i);
+			NVGcolor c = chick::ledColor(i);
 			float b = (active && on(i)) ? 1.f : 0.f;
 			lights[ON_LIGHT + 3 * i + 0].setBrightness(b * ledLevel(c.r));
 			lights[ON_LIGHT + 3 * i + 1].setBrightness(b * ledLevel(c.g));
