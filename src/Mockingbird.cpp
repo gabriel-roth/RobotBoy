@@ -2579,10 +2579,10 @@ struct MockingbirdWidget : ModuleWidget {
 			[=](int i) {
 				withMenuUndo(module, "set when Trigger unpatched", [=]() { module->detectSetting = i == 0; });
 			}));
-		menu->addChild(createIndexSubmenuItem("Record buttons", {"Latch", "Press"},
+		menu->addChild(createIndexSubmenuItem("Record mode", {"Latch", "Press"},
 			[=]() { return (int) module->recordButtons; },
 			[=](int i) {
-				withMenuUndo(module, "set record buttons", [=]() { module->recordButtons = (M::Buttons) i; });
+				withMenuUndo(module, "set record mode", [=]() { module->recordButtons = (M::Buttons) i; });
 			}));
 		// Applies to the next recording; "Undo loop trim" untrims the current one
 		menu->addChild(createBoolMenuItem("Detect loops", "",
