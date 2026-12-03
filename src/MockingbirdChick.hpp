@@ -172,6 +172,15 @@ struct MockingbirdChick : Module {
 		flagAll();
 	}
 
+	// The brightness that makes a bezel LED channel show the display's level.
+	// Rack screen-blends the light over the button's grey cap (#5B..#6C) and
+	// shows each channel at the square root of its brightness, so undo both.
+	static float ledLevel(float target) {
+		constexpr float kCapGrey = 0.39f;
+		float l = clamp((target - kCapGrey) / (1.f - kCapGrey), 0.f, 1.f);
+		return l * l;
+	}
+
 	bool on(int channel) {
 		return params[ON_PARAM + channel].getValue() > 0.5f;
 	}
@@ -192,12 +201,10 @@ struct MockingbirdChick : Module {
 		lightCount = 0;
 		for (int i = 0; i < chick::kChannels; i++) {
 			NVGcolor c = chick::color(i);
-			// Rack shows each channel at the square root of its brightness,
-			// so square them here: the LED then matches the display's color
 			float b = (active && on(i)) ? 1.f : 0.f;
-			lights[ON_LIGHT + 3 * i + 0].setBrightness(b * c.r * c.r);
-			lights[ON_LIGHT + 3 * i + 1].setBrightness(b * c.g * c.g);
-			lights[ON_LIGHT + 3 * i + 2].setBrightness(b * c.b * c.b);
+			lights[ON_LIGHT + 3 * i + 0].setBrightness(b * ledLevel(c.r));
+			lights[ON_LIGHT + 3 * i + 1].setBrightness(b * ledLevel(c.g));
+			lights[ON_LIGHT + 3 * i + 2].setBrightness(b * ledLevel(c.b));
 		}
 	}
 };
