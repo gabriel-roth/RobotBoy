@@ -114,7 +114,7 @@ struct MockingbirdSnapshot {
 	int playhead = 0;
 	int selection = 0;
 	shapes::EditMode editMode = shapes::EditMode::Chromatic;
-	ClockSource clockSource = ClockSource::Clock;
+	ClockSource clockSource = ClockSource::Detect;  // the default; the module browser preview shows it
 	int length = 0;  // steps played (1..count), 0 when empty
 	int direction = 0;  // shapes::Direction after DIR CV
 	float playBpm = 120.f;  // TEMPO

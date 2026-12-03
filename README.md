@@ -4,6 +4,7 @@
 
 * [Mutable Instruments Beads](#beads), split into three modules plus a visualizer.
 * Three [complex modulators](#modulators).
+* A [step recorder](#mockingbird) that turns a recorded sequence into an editable sequencer (VCV Rack only).
 * A [stereo looper](#loopers) with four independent playheads, and its smaller sibling.
 * Three characterful [filter emulations](#filters).
 * And a [tuner](#tune).
@@ -36,6 +37,13 @@ Three tempo-synced modulation sources.
 - **[Skylark](Skylark.md):** Structured gestures — a bouncing ball, a ratchet, a heartbeat, a chirp — looped and tweaked.
 - **[Weaver](Weaver.md):** Three simple operators combined into one shape.
 - **[Lyrebird](Lyrebird.md):** A gesture and CV recorder.
+
+<a id="mockingbird"></a>
+## Mockingbird
+
+<img src="screenshots/Mockingbird.png" alt="Mockingbird module" height="300">
+
+- **[Mockingbird](Mockingbird.md):** A step recorder: records stepped CV and plays it back as an editable step sequencer. VCV Rack only.
 
 <a id="loopers"></a>
 ## Loooop + Löp
