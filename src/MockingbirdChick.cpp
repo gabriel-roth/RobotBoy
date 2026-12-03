@@ -5,7 +5,8 @@
 // black disc instead, like the display's colors on its black screen.
 struct ChickLight : RedGreenBlueLight {
 	void drawBackground(const DrawArgs& args) override {
-		if (color.r + color.g + color.b <= 0.f)
+		// Off is alpha 0: Rack leaves a base color in rgb
+		if (color.a <= 0.f)
 			return;
 		float r = std::min(box.size.x, box.size.y) / 2.f;
 		nvgBeginPath(args.vg);
