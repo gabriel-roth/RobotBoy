@@ -247,6 +247,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 	double liveNext = 0.0;
 	int liveCount = 0;
 	int flashedLoop = 0;
+	// Audio thread: a live loop waiting to be confirmed (0 none), and the
+	// expanded step count when it was first found
+	int candidateLoop = 0;
+	int candidateSteps = 0;
 	// Audio thread: the flash's loop, published with the snapshot
 	uint32_t flashSerial = 0;
 	int flashLoop = 0;
@@ -509,6 +513,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 			liveNext = kLiveSeconds;
 			liveCount = 0;
 			flashedLoop = 0;
+			candidateLoop = 0;
+			candidateSteps = 0;
 			// Its first sample, so a trigger already high (or the first tick) is logged at 0
 			recordSample(in, trigHigh, tick);
 			changed = true;
@@ -683,14 +689,27 @@ struct Mockingbird : Module, MenuUndoFilter {
 		liveState.store(1, std::memory_order_release);
 	}
 
-	// A live result: a new loop flashes, and the first may stop the
+	// A live result: a new confirmed loop flashes, and the first may stop the
 	// recording. Dropped when recording has stopped or it is an older take's.
 	void takeLive() {
 		if (liveState.load(std::memory_order_acquire) != 2)
 			return;
 		const shapes::Analysis& a = liveAnalysis;
 		bool current = recording && liveTake == takeSerial && detectLoops;
-		if (current && a.status == shapes::AnalysisStatus::Ok && a.loopLength > 0 && a.loopLength != flashedLoop) {
+		bool found = current && a.status == shapes::AnalysisStatus::Ok && a.loopLength > 0;
+		// A short log matches almost anything (a held or alternating opening
+		// looks like a loop of 1 or 2), so a loop counts once a later job finds
+		// the same length after at least one more cycle. Another length starts over.
+		bool confirmed = false;
+		if (found) {
+			if (a.loopLength != candidateLoop) {
+				candidateLoop = a.loopLength;
+				candidateSteps = a.expandedCount;
+			}
+			else
+				confirmed = a.expandedCount - candidateSteps >= a.loopLength;
+		}
+		if (confirmed && a.loopLength != flashedLoop) {
 			bool first = flashedLoop == 0;
 			flashedLoop = a.loopLength;
 			flashSeq = a.trimmed;
@@ -1560,13 +1579,17 @@ struct MockingbirdDisplay : shapeui::Screen {
 		}
 		else if (module && module->message.get(text, now))
 			status = text;
-		// The flash's LOOP n takes the status's place, and fades back to it
+		// The flash's LOOP n takes the status's place, and fades back to it.
+		// Once recording has stopped, a message (the final analysis's own
+		// result) keeps the place, so two labels never overlap.
+		bool flashLabel = flash > 0.f && (rec || !status);
+		float labelAlpha = flashLabel ? flash : 0.f;
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
-		if (status && flash < 1.f) {
-			nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(statusColor, 1.f - flash)));
+		if (status && labelAlpha < 1.f) {
+			nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(statusColor, 1.f - labelAlpha)));
 			nvgText(vg, gx, fy, status, nullptr);
 		}
-		if (flash > 0.f) {
+		if (flashLabel) {
 			std::string loop = string::f("LOOP %d", s.flashLoop);
 			nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(flashColor(), flash)));
 			nvgText(vg, gx, fy, loop.c_str(), nullptr);
