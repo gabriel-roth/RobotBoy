@@ -128,6 +128,7 @@ struct MockingbirdSnapshot {
 	// it each time flashSerial changes
 	uint32_t flashSerial = 0;
 	int flashLoop = 0;
+	int liveLoop = 0;  // the loop confirmed so far while recording (0 none)
 	int flashCount = 0;
 	float flashValues[shapes::kMaxSteps] = {};
 };
@@ -677,6 +678,11 @@ struct Mockingbird : Module, MenuUndoFilter {
 			return;
 		if (liveState.load(std::memory_order_acquire) != 0)
 			return;
+		// A trigger's value is captured a few ms after its edge; until then the
+		// newest event holds the input at the edge (often the previous note),
+		// which would break every repeat
+		if (detector.capturingValue())
+			return;
 		// Only the events so far: the rest of the log is never read
 		int n = clamp(log.count, 0, shapes::kMaxEvents);
 		std::copy(log.times, log.times + n, liveLog.times);
@@ -937,6 +943,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			p.recValues[i] = log.values[p.recFirst + i];
 		p.flashSerial = flashSerial;
 		p.flashLoop = flashLoop;
+		p.liveLoop = recording ? flashedLoop : 0;
 		p.flashCount = clamp(flashSeq.count, 0, shapes::kMaxSteps);
 		std::copy(flashSeq.values, flashSeq.values + p.flashCount, p.flashValues);
 		snapshot.end();
@@ -1573,8 +1580,11 @@ struct MockingbirdDisplay : shapeui::Screen {
 		char text[kMessageChars + 1] = {};
 		const char* status = nullptr;
 		NVGcolor statusColor = shapeui::inkColor();
+		std::string recText;
 		if (rec) {
-			status = "REC";
+			// Once a loop is confirmed its length stays up for the rest of the recording
+			recText = s.liveLoop > 0 ? string::f("REC  LOOP: %d", s.liveLoop) : "REC";
+			status = recText.c_str();
 			statusColor = recColor();
 		}
 		else if (module && module->message.get(text, now))
@@ -1582,7 +1592,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 		// The flash's LOOP n takes the status's place, and fades back to it.
 		// Once recording has stopped, a message (the final analysis's own
 		// result) keeps the place, so two labels never overlap.
-		bool flashLabel = flash > 0.f && (rec || !status);
+		bool flashLabel = flash > 0.f && !rec && !status;
 		float labelAlpha = flashLabel ? flash : 0.f;
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
 		if (status && labelAlpha < 1.f) {
@@ -1590,7 +1600,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgText(vg, gx, fy, status, nullptr);
 		}
 		if (flashLabel) {
-			std::string loop = string::f("LOOP %d", s.flashLoop);
+			std::string loop = string::f("LOOP: %d", s.flashLoop);
 			nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(flashColor(), flash)));
 			nvgText(vg, gx, fy, loop.c_str(), nullptr);
 		}
@@ -1720,7 +1730,7 @@ struct MockingbirdWidget : ModuleWidget {
 			case StatusCode::Full: text = "FULL"; break;
 			case StatusCode::Capped: text = string::f("%d MAX", shapes::kMaxSteps); break;
 			case StatusCode::NoClock: text = "NO CLOCK FOUND"; break;
-			case StatusCode::Loop: text = string::f("LOOP %d", loop) + swingText; break;
+			case StatusCode::Loop: text = string::f("LOOP: %d", loop) + swingText; break;
 			case StatusCode::Grid: text = "GRID 1/16" + swingText; break;
 			default: return;
 		}

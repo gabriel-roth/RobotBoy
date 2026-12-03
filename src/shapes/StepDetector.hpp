@@ -72,6 +72,10 @@ public:
 	bool full() const {
 		return isFull;
 	}
+	// A trigger's value is still being captured: the newest event's value isn't final
+	bool capturingValue() const {
+		return capturing;
+	}
 
 private:
 	void push(EventLog& log, double t, float v);
