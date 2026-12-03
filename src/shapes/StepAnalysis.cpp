@@ -441,6 +441,7 @@ void analyze(const EventLog& log, double endTime, Analysis& out) {
 	clearSeq(out.untrimmed);
 	clearSeq(out.raw);
 	out.loopLength = 0;
+	out.loopStart = 0;
 	out.truncated = false;
 	out.expandedCount = 0;
 	int n = std::clamp(log.count, 0, kMaxEvents);
@@ -520,6 +521,7 @@ void analyze(const EventLog& log, double endTime, Analysis& out) {
 	if (loop == 0 && loopN < m)
 		loop = findLoop(out.expandedValues, loopN, start);
 	out.loopLength = loop;
+	out.loopStart = loop > 0 ? start : 0;
 	bool trimmedAll;
 	if (loop > 0)
 		trimmedAll = fill(out.trimmed, out.expandedValues + start, out.expandedDurations + start, loop, tempo, swing, g.found);

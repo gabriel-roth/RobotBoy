@@ -32,6 +32,7 @@ struct Analysis {
 	StepSequence untrimmed;  // all expanded steps
 	StepSequence raw;  // one step per event, measured durations
 	int loopLength = 0;  // 0: no loop found
+	int loopStart = 0;  // the expanded step where the repeats begin
 	bool truncated = false;  // a cap cut steps of trimmed
 
 	// Expanded steps, before trimming and the kMaxSteps cap

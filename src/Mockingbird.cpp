@@ -702,6 +702,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 	// A live result: a new confirmed loop flashes, and the first may stop the
 	// recording. Dropped when recording has stopped or it is an older take's.
+	// While recording, a loop counts once its repeats cover at least this many steps
+	static constexpr int kLiveMinRepeatSteps = 8;
+
 	void takeLive() {
 		if (liveState.load(std::memory_order_acquire) != 2)
 			return;
@@ -719,6 +722,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 			}
 			else
 				confirmed = a.expandedCount - candidateSteps >= a.loopLength;
+			// Very short loops need more passes: a held or alternating value is
+			// a loop of 1 or 2 almost at once, so the repeats must reach 8 steps
+			if (a.expandedCount - a.loopStart < kLiveMinRepeatSteps)
+				confirmed = false;
 		}
 		if (confirmed && a.loopLength != flashedLoop) {
 			bool first = flashedLoop == 0;
