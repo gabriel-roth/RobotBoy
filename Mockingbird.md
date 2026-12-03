@@ -48,7 +48,7 @@ The choice between the last two is in the context menu (see [**Settings**](#sett
 ### EDIT
 
 - **SELECT:** picks the step to edit, across the whole sequence. CV adds to the knob: 10 V spans the sequence.
-- **EDIT:** sets the selected step’s value. The knob’s travel spans the **Edit range** in Continuous and Chromatic, and the matching set from lowest to highest in Matching. EDIT takes over a step only once it passes through the step’s current value, so a step never jumps to where the knob happens to be; after a new SELECT, a recording or any other change to the step, turn EDIT through the value again. CV adds to the knob: 10 V spans the travel.
+- **EDIT:** sets the selected step’s value. The knob’s travel spans the **Edit range** in Continuous and Chromatic, and the matching set from lowest to highest in Matching. EDIT takes over a step only once it passes through the step’s current value, so a step never jumps to where the knob happens to be; after a new SELECT, a recording or any other change to the step, turn EDIT through the value again. A voltage typed into the knob’s menu sets the step directly. CV adds to the knob: 10 V spans the travel.
 
 ### OUT
 
