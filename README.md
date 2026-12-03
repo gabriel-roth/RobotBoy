@@ -44,6 +44,7 @@ Three tempo-synced modulation sources.
 <img src="screenshots/Mockingbird.png" alt="Mockingbird module" height="300">
 
 - **[Mockingbird](Mockingbird.md):** A step recorder: records stepped CV and plays it back as an editable step sequencer. VCV Rack only.
+- **[Mockingbird Chick](Mockingbird.md#mockingbird-chick):** An expander for Mockingbird with eight more edit cursors. VCV Rack only.
 
 <a id="loopers"></a>
 ## Loooop + Löp

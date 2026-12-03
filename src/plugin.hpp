@@ -20,6 +20,7 @@ extern Model* modelSkylark;
 extern Model* modelWeaver;
 extern Model* modelLyrebird;
 extern Model* modelMockingbird;
+extern Model* modelMockingbirdChick;
 extern Model* modelTune;
 
 // A module whose menu-undo snapshots should leave something out (content that

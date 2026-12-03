@@ -36,8 +36,8 @@ void init_RobotBoy(Plugin* p) {
 	p->addModel(modelTune);
 }
 #else
-// VCV Rack build: standard single init() registering all fourteen modules
-// (Mockingbird is VCV only for now).
+// VCV Rack build: standard single init() registering all fifteen modules
+// (Mockingbird and Mockingbird Chick are VCV only for now).
 Plugin* pluginInstance;
 void init(Plugin* p) {
 	pluginInstance = p;
@@ -54,6 +54,7 @@ void init(Plugin* p) {
 	p->addModel(modelWeaver);
 	p->addModel(modelLyrebird);
 	p->addModel(modelMockingbird);
+	p->addModel(modelMockingbirdChick);
 	p->addModel(modelTune);
 }
 

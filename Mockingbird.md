@@ -63,6 +63,21 @@ Steps are drawn as columns: pink while recording, blue in playback, with the ste
 
 ---
 
+## Mockingbird Chick
+
+**Mockingbird Chick** is an expander that adds eight more edit cursors. Place it directly to Mockingbird’s right; a second Chick goes to the first one’s right. A third is ignored. Its buttons light up when it is attached.
+
+Each of its eight rows is one channel:
+
+- **ON:** takes the channel in or out. Lit in the channel’s color while on.
+- **SELECT:** the step the channel edits. Defaults to steps 1–8 on the first Chick and 9–16 on the second, so with an 8- or 16-step sequence SELECT can be left alone. A channel whose step is past the end of the sequence does nothing.
+- **EDIT:** edits the channel’s step as Mockingbird’s own EDIT does, using Mockingbird’s **Edit mode**.
+- **CV:** Edit CV, as on Mockingbird.
+
+Each channel’s step shows on Mockingbird’s display in the channel’s color: the whole column with one Chick, the top half for the first Chick and the bottom half for the second with two. A Chick edit shows its step and value in the readout for two seconds. If two cursors are on the same step, only the later one edits it: Mockingbird’s own first, then the first Chick’s rows 1–8, then the second Chick’s.
+
+---
+
 ## Files
 
 The current folder is `RobotBoy/Mockingbird` in the Rack user folder, or the folder of the last **Save sequence as…**. Files added outside Rack appear the next time ‹ or › is pressed.

@@ -1,5 +1,6 @@
 #include "plugin.hpp"
 #include "FolderAccess.hpp"
+#include "MockingbirdChick.hpp"
 #include "ShapeGenerator.hpp"
 #include "shapes/LyrebirdPaths.hpp"
 #include "shapes/OutputStage.hpp"
@@ -106,6 +107,18 @@ static bool sameSources(const Sources& a, const Sources& b) {
 // menu setting picks change detection or the internal clock
 enum class ClockSource { Trigger, Clock, Detect };
 
+// One edit cursor: Mockingbird's own (SELECT and EDIT) or a Chick channel
+struct EditCursor {
+	shapes::EditKnob knob;
+	float base = 0.f;  // the step's value when the hold began
+	shapes::EditMode holdMode = shapes::EditMode::Chromatic;
+	double still = 0.0;  // seconds the knob has been still while held
+	double pos = 0.5;  // EDIT plus CV / 10, last read
+	double rereferenceLeft = 0.0;
+	bool cvConnected = false;
+	int step = -1;  // the step it edits (a Chick channel's), -1 none
+};
+
 // What the display and the history read, written by the audio thread
 struct MockingbirdSnapshot {
 	shapes::StepSequence seq;
@@ -113,6 +126,12 @@ struct MockingbirdSnapshot {
 	uint32_t sourcesSerial = 0;
 	int playhead = 0;
 	int selection = 0;
+	// Chick cursors on the steps they edit (-1 none), how many Chicks are
+	// attached, and the latest Chick edit for the readout
+	int cursorSteps[chick::kCursors] = {};
+	int chickCount = 0;
+	uint32_t chickEditSerial = 0;
+	int chickEditCursor = -1;
 	shapes::EditMode editMode = shapes::EditMode::Chromatic;
 	ClockSource clockSource = ClockSource::Detect;  // the default; the module browser preview shows it
 	int length = 0;  // steps played (1..count), 0 when empty
@@ -230,13 +249,17 @@ struct Mockingbird : Module, MenuUndoFilter {
 	int selection = 0;
 	int lastCount = -1;
 	shapes::EditMode lastMode = shapes::EditMode::Chromatic;
-	shapes::EditKnob editKnob;
-	float editBase = 0.f;
-	shapes::EditMode holdMode = shapes::EditMode::Chromatic;
-	double stillSeconds = 0.0;
-	double lastEdit = 0.5;
-	double rereferenceLeft = 0.0;
-	bool editCvConnected = false;
+	// Mockingbird's own cursor (SELECT and EDIT), then the Chicks' channels
+	EditCursor mainCursor;
+	EditCursor chickCursors[chick::kCursors];
+	MockingbirdChick* chicks[chick::kMaxChicks] = {};
+	int chickCount = 0;
+	// Which cursor edits each step: 0 Mockingbird's, 1 + i Chick cursor i, -1 none.
+	// The later cursor wins.
+	int8_t owner[shapes::kMaxSteps] = {};
+	// A Chick channel's latest edit, for the display's readout
+	uint32_t chickEditSerial = 0;
+	int chickEditCursor = -1;
 	dsp::BooleanTrigger leftButton, rightButton, doubleButton;
 	int controlCount = 0;
 	int sincePublish = 0;
@@ -653,6 +676,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 		if (++controlCount >= kControlBlock) {
 			controlCount = 0;
+			linkChicks();
 			updateLength();
 			// DOUBLE does nothing while recording: the recording replaces the sequence
 			if (doubleButton.process(button(DOUBLE_PARAM)) && !busy)
@@ -661,10 +685,11 @@ struct Mockingbird : Module, MenuUndoFilter {
 				edit(kControlBlock * (double) args.sampleTime);
 			else {
 				// Moves while recording never become edits, and no hold carries over
-				lastEdit = editPosition();
-				editCvConnected = inputs[EDIT_INPUT].isConnected();
-				editKnob.reference(lastEdit);
-				stillSeconds = 0.0;
+				mainCursor.pos = editPosition();
+				mainCursor.cvConnected = inputs[EDIT_INPUT].isConnected();
+				mainCursor.knob.reference(mainCursor.pos);
+				mainCursor.still = 0.0;
+				idleChicks(kControlBlock * (double) args.sampleTime);
 			}
 			lights[RECORD_LIGHT].setBrightness(recording ? 1.f : 0.f);
 			setDirLight(dir);
@@ -726,7 +751,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			alertSerial.fetch_add(1, std::memory_order_relaxed);
 			return;
 		}
-		endHold(editPosition());
+		endHolds();
 		lengthToFull();
 		sequenceReplaced(false);
 	}
@@ -883,7 +908,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	void sequenceReplaced(bool sources) {
 		player.clampTo(cur.seq.count);
 		lastCount = -1;
-		editKnob.reference(lastEdit);
+		referenceAll();
 		if (sources)
 			publishSources();
 		bump();
@@ -941,35 +966,175 @@ struct Mockingbird : Module, MenuUndoFilter {
 	}
 
 	// An edit hold ends: the value it left joins the matching set
-	void endHold(double knob) {
+	void endHold(EditCursor& c, int step, double knob) {
 		shapes::StepSequence& s = cur.seq;
-		if (editKnob.held && holdMode != shapes::EditMode::Matching && selection < s.count)
-			shapes::addToSet(s, s.values[selection]);
-		editKnob.reference(knob);
-		stillSeconds = 0.0;
+		if (c.knob.held && c.holdMode != shapes::EditMode::Matching && step >= 0 && step < s.count)
+			shapes::addToSet(s, s.values[step]);
+		c.knob.reference(knob);
+		c.still = 0.0;
 	}
 
-	// Control rate: SELECT, EDIT and the edit buttons
+	void endHold(double knob) {
+		endHold(mainCursor, selection, knob);
+	}
+
+	// Every cursor's hold ends where its knob is
+	void endHolds() {
+		endHold(mainCursor.pos);
+		for (EditCursor& c : chickCursors)
+			endHold(c, c.step, c.pos);
+	}
+
+	// Every cursor takes its knob's position as the new reference, with no edit
+	void referenceAll() {
+		mainCursor.knob.reference(mainCursor.pos);
+		mainCursor.still = 0.0;
+		for (EditCursor& c : chickCursors) {
+			c.knob.reference(c.pos);
+			c.still = 0.0;
+		}
+	}
+
+	// A cursor's EDIT turned: the step moves from its value when the hold began.
+	// True when it wrote the step.
+	bool turnCursor(EditCursor& c, int step, shapes::EditMode mode, double dt) {
+		shapes::StepSequence& s = cur.seq;
+		double turns = 0.0;
+		bool wasHeld = c.knob.held;
+		bool wrote = false;
+		if (c.knob.update(c.pos, turns)) {
+			if (!wasHeld) {
+				c.base = s.values[step];
+				c.holdMode = mode;
+			}
+			if (c.knob.moved) {
+				float v = shapes::relativeEdit(s, c.base, turns, mode);
+				if (v != s.values[step]) {
+					s.values[step] = v;
+					bump();
+					wrote = true;
+				}
+				c.knob.wrote(c.pos);
+				c.still = 0.0;
+			}
+			else if ((c.still += dt) >= kHoldSeconds)
+				endHold(c, step, c.pos);
+		}
+		return wrote;
+	}
+
+	// The Chicks to the right, each told its place and the sequence's length.
+	// Every control block, recording or not, so they know they're attached.
+	void linkChicks() {
+		chickCount = 0;
+		Module* m = rightExpander.module;
+		for (int k = 0; k < chick::kMaxChicks; k++) {
+			MockingbirdChick* c = dynamic_cast<MockingbirdChick*>(m);
+			chicks[k] = c;
+			if (!c) {
+				for (int k2 = k + 1; k2 < chick::kMaxChicks; k2++)
+					chicks[k2] = nullptr;
+				break;
+			}
+			c->place.store(k, std::memory_order_relaxed);
+			c->hostCount.store(cur.seq.count, std::memory_order_relaxed);
+			c->heartbeat.fetch_add(1, std::memory_order_relaxed);
+			chickCount = k + 1;
+			m = c->rightExpander.module;
+		}
+	}
+
+	// A Chick channel's EDIT plus CV / 10; a patch or unpatch, or a set
+	// without a turn, re-references. Returns false when it mustn't edit.
+	bool readChickCursor(int i, double dt) {
+		EditCursor& c = chickCursors[i];
+		MockingbirdChick* ch = chicks[i / chick::kChannels];
+		int n = i % chick::kChannels;
+		if (!ch) {
+			c.cvConnected = false;
+			return false;
+		}
+		Input& in = ch->inputs[MockingbirdChick::EDIT_INPUT + n];
+		bool connected = in.isConnected();
+		double v = connected ? shapes::sanitize(in.getVoltage(), 0.0) : 0.0;
+		c.pos = ch->params[MockingbirdChick::EDIT_PARAM + n].getValue() + v / 10.0;
+		bool cvChanged = connected != c.cvConnected;
+		c.cvConnected = connected;
+		if (ch->rereference[n].exchange(false))
+			c.rereferenceLeft = kRereferenceSeconds;
+		bool notTurned = c.rereferenceLeft > 0.0;
+		c.rereferenceLeft -= dt;
+		return !notTurned && !cvChanged;
+	}
+
+	// The step a Chick channel picks: Select plus 8 for the second Chick;
+	// -1 when off or past the end
+	int chickStep(int i) {
+		MockingbirdChick* ch = chicks[i / chick::kChannels];
+		int n = i % chick::kChannels;
+		if (!ch || !ch->on(n))
+			return -1;
+		int sel = clamp((int) std::lround(ch->params[MockingbirdChick::SELECT_PARAM + n].getValue()), 1, chick::kSelectSteps);
+		int step = sel - 1 + chick::kChannels * (i / chick::kChannels);
+		return step < cur.seq.count ? step : -1;
+	}
+
+	// The Chick cursors: each edits the step it owns
+	void editChicks(shapes::EditMode mode, double dt) {
+		for (int i = 0; i < chick::kCursors; i++) {
+			EditCursor& c = chickCursors[i];
+			bool mayTurn = readChickCursor(i, dt);
+			int step = chickStep(i);
+			int target = (step >= 0 && owner[step] == 1 + i) ? step : -1;
+			if (target != c.step) {
+				endHold(c, c.step, c.pos);
+				c.step = target;
+				changed = true;
+			}
+			if (c.step < 0 || !mayTurn)
+				endHold(c, c.step, c.pos);
+			else if (turnCursor(c, c.step, mode, dt)) {
+				chickEditCursor = i;
+				chickEditSerial++;
+			}
+		}
+	}
+
+	// While there's nothing to edit: the Chick cursors follow their knobs
+	void idleChicks(double dt) {
+		for (int i = 0; i < chick::kCursors; i++) {
+			EditCursor& c = chickCursors[i];
+			readChickCursor(i, dt);
+			if (c.step >= 0)
+				changed = true;
+			c.step = -1;
+			c.knob.reference(c.pos);
+			c.still = 0.0;
+		}
+	}
+
+	// Control rate: SELECT, EDIT, the Chicks' cursors and the edit buttons
 	void edit(double dt) {
 		shapes::StepSequence& s = cur.seq;
 		double editKnobPos = editPosition();
-		lastEdit = editKnobPos;
+		mainCursor.pos = editKnobPos;
 		// Patching or unpatching EDIT CV jumps the position: not an edit
 		bool cvConnected = inputs[EDIT_INPUT].isConnected();
-		bool cvChanged = cvConnected != editCvConnected;
-		editCvConnected = cvConnected;
+		bool cvChanged = cvConnected != mainCursor.cvConnected;
+		mainCursor.cvConnected = cvConnected;
 		// Any other move is a turn (a mouse, a MIDI mapping, MetaModule's
 		// knob): the EditKnob deadband keeps jitter out
 		if (rereference.exchange(false))
-			rereferenceLeft = kRereferenceSeconds;
-		bool notTurned = rereferenceLeft > 0.0;
-		rereferenceLeft -= dt;
+			mainCursor.rereferenceLeft = kRereferenceSeconds;
+		bool notTurned = mainCursor.rereferenceLeft > 0.0;
+		mainCursor.rereferenceLeft -= dt;
 		bool left = leftButton.process(button(SHIFT_LEFT_PARAM));
 		bool right = rightButton.process(button(SHIFT_RIGHT_PARAM));
 		if (s.empty()) {
 			selection = 0;
 			lastCount = 0;
-			editKnob.reference(editKnobPos);
+			mainCursor.knob.reference(editKnobPos);
+			idleChicks(dt);
 			return;
 		}
 
@@ -988,36 +1153,31 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 		shapes::EditMode mode = editMode();
 		if (mode != lastMode) {
-			endHold(editKnobPos);
+			endHolds();
 			lastMode = mode;
 			changed = true;
 		}
 		if (notTurned || cvChanged)
 			endHold(editKnobPos);
 
-		// EDIT: from the step's value when it took hold
-		double turns = 0.0;
-		bool wasHeld = editKnob.held;
-		if (editKnob.update(editKnobPos, turns)) {
-			if (!wasHeld) {
-				editBase = s.values[selection];
-				holdMode = mode;
-			}
-			if (editKnob.moved) {
-				float v = shapes::relativeEdit(s, editBase, turns, mode);
-				if (v != s.values[selection]) {
-					s.values[selection] = v;
-					bump();
-				}
-				editKnob.wrote(editKnobPos);
-				stillSeconds = 0.0;
-			}
-			else if ((stillSeconds += dt) >= kHoldSeconds)
-				endHold(editKnobPos);
+		// Who edits each step: Mockingbird's cursor, then the Chicks' in order
+		std::fill(owner, owner + s.count, (int8_t) -1);
+		owner[selection] = 0;
+		for (int i = 0; i < chick::kCursors; i++) {
+			int step = chickStep(i);
+			if (step >= 0)
+				owner[step] = (int8_t) (1 + i);
 		}
 
-		if (left || right) {
+		// EDIT: from the step's value when it took hold; a Chick on the step overrides it
+		if (owner[selection] == 0)
+			turnCursor(mainCursor, selection, mode, dt);
+		else
 			endHold(editKnobPos);
+		editChicks(mode, dt);
+
+		if (left || right) {
+			endHolds();
 			shapes::rotate(s, left ? -1 : 1);
 			bump();
 		}
@@ -1030,6 +1190,11 @@ struct Mockingbird : Module, MenuUndoFilter {
 		p.serial = changeSerial.load(std::memory_order_relaxed);
 		p.playhead = player.step();
 		p.selection = selection;
+		for (int i = 0; i < chick::kCursors; i++)
+			p.cursorSteps[i] = chickCursors[i].step;
+		p.chickCount = chickCount;
+		p.chickEditSerial = chickEditSerial;
+		p.chickEditCursor = chickEditCursor;
 		p.editMode = editMode();
 		p.clockSource = source;
 		p.length = playLength;
@@ -1598,33 +1763,6 @@ struct SequenceChangeAction : history::ModuleAction {
 	}
 };
 
-// EDIT is relative: where the knob sits is worth nothing to undo, so its
-// moves leave no history
-struct EditKnobWidget : RoundBlackKnob {
-	EditKnobWidget() {
-		// The module reads exactly where the hand put it, with no glide after
-		smooth = false;
-	}
-	// Takes back a ParamChange for EDIT as soon as it's pushed: by a drag, a
-	// scroll, a double click, a typed value or Initialize in the knob's menu.
-	// Only while it is the newest action and nothing can be redone, so an
-	// undone step, a redo or another param's change is never touched.
-	void dropParamChange() {
-		history::State* h = APP->history;
-		if (!module || h->actions.empty() || h->actionIndex != (int) h->actions.size())
-			return;
-		history::ParamChange* pc = dynamic_cast<history::ParamChange*>(h->actions.back());
-		if (!pc || pc->moduleId != module->id || pc->paramId != paramId)
-			return;
-		h->actions.pop_back();
-		h->actionIndex--;
-		delete pc;
-	}
-	void step() override {
-		RoundBlackKnob::step();
-		dropParamChange();
-	}
-};
 
 // Columns logged while recording, as Lyrebird's record colour
 static NVGcolor recColor() {
@@ -1641,6 +1779,8 @@ static constexpr double kFlashSeconds = 1.0;
 static constexpr double kFlashFadeSeconds = 0.3;
 // How long the screen flashes when DOUBLE is refused
 static constexpr double kAlertSeconds = 0.6;
+// How long a Chick channel's edit holds the readout
+static constexpr double kChickReadoutSeconds = 2.0;
 
 // The sequence as columns, a page at a time, with the selected step's value
 struct MockingbirdDisplay : shapeui::Screen {
@@ -1654,6 +1794,9 @@ struct MockingbirdDisplay : shapeui::Screen {
 	uint32_t seenFlash = 0;
 	bool flashSeeded = false;
 	double flashAt = -1e9;
+	uint32_t seenChickEdit = 0;
+	bool chickSeeded = false;
+	double chickEditAt = -1e9;
 	// DOUBLE refused: the screen flashes red (seeded like the loop flash)
 	uint32_t seenAlert = 0;
 	bool alertSeeded = false;
@@ -1809,13 +1952,18 @@ struct MockingbirdDisplay : shapeui::Screen {
 		float x0 = gx + 0.5f * (gw - slotW * slots);
 		float colW = std::min(slotW * 0.7f, mm2px(5.f));
 		float baseY = yOf(r.base()), minH = mm2px(0.35f);
-		auto column = [&](int i) {
+		auto columnSpan = [&](int i, float& top, float& bottom) {
 			float y = yOf(vals[i]);
-			float top = std::min(y, baseY), bottom = std::max(y, baseY);
+			top = std::min(y, baseY);
+			bottom = std::max(y, baseY);
 			if (bottom - top < minH) {
 				top = y - 0.5f * minH;
 				bottom = top + minH;
 			}
+		};
+		auto column = [&](int i) {
+			float top, bottom;
+			columnSpan(i, top, bottom);
 			nvgRect(vg, x0 + slotW * (i + 0.5f) - 0.5f * colW, top, colW, bottom - top);
 		};
 		// Playback in blue: the steps played, then the rest dimmed; recording in pink
@@ -1848,6 +1996,29 @@ struct MockingbirdDisplay : shapeui::Screen {
 				column(sel - first);
 				// Dimmed past LENGTH, like the other steps there
 				nvgFillColor(vg, shapeui::screenColor(sel < length ? white : nvgTransRGBAf(white, 0.45f)));
+				nvgFill(vg);
+			}
+
+			// Chick cursors in their channel's color: the whole column with one
+			// Chick; with two, the first's the top half and the second's the bottom
+			int chicks = clamp(s.chickCount, 0, chick::kMaxChicks);
+			for (int i = 0; i < chicks * chick::kChannels; i++) {
+				int step = s.cursorSteps[i];
+				if (step < first || step >= first + shown)
+					continue;
+				float top, bottom;
+				columnSpan(step - first, top, bottom);
+				if (chicks > 1) {
+					float mid = 0.5f * (top + bottom);
+					if (i < chick::kChannels)
+						bottom = mid;
+					else
+						top = mid;
+				}
+				NVGcolor c = chick::color(i % chick::kChannels);
+				nvgBeginPath(vg);
+				nvgRect(vg, x0 + slotW * (step - first + 0.5f) - 0.5f * colW, top, colW, bottom - top);
+				nvgFillColor(vg, shapeui::screenColor(step < length ? c : nvgTransRGBAf(c, 0.45f)));
 				nvgFill(vg);
 			}
 		}
@@ -1917,14 +2088,35 @@ struct MockingbirdDisplay : shapeui::Screen {
 
 		// Readout: the selected step and its value; recording, the newest event's
 		shapeui::fontSize(vg, readoutPx);
+		// A Chick channel's edit takes the readout, in its color, for a while
+		if (!chickSeeded) {
+			seenChickEdit = s.chickEditSerial;
+			chickSeeded = true;
+		}
+		else if (s.chickEditSerial != seenChickEdit) {
+			seenChickEdit = s.chickEditSerial;
+			chickEditAt = now;
+		}
+		int shownStep = sel;
+		bool chickReadout = false;
+		NVGcolor readoutInk = shapeui::inkColor();
+		int ci = s.chickEditCursor;
+		if (now - chickEditAt < kChickReadoutSeconds && ci >= 0 && ci < chick::kCursors && ci < s.chickCount * chick::kChannels) {
+			int step = s.cursorSteps[ci];
+			if (step >= 0 && step < count) {
+				shownStep = step;
+				chickReadout = true;
+				readoutInk = chick::color(ci % chick::kChannels);
+			}
+		}
 		if (!rec && count > 0) {
-			std::string step = string::f("STEP %d", sel + 1);
+			std::string step = string::f("STEP %d", shownStep + 1);
 			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
-			nvgFillColor(vg, shapeui::screenColor(shapeui::mutedColor()));
+			nvgFillColor(vg, shapeui::screenColor(chickReadout ? readoutInk : shapeui::mutedColor()));
 			nvgText(vg, gx, readoutY, step.c_str(), nullptr);
-			std::string value = valueText(s.seq.values[sel], s.editMode);
+			std::string value = valueText(s.seq.values[shownStep], s.editMode);
 			nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
-			nvgFillColor(vg, shapeui::screenColor(shapeui::inkColor()));
+			nvgFillColor(vg, shapeui::screenColor(readoutInk));
 			nvgText(vg, gx + gw, readoutY, value.c_str(), nullptr);
 		}
 		else if (rec && shown > 0) {
