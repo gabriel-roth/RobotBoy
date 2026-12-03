@@ -21,11 +21,11 @@
 #  - Bottom: EDIT plate (SELECT, EDIT: knob + jack 10.5 apart, 19.315 each) and output plate
 #    (TRIG 8.03, OUT ring 10.7), the same gap g in both: 6g = 103.68 - 2.0 - 38.63 - 18.73,
 #    g = 7.387. EDIT plate 1.5-62.291, output plate 64.291-105.18.
-# Title flush left with the display (ink at 1.5), Lyrebird's size and tracking.
+# Title flush left with the display (ink at 1.5), Lyrebird's size, tracking 2.3 (title_fit.py MOCKINGBIRD 9.5 2.3 1.5).
 slug: Mockingbird
 name: MOCKINGBIRD
 hp: 21
-title: {size: 9.5, tracking: 3.182, x: 52.028, dy: 2.75}
+title: {size: 9.5, tracking: 2.3, x: 47.177, dy: 2.75}
 theme: {title_color: "#e8e8e8"}
 zones:
   - {x: 1.5, y: 17.0, w: 103.68, h: 39.0, rx: 2, fill: "#0c0e10", opacity: 1.0}
@@ -50,14 +50,14 @@ elements:
   - {name: TEMPO_PARAM, x: 49.711, y: 70.14}
   - {text: DETECT, x: 67.228, y: 63.64}
   - {name: DETECT_PARAM, widget: VCVBezel, x: 67.228, y: 70.14}
-  - {text: REC, x: 87.795, y: 63.64}
+  - {text: RECORD, x: 87.795, y: 63.64}
   - {name: RECORD_PARAM, widget: VCVBezel, x: 83.545, y: 70.14}
   - {name: RECORD_INPUT, x: 92.045, y: 70.14}
   # PLAY: labels 85.973, controls 92.473
   - {text: RESET, x: 15.497, y: 85.973}
   - {name: RESET_PARAM, widget: VCVButton, x: 11.247, y: 92.473}
   - {name: RESET_INPUT, x: 19.747, y: 92.473}
-  - {text: DIR, x: 38.309, y: 85.973}
+  - {text: DIRECTION, x: 38.309, y: 85.973}
   - {name: DIR_PARAM, widget: VCVBezel, x: 34.059, y: 92.473}
   - {name: DIR_INPUT, x: 42.559, y: 92.473}
   - {text: LENGTH, x: 63.321, y: 85.973}

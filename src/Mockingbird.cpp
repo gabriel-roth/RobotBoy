@@ -261,6 +261,15 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// Footer message: the UI writes it, the display reads it
 	shapes::ScreenMessage<kMessageChars> message;
 
+	// DIR's tooltip names the direction playing (the button's choice plus its CV)
+	struct DirQuantity : ParamQuantity {
+		std::string getDisplayValueString() override {
+			static const char* const names[] = {"Forward", "Ping-pong", "Random", "Reverse"};
+			Mockingbird* m = dynamic_cast<Mockingbird*>(module);
+			return m ? names[m->direction()] : "";
+		}
+	};
+
 	// EDIT set from its context menu or by a double click (reset) isn't a turn
 	struct EditQuantity : ParamQuantity {
 		void flag() {
@@ -285,7 +294,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		configSwitch(DETECT_PARAM, 0, 1, 0, "Detect", {"Off", "On"});
 		configButton(RECORD_PARAM, "Record");
 		configButton(RESET_PARAM, "Reset");
-		configButton(DIR_PARAM, "Direction");
+		configButton<DirQuantity>(DIR_PARAM, "Direction");
 		configParam(LENGTH_PARAM, 0.f, 1.f, 1.f, "Length")->randomizeEnabled = false;
 		// Randomizing either would pick or rewrite a step
 		configParam(SELECT_PARAM, 0.f, 1.f, 0.5f, "Select")->randomizeEnabled = false;
