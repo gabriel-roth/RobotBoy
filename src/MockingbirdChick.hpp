@@ -64,6 +64,12 @@ inline NVGcolor color(int channel) {
 
 }  // namespace chick
 
+// EDIT's tooltip in volts, from the Mockingbird host (Mockingbird.cpp): the
+// value knob points at, and the knob position for typed volts. False when
+// host isn't a Mockingbird.
+bool mockingbirdEditText(Module* host, double knob, std::string& out);
+bool mockingbirdKnobForVolts(Module* host, float volts, double& knob);
+
 struct MockingbirdChick : Module {
 	enum ParamId {
 		ENUMS(SELECT_PARAM, chick::kChannels),
@@ -129,9 +135,31 @@ struct MockingbirdChick : Module {
 			if (MockingbirdChick* m = dynamic_cast<MockingbirdChick*>(module))
 				m->rereference[paramId - EDIT_PARAM].store(true);
 		}
+		// The Mockingbird this Chick is attached to: one or two to the left
+		Module* host() {
+			if (!module)
+				return nullptr;
+			Module* m = module->leftExpander.module;
+			if (dynamic_cast<MockingbirdChick*>(m))
+				m = m->leftExpander.module;
+			return m;
+		}
+		// In volts while attached
+		std::string getDisplayValueString() override {
+			std::string out;
+			if (mockingbirdEditText(host(), getValue(), out))
+				return out;
+			return ParamQuantity::getDisplayValueString();
+		}
 		void setDisplayValueString(std::string text) override {
 			flag();
-			ParamQuantity::setDisplayValueString(text);
+			double knob;
+			char* end = nullptr;
+			float v = std::strtof(text.c_str(), &end);
+			if (end != text.c_str() && mockingbirdKnobForVolts(host(), v, knob))
+				setValue((float) knob);
+			else
+				ParamQuantity::setDisplayValueString(text);
 			flag();
 		}
 		void reset() override {

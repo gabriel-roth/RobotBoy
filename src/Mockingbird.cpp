@@ -430,15 +430,28 @@ struct Mockingbird : Module, MenuUndoFilter {
 		}
 	};
 
-	// EDIT set from its context menu or by a double click (reset) isn't a turn
+	// EDIT set from its context menu or by a double click (reset) isn't a turn.
+	// Its tooltip shows the volts it points at, and takes typed volts.
 	struct EditQuantity : ParamQuantity {
 		void flag() {
 			if (Mockingbird* m = dynamic_cast<Mockingbird*>(module))
 				m->rereference.store(true);
 		}
+		std::string getDisplayValueString() override {
+			std::string out;
+			if (mockingbirdEditText(module, getValue(), out))
+				return out;
+			return ParamQuantity::getDisplayValueString();
+		}
 		void setDisplayValueString(std::string text) override {
 			flag();
-			ParamQuantity::setDisplayValueString(text);
+			double knob;
+			char* end = nullptr;
+			float v = std::strtof(text.c_str(), &end);
+			if (end != text.c_str() && mockingbirdKnobForVolts(module, v, knob))
+				setValue((float) knob);
+			else
+				ParamQuantity::setDisplayValueString(text);
 			flag();
 		}
 		void reset() override {
@@ -538,6 +551,19 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 	shapes::EditMode editMode() {
 		return (shapes::EditMode) clamp((int) editModeSetting, 0, 2);
+	}
+
+	double editLo() {
+		return shapes::centreVolts(editRange) - shapes::halfSpan(editRange);
+	}
+	double editHi() {
+		return shapes::centreVolts(editRange) + shapes::halfSpan(editRange);
+	}
+
+	// UI thread: the sequence as last published, for Matching's set
+	const shapes::StepSequence& uiSequence() {
+		snapshot.read(uiSnapshot);
+		return uiSnapshot.seq;
 	}
 
 	ClockSource clockSource(bool trigConnected) {
@@ -2555,5 +2581,23 @@ struct MockingbirdWidget : ModuleWidget {
 		menu->addChild(createMenuItem("Save sequence as...", "", [=]() { module->saveAs(); }, !(idle && snap.seq.count > 0)));
 	}
 };
+
+bool mockingbirdEditText(Module* host, double knob, std::string& out) {
+	Mockingbird* m = dynamic_cast<Mockingbird*>(host);
+	if (!m)
+		return false;
+	shapes::EditMode mode = m->editMode();
+	float v = shapes::valueForKnob(m->uiSequence(), knob, mode, m->editLo(), m->editHi());
+	out = string::f("%+.3f V", v);
+	return true;
+}
+
+bool mockingbirdKnobForVolts(Module* host, float volts, double& knob) {
+	Mockingbird* m = dynamic_cast<Mockingbird*>(host);
+	if (!m || !std::isfinite(volts))
+		return false;
+	knob = shapes::knobForValue(m->uiSequence(), volts, m->editMode(), m->editLo(), m->editHi());
+	return true;
+}
 
 Model* modelMockingbird = createModel<Mockingbird, MockingbirdWidget>("Mockingbird");
