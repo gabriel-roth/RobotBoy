@@ -1,6 +1,7 @@
 #pragma once
 #include <rack.hpp>
 #include <cmath>
+#include <functional>
 
 using namespace rack;
 
@@ -50,4 +51,23 @@ void withMenuUndo(Module* module, const char* name, F&& change) {
 		filter->filterMenuUndoJson(h->newModuleJ);
 	APP->history->push(h);
 #endif
+}
+
+// A lit button's tooltip. Its light gets no configLight, so hovering the
+// button shows this instead of "<name> light 100%". text() gives the whole
+// tooltip, e.g. "Record: Recording"; set it in the module's constructor.
+template <typename TBase = ParamQuantity>
+struct LitButtonQuantity : TBase {
+	std::function<std::string()> text;
+#ifndef METAMODULE
+	std::string getString() override {
+		return text ? text() : TBase::getString();
+	}
+#endif
+};
+using LitSwitchQuantity = LitButtonQuantity<SwitchQuantity>;
+
+// "On" while a light is lit, else "Off"
+inline const char* litOnOff(Module* module, int lightId) {
+	return module->lights[lightId].getBrightness() > 0.f ? "On" : "Off";
 }

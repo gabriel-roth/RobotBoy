@@ -177,6 +177,8 @@ struct Lyrebird : Module, MenuUndoFilter {
 	std::atomic<uint32_t> writesStarted{0};
 	// Recording or punching now, for the UI thread
 	std::atomic<bool> writingNow{false};
+	// The status the REC and PUNCH lights show, for their tooltips
+	std::atomic<shapes::Status> shownStatus{shapes::Status::Idle};
 	// Audio thread to the file service: file button presses, since files
 	// are the service's to touch
 	std::atomic<int> fileStepRequest{0}, saveRequest{0};
@@ -293,13 +295,24 @@ struct Lyrebird : Module, MenuUndoFilter {
 	Lyrebird() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		configParam<GestureQuantity>(GESTURE_PARAM, 0.f, 1.f, 0.5f, "Gesture", " V");
-		configButton(RECORD_PARAM, "Record");
-		configButton(PUNCH_PARAM, "Punch in");
+		using shapes::Status;
+		configButton<LitButtonQuantity<>>(RECORD_PARAM, "Record")->text = [this]() {
+			Status s = shownStatus.load();
+			return std::string("Record: ") + (s == Status::Recording ? "Recording"
+				: s == Status::Armed || s == Status::Cued ? "Armed" : "Stopped");
+		};
+		configButton<LitButtonQuantity<>>(PUNCH_PARAM, "Punch in")->text = [this]() {
+			Status s = shownStatus.load();
+			return std::string("Punch: ") + (s == Status::Punching ? "Punching"
+				: s == Status::PunchArmed ? "Armed" : "Off");
+		};
 		configSwitch(LENGTH_PARAM, 0.f, 6.f, 2.f, "Length",
 			{"1/4 bar", "1/2 bar", "1 bar", "2 bars", "4 bars", "8 bars", "16 bars"});
 		configParam<SpeedQuantity>(SPEED_PARAM, -2.f, 2.f, 0.f, "Speed");
 		configParam<SmoothQuantity>(SMOOTH_PARAM, 0.f, 1.f, 0.f, "Smooth", " ms");
-		configButton(REVERSE_PARAM, "Reverse");
+		configButton<LitButtonQuantity<>>(REVERSE_PARAM, "Reverse")->text = [this]() {
+			return std::string("Reverse: ") + litOnOff(this, REVERSE_LIGHT);
+		};
 		shapeui::configBpm(this, BPM_PARAM);
 		configButton(TRIG_PARAM, "Trigger");
 		configButton(FILE_PREV_PARAM, "Previous file");
@@ -319,9 +332,8 @@ struct Lyrebird : Module, MenuUndoFilter {
 		configInput(FILE_NEXT_INPUT, "Next file");
 		configOutput(EOC_OUTPUT, "End of cycle");
 		configOutput(MAIN_OUTPUT, "Main");
-		configLight(RECORD_LIGHT, "Recording");
-		configLight(PUNCH_LIGHT, "Punching");
-		configLight(REVERSE_LIGHT, "Reversed");
+		// No tooltips for the lights inside buttons: hovering one shows the
+		// button's, which names its setting
 		setRate(APP->engine->getSampleRate());
 #ifdef METAMODULE
 		seenRecs = engine.recsFinished();
@@ -467,6 +479,7 @@ struct Lyrebird : Module, MenuUndoFilter {
 			lights[RECORD_LIGHT].setBrightness(step.status == Status::Recording ? 1.f : step.status == Status::Armed || step.status == Status::Cued ? blink : 0.f);
 			lights[REVERSE_LIGHT].setBrightness(c.reverse ? 1.f : 0.f);
 			lights[PUNCH_LIGHT].setBrightness(step.status == Status::Punching ? 1.f : step.status == Status::PunchArmed ? blink : 0.f);
+			shownStatus.store(step.status, std::memory_order_relaxed);
 		}
 
 		displayPos.store((float) step.playhead, std::memory_order_relaxed);

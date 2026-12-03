@@ -40,6 +40,10 @@ struct QualityParamQuantity : ParamQuantity {
 		BeadsModule* m = dynamic_cast<BeadsModule*>(module);
 		return m ? kQualityNames[m->quality] : "";
 	}
+	// The tooltip is the setting alone, not "Quality: ..."
+	std::string getString() override {
+		return getDisplayValueString();
+	}
 };
 
 void BeadsModule::configQuality() {

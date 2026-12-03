@@ -91,7 +91,10 @@ struct Retours : BeadsModule {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		// configSwitch doesn't disable randomization (only configButton
 		// does), so without this Ctrl+R could latch Slice.
-		configSwitch(SLICE_PARAM, 0.f, 1.f, 0.f, "Slice", {"Off", "On"})->randomizeEnabled = false;
+		LitSwitchQuantity* sliceQ = configSwitch<LitSwitchQuantity>(SLICE_PARAM, 0.f, 1.f, 0.f, "Slice", {"Off", "On"});
+		sliceQ->randomizeEnabled = false;
+		// The light, so the SLICE gate counts too
+		sliceQ->text = [this]() { return std::string("Slice: ") + litOnOff(this, SLICE_LIGHT); };
 		configQuality();
 		configButton(CLOCK_PARAM, "Tap tempo");
 		configParam(TIME_PARAM, 0.f, 1.f, 0.f, "Time");

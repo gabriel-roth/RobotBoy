@@ -78,7 +78,9 @@ struct Loooop : LooperModule<Loooop> {
 			configOutput(HEAD1_R_OUTPUT + 2 * h, n + " R");
 		}
 		configParam(DRYWET_PARAM, 0.f, 1.f, 1.f, "Dry/wet");
-		configButton(RECORD_PARAM, "Record");
+		configButton<LitButtonQuantity<>>(RECORD_PARAM, "Record")->text = [this]() {
+			return std::string("Record: ") + (lights[RECORD_LIGHT].getBrightness() > 0.f ? "Recording" : "Stopped");
+		};
 		configButton(CLEAR_PARAM, "Clear");
 		// Mode switches opt out of Randomize too: Lock gates the Record
 		// button, and a randomized Grid or Crossfade reads as broken, not as

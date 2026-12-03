@@ -355,7 +355,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		shapeui::configBpm(this, TEMPO_PARAM);
 		configSwitch(DETECT_PARAM, 0, 1, 0, "Detect", {"Off", "On"});
-		configButton(RECORD_PARAM, "Record");
+		configButton<LitButtonQuantity<>>(RECORD_PARAM, "Record")->text = [this]() {
+			return std::string("Record: ") + (lights[RECORD_LIGHT].getBrightness() > 0.f ? "Recording" : "Stopped");
+		};
 		configButton(RESET_PARAM, "Reset");
 		configButton<DirQuantity>(DIR_PARAM, "Direction");
 		configParam<StepsQuantity>(LENGTH_PARAM, 0.f, 1.f, 1.f, "Length")->randomizeEnabled = false;
@@ -374,9 +376,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		configInput(EDIT_INPUT, "Edit CV");
 		configOutput(TRIG_OUTPUT, "Trigger");
 		configOutput(MAIN_OUTPUT, "Main");
-		configLight(DETECT_LIGHT, "Detect");
-		configLight(RECORD_LIGHT, "Recording");
-		// No light tooltip: hovering the bezel shows the button's, the direction alone
+		// No tooltips for the lights inside buttons: hovering one shows the
+		// button's, which names its setting
 		player.seed(random::u32());
 		worker = std::thread([this]() { work(); });
 	}

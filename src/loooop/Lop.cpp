@@ -26,7 +26,9 @@ struct Lop : LooperModule<Lop> {
 		configParam(SIZE_PARAM, 0.f, 1.f, 1.f, "Size");
 		configParam(JITTER_PARAM, 0.f, 1.f, 0.f, "Jitter");
 		configParam(DRYWET_PARAM, 0.f, 1.f, 1.f, "Dry/wet");
-		configButton(RECORD_PARAM, "Record");
+		configButton<LitButtonQuantity<>>(RECORD_PARAM, "Record")->text = [this]() {
+			return std::string("Record: ") + (lights[RECORD_LIGHT].getBrightness() > 0.f ? "Recording" : "Stopped");
+		};
 		configButton(CLEAR_PARAM, "Clear");
 		// Mode switches, panel and menu alike, opt out of Randomize (as on
 		// Loooop): a randomized one-shot with no trigger patched silences the

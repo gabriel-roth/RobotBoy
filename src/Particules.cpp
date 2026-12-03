@@ -97,9 +97,14 @@ struct Particules : BeadsModule {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		// configSwitch doesn't disable randomization (only configButton
 		// does), so without this Ctrl+R could latch Freeze.
-		configSwitch(FREEZE_PARAM, 0.f, 1.f, 0.f, "Freeze", {"Off", "On"})->randomizeEnabled = false;
+		LitSwitchQuantity* freezeQ = configSwitch<LitSwitchQuantity>(FREEZE_PARAM, 0.f, 1.f, 0.f, "Freeze", {"Off", "On"});
+		freezeQ->randomizeEnabled = false;
+		// The light, so the FREEZE gate counts too
+		freezeQ->text = [this]() { return std::string("Freeze: ") + litOnOff(this, FREEZE_LIGHT); };
 		configQuality();
-		configButton(SEED_PARAM, "Seed (hold 4 s to lock)");
+		configButton<LitButtonQuantity<>>(SEED_PARAM, "Seed (hold 4 s to lock)")->text = [this]() {
+			return std::string("Seed: ") + (seedLocked ? "Locked" : "Unlocked");
+		};
 		configParam(DENSITY_PARAM, 0.f, 1.f, 0.5f, "Density");
 		configParam(TIME_PARAM, 0.f, 1.f, 0.5f, "Time");
 		configParam<PitchParamQuantity>(PITCH_PARAM, 0.f, 1.f, 0.5f, "Pitch");

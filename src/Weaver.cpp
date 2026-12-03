@@ -889,6 +889,10 @@ struct WaveQuantity : ParamQuantity {
 		Weaver* m = dynamic_cast<Weaver*>(module);
 		return m ? kWaveNames[m->waves[(paramId - Weaver::A_WAVE_PARAM) / Weaver::kOpParams]] : "";
 	}
+	// The tooltip is the wave alone, not "A wave: ..."
+	std::string getString() override {
+		return getDisplayValueString();
+	}
 };
 
 // The algorithm buttons name the algorithm each one steps to
@@ -981,7 +985,7 @@ Weaver::Weaver() {
 		configInput(input(i, A_PHASE_INPUT), op + " phase CV");
 		configInput(input(i, A_LEVEL_INPUT), op + " level CV");
 		configOutput(A_OUTPUT + i, "Operator " + op);
-		configLight(A_WAVE_LIGHT + 3 * i, op + " wave");
+		// No light tooltip: hovering WAVE shows the button's, the wave alone
 	}
 	configButton<AlgorithmQuantity>(ALGORITHM_PREV_PARAM, "Previous algorithm");
 	configButton<AlgorithmQuantity>(ALGORITHM_NEXT_PARAM, "Next algorithm");
@@ -999,7 +1003,7 @@ Weaver::Weaver() {
 		std::string op(1, (char) ('A' + i));
 		// Display settings, not part of the sound
 		configSwitch(A_TRACE_PARAM + i, 0.f, 1.f, 1.f, op + " trace on the display", {"Hidden", "Shown"})->randomizeEnabled = false;
-		configLight(TRACE_LIGHT + i, op + " trace");
+		// No light tooltip: hovering the latch shows its own, e.g. "A trace on the display: Shown"
 	}
 	configInput(ALGORITHM_INPUT, "Algorithm CV");
 	configInput(CLOCK_INPUT, "Clock");
