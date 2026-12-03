@@ -20,9 +20,9 @@
 
 ## Clocking
 
-**When a cable is patched to the TRIGGER input:** Mockingbird records and plays back one step for each trigger received. 
+* **When a cable is patched to the TRIGGER input:** Mockingbird records and plays back one step for each trigger received. 
 
-**When no cable is patched:** by default, Mockingbird automatically detects step changes to the input signal and records a step for each new value. Playback follows the internal clock, set by TEMPO. To make recording follow the internal clock as well, change the "When Trigger unpatched" setting in the context menu to "Use internal clock" (see [**Settings**](#settings)).
+* **When no cable is patched:** by default, Mockingbird automatically detects step changes to the input signal and records a step for each new value. Playback follows the internal clock, set by TEMPO. To make recording follow the internal clock as well, change the "When Trigger unpatched" setting in the context menu to "Use internal clock" (see [**Settings**](#settings)).
 
 ---
 
