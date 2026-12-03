@@ -2,7 +2,7 @@
 
 *The northern mockingbird copies the phrases of other birds and repeats each one several times before moving on.*
 
-**Mockingbird** is a step recorder for [VCV Rack](https://vcvrack.com): record a stepped CV source, such as another sequencer, and it becomes an editable step sequencer. It finds the steps, the source's clock and swing, and the loop, so a random pattern you like can be kept, corrected, rotated to start where you hear it begin, and played back on a clock or with the rhythm it was recorded with. Sequences are saved in the patch and can be saved as files.
+**Mockingbird** is a step recorder for [VCV Rack](https://vcvrack.com): record a stepped CV source, such as another sequencer or a random pattern, and it becomes editable. Sequences are saved in the patch and can be saved as files.
 
 Mockingbird is a sibling of Robot Boy’s complex modulators: [Skylark](Skylark.md), [Weaver](Weaver.md) and [Lyrebird](Lyrebird.md).
 
@@ -12,15 +12,9 @@ Mockingbird is a sibling of Robot Boy’s complex modulators: [Skylark](Skylark.
 
 ## Clocking
 
-One rule sets how a sequence is recorded and how it plays:
+**When a cable is patched to the TRIGGER input:** Mockingbird records and plays back one step for each trigger received. 
 
-| | Records | Plays |
-|---|---|---|
-| TRIGGER in patched | one step per trigger | one step per trigger |
-| Unpatched, **Detect steps automatically** (default) | a step each time the input jumps and settles; then the clock, swing and loop are worked out | each step’s recorded duration, scaled by TEMPO |
-| Unpatched, **Use internal clock** | the input’s value at each TEMPO tick | one step per TEMPO tick |
-
-The choice between the last two is in the context menu (see [**Settings**](#settings)).
+**When no cable is patched:** by default, Mockingbird automatically detects step changes to the input signal and records a step for each new value. Playback follows the internal clock, set by TEMPO. To make recording follow the internal clock as well, change the "When Trigger unpatched" setting in the context menu to "Use internal clock" (see [**Settings**](#settings)).
 
 ---
 
@@ -57,15 +51,11 @@ The choice between the last two is in the context menu (see [**Settings**](#sett
 
 ---
 
-## Display
-
-Steps are drawn as columns: pink while recording, blue in playback, with the steps beyond LENGTH dimmed, the selected step white and a marker under the playing step. The header shows the step count, clock source, edit mode and direction, and in Detect the tempo and swing. The selected step’s value is shown in volts (Continuous) or as a note name and cents. In Matching, the matching set is drawn as faint lines. The name of a saved file matching the sequence is shown at bottom left.
-
----
-
 ## Mockingbird Chick
 
 **Mockingbird Chick** is an expander that adds eight more edit cursors. Place it directly to Mockingbird’s right; a second Chick goes to the first one’s right. A third is ignored. Its buttons light up when it is attached.
+
+<img src="screenshots/MockingbirdChick.png" alt="Mockingbird Chick module" height="500">
 
 Each of its eight rows is one channel:
 
