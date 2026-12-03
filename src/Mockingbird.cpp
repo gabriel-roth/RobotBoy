@@ -2162,10 +2162,10 @@ struct MockingbirdWidget : ModuleWidget {
 		using M = Mockingbird;
 
 		menu->addChild(new MenuSeparator);
-		menu->addChild(createBoolMenuItem("Detect", "",
-			[=]() { return module->detectSetting; },
-			[=](bool b) {
-				withMenuUndo(module, "set detect", [=]() { module->detectSetting = b; });
+		menu->addChild(createIndexSubmenuItem("When Trigger unpatched", {"Detect steps automatically", "Use internal clock"},
+			[=]() { return module->detectSetting ? 0 : 1; },
+			[=](int i) {
+				withMenuUndo(module, "set when Trigger unpatched", [=]() { module->detectSetting = i == 0; });
 			}));
 		menu->addChild(createIndexSubmenuItem("Record buttons", {"Latch", "Press"},
 			[=]() { return (int) module->recordButtons; },
