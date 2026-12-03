@@ -1269,12 +1269,13 @@ struct Mockingbird : Module, MenuUndoFilter {
 			mainCursor.pickup.disarm();
 		}
 
-		// Who edits each step: Mockingbird's cursor, then the Chicks' in order
+		// Who edits each step: the first cursor on it, in order Mockingbird's
+		// own, then the first Chick's channels 1-8, then the second Chick's
 		std::fill(owner, owner + s.count, (int8_t) -1);
 		owner[selection] = 0;
 		for (int i = 0; i < chick::kCursors; i++) {
 			int step = chickStep(i);
-			if (step >= 0)
+			if (step >= 0 && owner[step] < 0)
 				owner[step] = (int8_t) (1 + i);
 		}
 
