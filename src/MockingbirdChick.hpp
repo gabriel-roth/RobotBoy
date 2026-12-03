@@ -192,10 +192,12 @@ struct MockingbirdChick : Module {
 		lightCount = 0;
 		for (int i = 0; i < chick::kChannels; i++) {
 			NVGcolor c = chick::color(i);
+			// Rack shows each channel at the square root of its brightness,
+			// so square them here: the LED then matches the display's color
 			float b = (active && on(i)) ? 1.f : 0.f;
-			lights[ON_LIGHT + 3 * i + 0].setBrightness(b * c.r);
-			lights[ON_LIGHT + 3 * i + 1].setBrightness(b * c.g);
-			lights[ON_LIGHT + 3 * i + 2].setBrightness(b * c.b);
+			lights[ON_LIGHT + 3 * i + 0].setBrightness(b * c.r * c.r);
+			lights[ON_LIGHT + 3 * i + 1].setBrightness(b * c.g * c.g);
+			lights[ON_LIGHT + 3 * i + 2].setBrightness(b * c.b * c.b);
 		}
 	}
 };
