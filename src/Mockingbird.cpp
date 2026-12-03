@@ -125,7 +125,6 @@ struct EditCursor {
 	int armedStep = -1;
 	float armedValue = 0.f;
 	shapes::EditMode armedMode = shapes::EditMode::Chromatic;
-	shapes::Range armedRange = shapes::Range::Bipolar5;
 	double lastPos = 0.5;  // where the knob last wrote
 	bool holding = false;  // has written since the last hold ended
 	shapes::EditMode holdMode = shapes::EditMode::Chromatic;
@@ -236,9 +235,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	shapes::SlewTolerance slew = shapes::SlewTolerance::Short;
 	// DIR's mode (shapes::Direction), stepped by each press; saved with the patch
 	int dirIndex = 0;
-	// EDIT's travel in Continuous and Chromatic (Matching spans the set)
-	shapes::Range editRange = shapes::Range::Bipolar5;
-	// The display's playback scale follows the values (sticky); off, it's the Range setting
+	// The display's playback scale follows the values (sticky); off, it's fixed at +-10 V
 	bool rescaleDisplay = true;
 
 	// Audio thread: the sequence, its sources, and the menu Undo slot
@@ -548,7 +545,6 @@ struct Mockingbird : Module, MenuUndoFilter {
 		thresholdIndex = kDefaultThreshold;
 		slew = shapes::SlewTolerance::Short;
 		dirIndex = 0;
-		editRange = shapes::Range::Bipolar5;
 		rescaleDisplay = true;
 	}
 
@@ -564,11 +560,12 @@ struct Mockingbird : Module, MenuUndoFilter {
 		return (shapes::EditMode) clamp((int) editModeSetting, 0, 2);
 	}
 
+	// EDIT's travel in Continuous and Chromatic (Matching spans the set)
 	double editLo() {
-		return shapes::centreVolts(editRange) - shapes::halfSpan(editRange);
+		return -10.0;
 	}
 	double editHi() {
-		return shapes::centreVolts(editRange) + shapes::halfSpan(editRange);
+		return 10.0;
 	}
 
 	// UI thread: the sequence as last published, for Matching's set
@@ -1056,7 +1053,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	}
 
 	// A value typed into a cursor's EDIT: the step takes it as the knob would
-	// (in the Range setting, on a semitone in Chromatic, the nearest set value in
+	// (in +-10 V, on a semitone in Chromatic, the nearest set value in
 	// Matching). The knob was moved there too, so it picks up from here.
 	bool typeCursor(EditCursor& c, int step, float volts, shapes::EditMode mode) {
 		shapes::StepSequence& s = cur.seq;
@@ -1074,15 +1071,12 @@ struct Mockingbird : Module, MenuUndoFilter {
 	bool turnCursor(EditCursor& c, int step, shapes::EditMode mode, double dt) {
 		shapes::StepSequence& s = cur.seq;
 		float value = s.values[step];
-		shapes::Range range = editRange;
-		double lo = shapes::centreVolts(range) - shapes::halfSpan(range);
-		double hi = shapes::centreVolts(range) + shapes::halfSpan(range);
-		if (step != c.armedStep || mode != c.armedMode || range != c.armedRange || value != c.armedValue) {
+		double lo = editLo(), hi = editHi();
+		if (step != c.armedStep || mode != c.armedMode || value != c.armedValue) {
 			endHold(c, c.armedStep, c.pos);
 			c.pickup.disarm();
 			c.armedStep = step;
 			c.armedMode = mode;
-			c.armedRange = range;
 			c.armedValue = value;
 		}
 		if (!c.pickup.caught) {
@@ -1401,7 +1395,6 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "recordButtons", json_integer((int) recordButtons));
 		json_object_set_new(rootJ, "editMode", json_integer((int) editModeSetting));
 		json_object_set_new(rootJ, "detectLoops", json_boolean(detectLoops));
-		json_object_set_new(rootJ, "editRange", json_integer((int) editRange));
 		json_object_set_new(rootJ, "rescaleDisplay", json_boolean(rescaleDisplay));
 		json_object_set_new(rootJ, "stopAtLoop", json_boolean(stopAtLoop));
 		json_object_set_new(rootJ, "detect", json_boolean(detectSetting));
@@ -1485,7 +1478,6 @@ struct Mockingbird : Module, MenuUndoFilter {
 		detectLoops = loopsJ ? json_is_true(loopsJ) : true;
 		json_t* rescaleJ = json_object_get(rootJ, "rescaleDisplay");
 		rescaleDisplay = !rescaleJ || json_is_true(rescaleJ);
-		editRange = (shapes::Range) intOf(rootJ, "editRange", 0, (int) shapes::Range::kNumRanges - 1, (int) shapes::Range::Bipolar5);
 		json_t* stopJ = json_object_get(rootJ, "stopAtLoop");
 		stopAtLoop = stopJ && json_is_true(stopJ);
 		json_t* detectJ = json_object_get(rootJ, "detect");
@@ -2024,7 +2016,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 			shown = std::min(count - first, shapes::kViewSteps);
 			vals = s.seq.values + first;
 			if (module && !module->rescaleDisplay) {
-				// Fixed: the Range setting, which EDIT can't leave
+				// Fixed: EDIT's +-10 V
 				r.lo = (float) module->editLo();
 				r.hi = (float) module->editHi();
 				haveShownRange = false;
@@ -2558,18 +2550,6 @@ struct MockingbirdWidget : ModuleWidget {
 		using M = Mockingbird;
 
 		menu->addChild(new MenuSeparator);
-		// In the other birds' order; Matching spans the matching set instead
-		static const shapes::Range kEditRanges[] = {shapes::Range::Bipolar5, shapes::Range::Bipolar10, shapes::Range::Unipolar5, shapes::Range::Unipolar10};
-		menu->addChild(createIndexSubmenuItem("Range", {"+-5 V", "+-10 V", "0-5 V", "0-10 V"},
-			[=]() {
-				for (int i = 0; i < 4; i++)
-					if (module->editRange == kEditRanges[i])
-						return i;
-				return 0;
-			},
-			[=](int i) {
-				withMenuUndo(module, "set range", [=]() { module->editRange = kEditRanges[i]; });
-			}));
 		std::vector<std::string> spbNames;
 		for (int c : kStepsPerBarChoices)
 			spbNames.push_back(string::f("%d", c));
@@ -2624,7 +2604,7 @@ struct MockingbirdWidget : ModuleWidget {
 		menu->addChild(new MenuSeparator);
 		// For every Mockingbird, kept in Rack's settings rather than the patch
 		menu->addChild(createBoolPtrMenuItem("Color-blind mode", "", &mockingbirdColorBlind));
-		// Off: the display's scale is the Range setting, fixed
+		// Off: the display's scale is fixed at +-10 V
 		menu->addChild(createBoolMenuItem("Rescale display on note changes", "",
 			[=]() { return module->rescaleDisplay; },
 			[=](bool b) {
