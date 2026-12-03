@@ -75,6 +75,8 @@ struct MockingbirdChick : Module {
 		ENUMS(SELECT_PARAM, chick::kChannels),
 		ENUMS(EDIT_PARAM, chick::kChannels),
 		ENUMS(ON_PARAM, chick::kChannels),
+		// Last, so patches saved before it keep their params
+		ENUMS(ATTEN_PARAM, chick::kChannels),
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -187,6 +189,7 @@ struct MockingbirdChick : Module {
 			configParam<EditQuantity>(EDIT_PARAM + i, 0.f, 1.f, 0.5f, "Edit " + n)->randomizeEnabled = false;
 			configSwitch(ON_PARAM + i, 0.f, 1.f, 1.f, "Channel " + n, {"Off", "On"})->randomizeEnabled = false;
 			configInput(EDIT_INPUT + i, "Edit " + n + " CV");
+			configParam(ATTEN_PARAM + i, 0.f, 1.f, 1.f, "Edit " + n + " CV amount", "%", 0.f, 100.f)->randomizeEnabled = false;
 		}
 	}
 

@@ -30,7 +30,7 @@ struct ChickLight : ModuleLightWidget {
 	}
 };
 
-// The panel: eight rows of ON, SELECT, EDIT and EDIT CV
+// The panel: eight rows of ON, SELECT, EDIT, EDIT CV and its amount
 struct MockingbirdChickWidget : ModuleWidget {
 	MockingbirdChickWidget(MockingbirdChick* module) {
 		setModule(module);
@@ -45,12 +45,13 @@ struct MockingbirdChickWidget : ModuleWidget {
 		using M = MockingbirdChick;
 		for (int i = 0; i < chick::kChannels; i++) {
 			float y = 30.f + 12.25f * i;
-			auto* on = createLightParamCentered<VCVLightBezelLatch<ChickLight>>(mm2px(Vec(13.9, y)), module, M::ON_PARAM + i, M::ON_LIGHT + 3 * i);
+			auto* on = createLightParamCentered<VCVLightBezelLatch<ChickLight>>(mm2px(Vec(15.0, y)), module, M::ON_PARAM + i, M::ON_LIGHT + 3 * i);
 			static_cast<ChickLight*>(on->getLight())->channel = i;
 			addParam(on);
-			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(26.3, y)), module, M::SELECT_PARAM + i));
-			addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(39.1, y)), module, M::EDIT_PARAM + i));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(51.9, y)), module, M::EDIT_INPUT + i));
+			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(27.4, y)), module, M::SELECT_PARAM + i));
+			addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(40.2, y)), module, M::EDIT_PARAM + i));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(53.0, y)), module, M::EDIT_INPUT + i));
+			addParam(createParamCentered<Trimpot>(mm2px(Vec(62.0, y)), module, M::ATTEN_PARAM + i));
 		}
 	}
 };

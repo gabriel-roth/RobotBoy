@@ -1145,6 +1145,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		Input& in = ch->inputs[MockingbirdChick::EDIT_INPUT + n];
 		bool connected = in.isConnected();
 		double v = connected ? shapes::sanitize(in.getVoltage(), 0.0) : 0.0;
+		v *= ch->params[MockingbirdChick::ATTEN_PARAM + n].getValue();
 		c.pos = ch->params[MockingbirdChick::EDIT_PARAM + n].getValue() + v / 10.0;
 		bool cvChanged = connected != c.cvConnected;
 		c.cvConnected = connected;
