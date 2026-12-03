@@ -44,7 +44,7 @@ elements:
   # RECORD: labels 63.64, controls 70.14
   - {text: IN, x: 14.632, y: 63.64}
   - {name: CV_INPUT, x: 14.632, y: 70.14}
-  - {text: TRIG, x: 31.779, y: 63.64}
+  - {text: TRIGGER, x: 31.779, y: 63.64}
   - {name: TRIG_INPUT, x: 31.779, y: 70.14}
   - {text: TEMPO, x: 49.711, y: 63.64}
   - {name: TEMPO_PARAM, x: 49.711, y: 70.14}
@@ -73,7 +73,7 @@ elements:
   - {text: EDIT, x: 45.639, y: 108.307}
   - {name: EDIT_PARAM, x: 40.389, y: 114.807}
   - {name: EDIT_INPUT, x: 50.889, y: 114.807}
-  - {text: TRIG, x: 75.692, y: 108.307}
+  - {text: TRIGGER, x: 75.692, y: 108.307}
   - {name: TRIG_OUTPUT, x: 75.692, y: 114.807}
   - {text: OUT, x: 92.444, y: 108.307}
   - {name: MAIN_OUTPUT, x: 92.444, y: 114.807}
