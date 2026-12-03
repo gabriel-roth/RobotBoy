@@ -48,7 +48,7 @@ The choice between the last two is in the context menu (see [**Settings**](#sett
 ### EDIT
 
 - **SELECT:** picks the step to edit, across the whole sequence. CV adds to the knob: 10 V spans the sequence.
-- **EDIT:** sets the selected step’s value. The knob’s travel spans the **Edit range** in Continuous and Chromatic, and the matching set from lowest to highest in Matching. EDIT takes over a step only once it passes through the step’s current value, so a step never jumps to where the knob happens to be; after a new SELECT, a recording or any other change to the step, turn EDIT through the value again. A voltage typed into the knob’s menu sets the step directly. CV adds to the knob: 10 V spans the travel.
+- **EDIT:** sets the selected step’s value. The knob’s travel spans the **Range** in Continuous and Chromatic, and the matching set from lowest to highest in Matching. EDIT takes over a step only once it passes through the step’s current value, so a step never jumps to where the knob happens to be; after a new SELECT, a recording or any other change to the step, turn EDIT through the value again. A voltage typed into the knob’s menu sets the step directly. CV adds to the knob: 10 V spans the travel.
 
 ### OUT
 
@@ -93,8 +93,8 @@ Undo (Ctrl+Z) covers recordings, edits, shifts, DOUBLE and loading a file, and r
 - **Detect loops:** trims a recording to one cycle when it repeats (default on). Applies to the next recording.
 - **Stop at loop:** stops recording when the first loop is found (default off).
 - **Edit mode:** **Continuous** (any value), **Chromatic** (semitones, default) or **Matching** (only values already in the sequence, plus values set in the other modes).
-- **Edit range:** the span of EDIT’s travel in Continuous and Chromatic: ±5 V (default), ±10 V, 0–5 V or 0–10 V.
-- **Rescale display on note changes:** on (default), the display’s scale follows the sequence’s values, changing only when an edit leaves it or the values shrink well inside it. Off, the scale is fixed to the Edit range.
+- **Range:** the span of EDIT’s travel in Continuous and Chromatic: ±5 V (default), ±10 V, 0–5 V or 0–10 V.
+- **Rescale display on note changes:** on (default), the display’s scale follows the sequence’s values, changing only when an edit leaves it or the values shrink well inside it. Off, the scale is fixed to the Range.
 - **Steps per bar:** steps per bar of TEMPO with **Use internal clock**: 1, 2, 3, 4, 6, 8, 12 or 16 (default 16).
 - **Detect threshold:** the smallest jump recorded as a new step: 10 mV, 1/4, 1/2, 1 (default) or 2 semitones.
 - **Slew tolerance:** how long a slewed input may take to settle: Short (2 ms, default), Medium (10 ms) or Long (40 ms).

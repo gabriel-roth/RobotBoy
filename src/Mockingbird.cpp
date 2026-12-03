@@ -238,7 +238,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	int dirIndex = 0;
 	// EDIT's travel in Continuous and Chromatic (Matching spans the set)
 	shapes::Range editRange = shapes::Range::Bipolar5;
-	// The display's playback scale follows the values (sticky); off, it's the Edit range
+	// The display's playback scale follows the values (sticky); off, it's the Range setting
 	bool rescaleDisplay = true;
 
 	// Audio thread: the sequence, its sources, and the menu Undo slot
@@ -1056,7 +1056,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	}
 
 	// A value typed into a cursor's EDIT: the step takes it as the knob would
-	// (in the Edit range, on a semitone in Chromatic, the nearest set value in
+	// (in the Range setting, on a semitone in Chromatic, the nearest set value in
 	// Matching). The knob was moved there too, so it picks up from here.
 	bool typeCursor(EditCursor& c, int step, float volts, shapes::EditMode mode) {
 		shapes::StepSequence& s = cur.seq;
@@ -2023,7 +2023,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 			shown = std::min(count - first, shapes::kViewSteps);
 			vals = s.seq.values + first;
 			if (module && !module->rescaleDisplay) {
-				// Fixed: the Edit range, which EDIT can't leave
+				// Fixed: the Range setting, which EDIT can't leave
 				r.lo = (float) module->editLo();
 				r.hi = (float) module->editHi();
 				haveShownRange = false;
@@ -2586,7 +2586,7 @@ struct MockingbirdWidget : ModuleWidget {
 			}));
 		// In the other birds' order; Matching spans the matching set instead
 		static const shapes::Range kEditRanges[] = {shapes::Range::Bipolar5, shapes::Range::Bipolar10, shapes::Range::Unipolar5, shapes::Range::Unipolar10};
-		menu->addChild(createIndexSubmenuItem("Edit range", {"+-5 V", "+-10 V", "0-5 V", "0-10 V"},
+		menu->addChild(createIndexSubmenuItem("Range", {"+-5 V", "+-10 V", "0-5 V", "0-10 V"},
 			[=]() {
 				for (int i = 0; i < 4; i++)
 					if (module->editRange == kEditRanges[i])
@@ -2594,7 +2594,7 @@ struct MockingbirdWidget : ModuleWidget {
 				return 0;
 			},
 			[=](int i) {
-				withMenuUndo(module, "set edit range", [=]() { module->editRange = kEditRanges[i]; });
+				withMenuUndo(module, "set range", [=]() { module->editRange = kEditRanges[i]; });
 			}));
 		std::vector<std::string> spbNames;
 		for (int c : kStepsPerBarChoices)
@@ -2621,7 +2621,7 @@ struct MockingbirdWidget : ModuleWidget {
 			}));
 		// For every Mockingbird, kept in Rack's settings rather than the patch
 		menu->addChild(createBoolPtrMenuItem("Color-blind mode", "", &mockingbirdColorBlind));
-		// Off: the display's scale is the Edit range, fixed
+		// Off: the display's scale is the Range setting, fixed
 		menu->addChild(createBoolMenuItem("Rescale display on note changes", "",
 			[=]() { return module->rescaleDisplay; },
 			[=](bool b) {
