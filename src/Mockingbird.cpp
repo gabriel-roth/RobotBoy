@@ -36,6 +36,8 @@ static const float kThresholds[] = {0.010f, 1.f / 48.f, 1.f / 24.f, 1.f / 12.f, 
 static constexpr int kDefaultThreshold = 3;
 // Longest recording a patch may claim, in seconds
 static constexpr double kMaxLogSeconds = 1e5;
+// While recording, the log is analysed for a loop this often (recording time)
+static constexpr double kLiveSeconds = 0.25;
 
 // A value one thread writes and others read whole: readers retry while a
 // write is under way.
@@ -122,6 +124,12 @@ struct MockingbirdSnapshot {
 	int recFirst = 0;
 	int recShown = 0;
 	float recValues[shapes::kViewSteps] = {};
+	// The loop the live analysis found last, one cycle: the display flashes
+	// it each time flashSerial changes
+	uint32_t flashSerial = 0;
+	int flashLoop = 0;
+	int flashCount = 0;
+	float flashValues[shapes::kMaxSteps] = {};
 };
 
 // Analysis results for the footer, posted by the audio thread and turned
@@ -172,6 +180,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	Buttons recordButtons = Buttons::Latch;
 	shapes::EditMode editModeSetting = shapes::EditMode::Chromatic;
 	bool detectLoops = true;  // trim a recording to one loop when it repeats
+	bool stopAtLoop = false;  // the first loop found while recording stops it
 	int stepsPerBar = 16;
 	int thresholdIndex = kDefaultThreshold;  // into kThresholds
 	shapes::SlewTolerance slew = shapes::SlewTolerance::Short;
@@ -224,6 +233,24 @@ struct Mockingbird : Module, MenuUndoFilter {
 	shapes::EventLog requestLog;
 	double requestEnd = 0.0;
 	shapes::Analysis analysis;
+	// Audio thread to worker: the log so far, to look for a loop while
+	// recording (0 idle, 1 asked, 2 done). A slot of its own, so a live job
+	// never touches the final one's inputs; the worker takes the final one first.
+	std::atomic<int> liveState{0};
+	shapes::EventLog liveLog;
+	double liveEnd = 0.0;
+	shapes::Analysis liveAnalysis;
+	// Audio thread: the take a live job belongs to, the take now, when the
+	// next live job is due, the log's size at the last one, and the loop
+	// last flashed in this take
+	uint32_t liveTake = 0, takeSerial = 0;
+	double liveNext = 0.0;
+	int liveCount = 0;
+	int flashedLoop = 0;
+	// Audio thread: the flash's loop, published with the snapshot
+	uint32_t flashSerial = 0;
+	int flashLoop = 0;
+	shapes::StepSequence flashSeq;
 	std::atomic<bool> stopWorker{false};
 	std::thread worker;
 
@@ -351,13 +378,18 @@ struct Mockingbird : Module, MenuUndoFilter {
 			worker.join();
 	}
 
-	// Worker thread: analyses each recording handed to it. Touches only the
-	// request slot, the analysis and the atomics.
+	// Worker thread: analyses each recording handed to it, and the log so far
+	// while recording. Touches only the two request slots, their analyses and
+	// the atomics. A finished recording goes first.
 	void work() {
 		while (!stopWorker.load()) {
 			if (requestState.load(std::memory_order_acquire) == 1) {
 				shapes::analyze(requestLog, requestEnd, analysis);
 				requestState.store(2, std::memory_order_release);
+			}
+			else if (liveState.load(std::memory_order_acquire) == 1) {
+				shapes::analyze(liveLog, liveEnd, liveAnalysis);
+				liveState.store(2, std::memory_order_release);
 			}
 			std::this_thread::sleep_for(std::chrono::milliseconds(5));
 		}
@@ -372,6 +404,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		recordButtons = Buttons::Latch;
 		editModeSetting = shapes::EditMode::Chromatic;
 		detectLoops = true;
+		stopAtLoop = false;
 		stepsPerBar = 16;
 		thresholdIndex = kDefaultThreshold;
 		slew = shapes::SlewTolerance::Short;
@@ -430,6 +463,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	void process(const ProcessArgs& args) override {
 		takePending();
 		takeAnalysis();
+		takeLive();
 		takeMenuRequests();
 
 		float in = clamp(cv(CV_INPUT), -10.f, 10.f);
@@ -470,6 +504,11 @@ struct Mockingbird : Module, MenuUndoFilter {
 			recording = true;
 			recFull = false;
 			recTime = 0.0;
+			// Live results from an older take are dropped, and this take flashes afresh
+			takeSerial++;
+			liveNext = kLiveSeconds;
+			liveCount = 0;
+			flashedLoop = 0;
 			// Its first sample, so a trigger already high (or the first tick) is logged at 0
 			recordSample(in, trigHigh, tick);
 			changed = true;
@@ -484,6 +523,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			}
 		}
 		handOff();
+		handOffLive();
 
 		if (cur.seq.count != lengthCount)
 			updateLength();
@@ -622,6 +662,47 @@ struct Mockingbird : Module, MenuUndoFilter {
 		requestEnd = handOffEnd;
 		handOffPending = false;
 		requestState.store(1, std::memory_order_release);
+	}
+
+	// While recording, every kLiveSeconds the log so far goes to the worker,
+	// when it has grown and the worker's live slot is free
+	void handOffLive() {
+		if (!recording || !detectLoops || recTime < liveNext || log.count <= liveCount || log.count < 2)
+			return;
+		if (liveState.load(std::memory_order_acquire) != 0)
+			return;
+		// Only the events so far: the rest of the log is never read
+		int n = clamp(log.count, 0, shapes::kMaxEvents);
+		std::copy(log.times, log.times + n, liveLog.times);
+		std::copy(log.values, log.values + n, liveLog.values);
+		liveLog.count = n;
+		liveEnd = recTime;
+		liveTake = takeSerial;
+		liveCount = log.count;
+		liveNext = recTime + kLiveSeconds;
+		liveState.store(1, std::memory_order_release);
+	}
+
+	// A live result: a new loop flashes, and the first may stop the
+	// recording. Dropped when recording has stopped or it is an older take's.
+	void takeLive() {
+		if (liveState.load(std::memory_order_acquire) != 2)
+			return;
+		const shapes::Analysis& a = liveAnalysis;
+		bool current = recording && liveTake == takeSerial && detectLoops;
+		if (current && a.status == shapes::AnalysisStatus::Ok && a.loopLength > 0 && a.loopLength != flashedLoop) {
+			bool first = flashedLoop == 0;
+			flashedLoop = a.loopLength;
+			flashSeq = a.trimmed;
+			flashLoop = a.loopLength;
+			flashSerial++;
+			changed = true;
+			// As a RECORD press would; in Press mode the release that follows
+			// finds nothing recording, so it does nothing
+			if (first && stopAtLoop)
+				stopRecording(recTime);
+		}
+		liveState.store(0, std::memory_order_release);
 	}
 
 	void takeAnalysis() {
@@ -835,6 +916,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 		p.recShown = clamp(p.logCount - p.recFirst, 0, shapes::kViewSteps);
 		for (int i = 0; i < p.recShown; i++)
 			p.recValues[i] = log.values[p.recFirst + i];
+		p.flashSerial = flashSerial;
+		p.flashLoop = flashLoop;
+		p.flashCount = clamp(flashSeq.count, 0, shapes::kMaxSteps);
+		std::copy(flashSeq.values, flashSeq.values + p.flashCount, p.flashValues);
 		snapshot.end();
 	}
 
@@ -892,6 +977,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "recordButtons", json_integer((int) recordButtons));
 		json_object_set_new(rootJ, "editMode", json_integer((int) editModeSetting));
 		json_object_set_new(rootJ, "detectLoops", json_boolean(detectLoops));
+		json_object_set_new(rootJ, "stopAtLoop", json_boolean(stopAtLoop));
 		json_object_set_new(rootJ, "stepsPerBar", json_integer(stepsPerBar));
 		json_object_set_new(rootJ, "threshold", json_integer(thresholdIndex));
 		json_object_set_new(rootJ, "slew", json_integer((int) slew));
@@ -975,6 +1061,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		editModeSetting = (shapes::EditMode) intOf(rootJ, "editMode", 0, 2, (int) shapes::EditMode::Chromatic);
 		json_t* loopsJ = json_object_get(rootJ, "detectLoops");
 		detectLoops = loopsJ ? json_is_true(loopsJ) : true;
+		json_t* stopJ = json_object_get(rootJ, "stopAtLoop");
+		stopAtLoop = stopJ && json_is_true(stopJ);
 		int spb = intOf(rootJ, "stepsPerBar", 1, 16, 16);
 		stepsPerBar = 16;
 		for (int c : kStepsPerBarChoices)
@@ -1137,6 +1225,15 @@ static NVGcolor recColor() {
 	return nvgRGB(0xff, 0x5f, 0x95);
 }
 
+// A loop found while recording: a brighter pink, near white
+static NVGcolor flashColor() {
+	return nvgRGB(0xff, 0xc0, 0xd6);
+}
+
+// How long a found loop shows, and the fade back at its end
+static constexpr double kFlashSeconds = 1.0;
+static constexpr double kFlashFadeSeconds = 0.3;
+
 // The sequence as columns, a page at a time, with the selected step's value
 struct MockingbirdDisplay : shapeui::Screen {
 	Mockingbird* module = nullptr;
@@ -1144,6 +1241,11 @@ struct MockingbirdDisplay : shapeui::Screen {
 	MockingbirdSnapshot snap;
 	bool havePreview = false;
 	static constexpr float kText = shapeui::kTextScale;
+	// The flash: the serial last seen (the first read only takes it, so a
+	// display made later doesn't flash an old loop) and when it changed
+	uint32_t seenFlash = 0;
+	bool flashSeeded = false;
+	double flashAt = -1e9;
 
 	// The module browser's picture: a 16-step minor riff, step 5 selected
 	void makePreview() {
@@ -1206,6 +1308,20 @@ struct MockingbirdDisplay : shapeui::Screen {
 		const MockingbirdSnapshot& s = snap;
 		double now = system::getTime();
 
+		// A loop found while recording shows in place of the plot, then fades back
+		if (!flashSeeded) {
+			seenFlash = s.flashSerial;
+			flashSeeded = true;
+		}
+		else if (s.flashSerial != seenFlash) {
+			seenFlash = s.flashSerial;
+			flashAt = now;
+		}
+		float flash = 0.f;
+		double flashAge = now - flashAt;
+		if (s.flashCount > 0 && flashAge >= 0.0 && flashAge < kFlashSeconds)
+			flash = (float) std::min(1.0, (kFlashSeconds - flashAge) / kFlashFadeSeconds);
+
 		const float pad = mm2px(2.f);
 		const float headerY = mm2px(4.6f), readoutY = mm2px(4.6f + 3.4f * kText);
 		const float gx = pad, gy = readoutY + mm2px(1.8f), gw = box.size.x - 2 * pad;
@@ -1239,8 +1355,13 @@ struct MockingbirdDisplay : shapeui::Screen {
 			return gy + gh * (r.hi - clamp(v, r.lo, r.hi)) / span;
 		};
 
+		// The plot fades out under the flash
+		nvgSave(vg);
+		nvgGlobalAlpha(vg, 1.f - flash);
+		bool plot = flash < 1.f;
+
 		// Matching mode: the values edits snap to
-		if (!rec && count > 0 && s.editMode == shapes::EditMode::Matching) {
+		if (plot && !rec && count > 0 && s.editMode == shapes::EditMode::Matching) {
 			nvgBeginPath(vg);
 			for (int i = 0; i < clamp(s.seq.setCount, 0, shapes::kMaxSet); i++) {
 				float v = s.seq.set[i];
@@ -1254,7 +1375,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgStroke(vg);
 		}
 		// 0 V, where it falls inside the range
-		if (shown > 0 && r.lo < 0.f && r.hi > 0.f) {
+		if (plot && shown > 0 && r.lo < 0.f && r.hi > 0.f) {
 			nvgBeginPath(vg);
 			nvgMoveTo(vg, gx, yOf(0.f));
 			nvgLineTo(vg, gx + gw, yOf(0.f));
@@ -1282,14 +1403,14 @@ struct MockingbirdDisplay : shapeui::Screen {
 		const NVGcolor white = nvgRGB(0xff, 0xff, 0xff);
 		const NVGcolor blue = nvgRGB(0x5f, 0xb4, 0xff);
 		int length = (s.length > 0) ? std::min(s.length, count) : count;
-		if (rec) {
+		if (plot && rec) {
 			nvgBeginPath(vg);
 			for (int i = 0; i < shown; i++)
 				column(i);
 			nvgFillColor(vg, shapeui::screenColor(recColor()));
 			nvgFill(vg);
 		}
-		else {
+		else if (plot) {
 			for (int pass = 0; pass < 2; pass++) {
 				nvgBeginPath(vg);
 				for (int i = 0; i < shown; i++)
@@ -1308,7 +1429,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 		}
 
 		// Empty: no text, just 16 faint column outlines on the baseline
-		if (!rec && count == 0) {
+		if (plot && !rec && count == 0) {
 			float w = gw / 16.f, cw = std::min(w * 0.7f, mm2px(5.f)), ch = gh * 0.5f;
 			nvgBeginPath(vg);
 			for (int i = 0; i < 16; i++)
@@ -1320,7 +1441,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 
 		// Playhead: a small marker under the playing column
 		int play = s.playhead - first;
-		if (!rec && count > 0 && play >= 0 && play < shown) {
+		if (plot && !rec && count > 0 && play >= 0 && play < shown) {
 			float cx = gx + slotW * (play + 0.5f), ty = gy + gh + mm2px(0.6f), w = mm2px(0.9f);
 			nvgBeginPath(vg);
 			nvgMoveTo(vg, cx, ty);
@@ -1329,6 +1450,45 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgClosePath(vg);
 			nvgFillColor(vg, shapeui::screenColor(nvgRGB(0xff, 0xff, 0xff)));
 			nvgFill(vg);
+		}
+		nvgRestore(vg);
+
+		// The flash: one cycle of the loop as columns across the plot, on its own range
+		if (flash > 0.f) {
+			int n = clamp(s.flashCount, 0, shapes::kMaxSteps);
+			shapes::ViewRange fr = shapes::viewRange(s.flashValues, n);
+			float fspan = fr.hi - fr.lo;
+			auto fy = [&](float v) {
+				if (!std::isfinite(v))
+					v = 0.f;
+				return gy + gh * (fr.hi - clamp(v, fr.lo, fr.hi)) / fspan;
+			};
+			nvgSave(vg);
+			nvgGlobalAlpha(vg, flash);
+			if (fr.lo < 0.f && fr.hi > 0.f) {
+				nvgBeginPath(vg);
+				nvgMoveTo(vg, gx, fy(0.f));
+				nvgLineTo(vg, gx + gw, fy(0.f));
+				nvgStrokeWidth(vg, mm2px(0.15f));
+				nvgStrokeColor(vg, shapeui::screenColor(shapeui::dividerColor()));
+				nvgStroke(vg);
+			}
+			float fw = gw / std::max(n, 1);
+			float fcw = std::min(fw * 0.7f, mm2px(5.f));
+			float fbase = fy(fr.base());
+			nvgBeginPath(vg);
+			for (int i = 0; i < n; i++) {
+				float y = fy(s.flashValues[i]);
+				float top = std::min(y, fbase), bottom = std::max(y, fbase);
+				if (bottom - top < minH) {
+					top = y - 0.5f * minH;
+					bottom = top + minH;
+				}
+				nvgRect(vg, gx + fw * (i + 0.5f) - 0.5f * fcw, top, fcw, bottom - top);
+			}
+			nvgFillColor(vg, shapeui::screenColor(flashColor()));
+			nvgFill(vg);
+			nvgRestore(vg);
 		}
 
 		std::shared_ptr<window::Font> font = shapeui::loadFont();
@@ -1400,10 +1560,16 @@ struct MockingbirdDisplay : shapeui::Screen {
 		}
 		else if (module && module->message.get(text, now))
 			status = text;
-		if (status) {
-			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
-			nvgFillColor(vg, shapeui::screenColor(statusColor));
+		// The flash's LOOP n takes the status's place, and fades back to it
+		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+		if (status && flash < 1.f) {
+			nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(statusColor, 1.f - flash)));
 			nvgText(vg, gx, fy, status, nullptr);
+		}
+		if (flash > 0.f) {
+			std::string loop = string::f("LOOP %d", s.flashLoop);
+			nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(flashColor(), flash)));
+			nvgText(vg, gx, fy, loop.c_str(), nullptr);
 		}
 		if (!rec && count > shapes::kViewSteps && shown > 0) {
 			std::string page = string::f("%d-%d", first + 1, first + shown);
@@ -1555,6 +1721,12 @@ struct MockingbirdWidget : ModuleWidget {
 			[=]() { return module->detectLoops; },
 			[=](bool b) {
 				withMenuUndo(module, "set detect loops", [=]() { module->detectLoops = b; });
+			}));
+		// The first loop found while recording stops it; ignored while Detect loops is off
+		menu->addChild(createBoolMenuItem("Stop at loop", "",
+			[=]() { return module->stopAtLoop; },
+			[=](bool b) {
+				withMenuUndo(module, "set stop at loop", [=]() { module->stopAtLoop = b; });
 			}));
 		menu->addChild(createIndexSubmenuItem("Edit mode", {"Continuous", "Chromatic", "Matching"},
 			[=]() { return (int) module->editModeSetting; },
