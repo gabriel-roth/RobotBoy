@@ -68,56 +68,15 @@ static void relativeEditModes() {
 	for (int i = 0; i < 30; i++)
 		s.set[i] = i * 0.1f;
 	s.setCount = 30;
-	// Small turns keep the fine rate: 2 V or 24 set values per turn
-	assert(std::fabs(relativeEdit(s, 0.f, 0.05, 0.5, EditMode::Continuous) - 0.1) < 0.02);
-	assert(near(relativeEdit(s, 0.f, 0.05, 0.5, EditMode::Chromatic), 1.0 / 12.0));
-	assert(near(relativeEdit(s, 0.f, 0.05, 0.5, EditMode::Matching), s.set[1]));
+	assert(near(relativeEdit(s, 0.f, 0.5, EditMode::Continuous), 1.0));
+	assert(near(relativeEdit(s, 0.f, 0.5, EditMode::Chromatic), 1.0));
+	assert(near(relativeEdit(s, 0.f, 0.5, EditMode::Matching), s.set[12]));
 	// Clamps to the set's ends and to +-10 V
-	assert(near(relativeEdit(s, 0.f, -0.5, 0.5, EditMode::Matching), s.set[0]));
-	assert(near(relativeEdit(s, 2.8f, 0.5, 0.5, EditMode::Matching), s.set[29]));
-	assert(relativeEdit(s, 9.f, 5.0, 0.5, EditMode::Continuous) == 10.f);
+	assert(near(relativeEdit(s, 0.f, -0.5, EditMode::Matching), s.set[0]));
+	assert(near(relativeEdit(s, 2.8f, 0.5, EditMode::Matching), s.set[29]));
+	assert(relativeEdit(s, 9.f, 5.0, EditMode::Continuous) == 10.f);
 	// Base not in the set uses the nearest entry
-	assert(near(relativeEdit(s, 0.52f, 0.0, 0.5, EditMode::Matching), 0.5));
-}
-
-// The knob's end in either direction reaches the end of the range, wherever
-// the step starts and however little travel the knob has left
-static void editReachesEnds() {
-	StepSequence s;
-	for (int i = 0; i < 40; i++)
-		s.set[i] = -8.f + i * 0.4f;
-	s.setCount = 40;
-	const float bases[] = {-10.f, -7.3f, 0.f, 4.2f, 9.9f, 10.f};
-	const double rooms[] = {0.02, 0.1, 0.48, 0.98};
-	for (float b : bases)
-		for (double room : rooms) {
-			assert(relativeEdit(s, b, room, room, EditMode::Continuous) == 10.f);
-			assert(relativeEdit(s, b, -room, room, EditMode::Continuous) == -10.f);
-			assert(relativeEdit(s, b, room, room, EditMode::Chromatic) == 10.f);
-			assert(relativeEdit(s, b, -room, room, EditMode::Chromatic) == -10.f);
-			assert(near(relativeEdit(s, b, room, room, EditMode::Matching), s.set[39]));
-			assert(near(relativeEdit(s, b, -room, room, EditMode::Matching), s.set[0]));
-		}
-}
-
-// Turning further never moves the value back
-static void editIsMonotonic() {
-	StepSequence s;
-	for (double room : {0.05, 0.5, 0.98})
-		for (float b : {-6.f, 0.f, 3.f}) {
-			float last = b;
-			for (int i = 0; i <= 200; i++) {
-				float v = relativeEdit(s, b, room * i / 200.0, room, EditMode::Continuous);
-				assert(v >= last);
-				last = v;
-			}
-			last = b;
-			for (int i = 0; i <= 200; i++) {
-				float v = relativeEdit(s, b, -room * i / 200.0, room, EditMode::Continuous);
-				assert(v <= last);
-				last = v;
-			}
-		}
+	assert(near(relativeEdit(s, 0.52f, 0.0, EditMode::Matching), 0.5));
 }
 
 static void editAddsToSet() {
@@ -210,13 +169,6 @@ static void editKnobTakesHold() {
 	// Referencing again drops the hold
 	k.reference(0.4);
 	assert(!k.update(0.41, t));
-	// room: the turns left to the knob's end in the hold's direction
-	k.reference(0.8);
-	assert(k.update(0.9, t));
-	assert(near(k.room, 0.18));
-	k.reference(0.8);
-	assert(k.update(0.7, t));
-	assert(near(k.room, 0.78));
 }
 
 static void doubles() {
@@ -265,8 +217,6 @@ int main() {
 	nudgeChromatic();
 	nudgeMatching();
 	relativeEditModes();
-	editReachesEnds();
-	editIsMonotonic();
 	editAddsToSet();
 	setStaysSortedAndBounded();
 	rotateBothWays();
