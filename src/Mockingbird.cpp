@@ -1296,7 +1296,8 @@ struct MockingbirdDisplay : shapeui::Screen {
 			if (sel >= first && sel < first + shown) {
 				nvgBeginPath(vg);
 				column(sel - first);
-				nvgFillColor(vg, shapeui::screenColor(white));
+				// Dimmed past LENGTH, like the other steps there
+				nvgFillColor(vg, shapeui::screenColor(sel < length ? white : nvgTransRGBAf(white, 0.45f)));
 				nvgFill(vg);
 			}
 		}
