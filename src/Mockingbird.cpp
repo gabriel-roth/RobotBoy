@@ -261,6 +261,32 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// Footer message: the UI writes it, the display reads it
 	shapes::ScreenMessage<kMessageChars> message;
 
+	// LENGTH and SELECT show steps, not knob travel: the steps in use (CV
+	// included), out of the sequence's length. A typed number picks that step.
+	struct StepsQuantity : ParamQuantity {
+		int count() {
+			Mockingbird* m = dynamic_cast<Mockingbird*>(module);
+			return m ? m->cur.seq.count : 0;
+		}
+		std::string getDisplayValueString() override {
+			Mockingbird* m = dynamic_cast<Mockingbird*>(module);
+			int n = count();
+			if (!m || n <= 0)
+				return "no steps";
+			if (paramId == LENGTH_PARAM)
+				return string::f("%d of %d steps", clamp(m->playLength, 1, n), n);
+			return string::f("step %d of %d", clamp(m->selection, 0, n - 1) + 1, n);
+		}
+		void setDisplayValueString(std::string s) override {
+			int n = count();
+			char* end = nullptr;
+			long v = std::strtol(s.c_str(), &end, 10);
+			if (n <= 0 || end == s.c_str())
+				return;
+			setValue(n > 1 ? clamp((float) (v - 1) / (n - 1), 0.f, 1.f) : 1.f);
+		}
+	};
+
 	// DIR's tooltip names the direction playing (the button's choice plus its CV)
 	struct DirQuantity : ParamQuantity {
 		std::string getDisplayValueString() override {
@@ -295,9 +321,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 		configButton(RECORD_PARAM, "Record");
 		configButton(RESET_PARAM, "Reset");
 		configButton<DirQuantity>(DIR_PARAM, "Direction");
-		configParam(LENGTH_PARAM, 0.f, 1.f, 1.f, "Length")->randomizeEnabled = false;
+		configParam<StepsQuantity>(LENGTH_PARAM, 0.f, 1.f, 1.f, "Length")->randomizeEnabled = false;
 		// Randomizing either would pick or rewrite a step
-		configParam(SELECT_PARAM, 0.f, 1.f, 0.5f, "Select")->randomizeEnabled = false;
+		configParam<StepsQuantity>(SELECT_PARAM, 0.f, 1.f, 0.5f, "Select")->randomizeEnabled = false;
 		configParam<EditQuantity>(EDIT_PARAM, 0.f, 1.f, 0.5f, "Edit")->randomizeEnabled = false;
 		configButton(SHIFT_LEFT_PARAM, "Shift left");
 		configButton(SHIFT_RIGHT_PARAM, "Shift right");
