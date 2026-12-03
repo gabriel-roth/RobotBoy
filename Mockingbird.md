@@ -2,11 +2,19 @@
 
 *The northern mockingbird copies the phrases of other birds and repeats each one several times before moving on.*
 
-**Mockingbird** is a step recorder for [VCV Rack](https://vcvrack.com): record a stepped CV source, such as another sequencer or a random pattern, and it becomes editable. Sequences are saved in the patch and can be saved as files.
-
-Mockingbird is a sibling of Robot Boy’s complex modulators: [Skylark](Skylark.md), [Weaver](Weaver.md) and [Lyrebird](Lyrebird.md).
+**Mockingbird** is a step recorder for [VCV Rack](https://vcvrack.com): record a stepped CV source, such as output from another sequencer or a random voltage generator, and it becomes editable. Sequences can be saved as files, so you can build a library of found sequences.
 
 <img src="screenshots/Mockingbird.png" alt="Mockingbird module" height="500">
+
+---
+
+## Basic use
+
+1. Patch a stepped CV source, such as another sequencer’s CV output, to **IN**. To record in time with a clock, also patch the clock to **TRIGGER**.
+2. Press **RECORD**, let the source play its pattern at least twice, and press **RECORD** again. Mockingbird finds the loop and keeps one cycle of it.
+3. Patch **OUT** to a VCO’s pitch input and **TRIGGER** out to an envelope. The sequence plays continuously.
+4. To change a note, pick it with **SELECT**, then turn **EDIT** through the note’s current value and on to the new one. **SHIFT** moves where the loop starts; **LENGTH** shortens it.
+5. Press **SAVE** to keep the sequence as a file.
 
 ---
 
