@@ -102,8 +102,8 @@ static bool sameSources(const Sources& a, const Sources& b) {
 	return true;
 }
 
-// What clocks recording and playback: a TRIG cable, else DETECT picks
-// change detection or the internal clock
+// What clocks recording and playback: a TRIGGER cable, else the Detect
+// menu setting picks change detection or the internal clock
 enum class ClockSource { Trigger, Clock, Detect };
 
 // What the display and the history read, written by the audio thread
@@ -147,7 +147,7 @@ enum class StatusCode { None, NotStepped, Full, Capped, NoClock, Loop, Grid, Too
 struct Mockingbird : Module, MenuUndoFilter {
 	enum ParamId {
 		TEMPO_PARAM,
-		DETECT_PARAM,
+		UNUSED_DETECT_PARAM,  // was the DETECT button, now a menu setting; kept so the IDs after it don't move
 		RECORD_PARAM,
 		RESET_PARAM,
 		DIR_PARAM,
@@ -180,7 +180,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		OUTPUTS_LEN
 	};
 	enum LightId {
-		DETECT_LIGHT,
+		UNUSED_DETECT_LIGHT,
 		RECORD_LIGHT,
 		ENUMS(DIR_LIGHT, 3),
 		LIGHTS_LEN
@@ -193,6 +193,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 	shapes::EditMode editModeSetting = shapes::EditMode::Chromatic;
 	bool detectLoops = true;  // trim a recording to one loop when it repeats
 	bool stopAtLoop = false;  // the first loop found while recording stops it
+	// Without a TRIGGER cable: change detection (on) or TEMPO's clock (off)
+	bool detectSetting = true;
 	int stepsPerBar = 16;
 	int thresholdIndex = kDefaultThreshold;  // into kThresholds
 	shapes::SlewTolerance slew = shapes::SlewTolerance::Short;
@@ -410,7 +412,6 @@ struct Mockingbird : Module, MenuUndoFilter {
 	Mockingbird() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		shapeui::configBpm(this, TEMPO_PARAM);
-		configSwitch(DETECT_PARAM, 0, 1, 0, "Detect", {"Off", "On"});
 		configButton<LitButtonQuantity<>>(RECORD_PARAM, "Record")->text = [this]() {
 			return std::string("Record: ") + (lights[RECORD_LIGHT].getBrightness() > 0.f ? "Recording" : "Stopped");
 		};
@@ -476,6 +477,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		editModeSetting = shapes::EditMode::Chromatic;
 		detectLoops = true;
 		stopAtLoop = false;
+		detectSetting = true;
 		stepsPerBar = 16;
 		thresholdIndex = kDefaultThreshold;
 		slew = shapes::SlewTolerance::Short;
@@ -497,7 +499,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	ClockSource clockSource(bool trigConnected) {
 		if (trigConnected)
 			return ClockSource::Trigger;
-		return button(DETECT_PARAM) ? ClockSource::Detect : ClockSource::Clock;
+		return detectSetting ? ClockSource::Detect : ClockSource::Clock;
 	}
 
 	// DIR's mode plus floor(V / 2.5) from its CV, wrapped
@@ -664,8 +666,6 @@ struct Mockingbird : Module, MenuUndoFilter {
 				editKnob.reference(lastEdit);
 				stillSeconds = 0.0;
 			}
-			bool detect = button(DETECT_PARAM);
-			lights[DETECT_LIGHT].setBrightness(detect ? (trigConnected ? 0.25f : 1.f) : 0.f);
 			lights[RECORD_LIGHT].setBrightness(recording ? 1.f : 0.f);
 			setDirLight(dir);
 			if (changed || ++sincePublish * kControlBlock >= shapeui::kPublishInterval) {
@@ -1123,6 +1123,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "editMode", json_integer((int) editModeSetting));
 		json_object_set_new(rootJ, "detectLoops", json_boolean(detectLoops));
 		json_object_set_new(rootJ, "stopAtLoop", json_boolean(stopAtLoop));
+		json_object_set_new(rootJ, "detect", json_boolean(detectSetting));
 		json_object_set_new(rootJ, "stepsPerBar", json_integer(stepsPerBar));
 		json_object_set_new(rootJ, "threshold", json_integer(thresholdIndex));
 		json_object_set_new(rootJ, "slew", json_integer((int) slew));
@@ -1203,6 +1204,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		detectLoops = loopsJ ? json_is_true(loopsJ) : true;
 		json_t* stopJ = json_object_get(rootJ, "stopAtLoop");
 		stopAtLoop = stopJ && json_is_true(stopJ);
+		json_t* detectJ = json_object_get(rootJ, "detect");
+		detectSetting = !detectJ || json_is_true(detectJ);
 		int spb = intOf(rootJ, "stepsPerBar", 1, 16, 16);
 		stepsPerBar = 16;
 		for (int c : kStepsPerBarChoices)
@@ -2042,15 +2045,16 @@ struct MockingbirdWidget : ModuleWidget {
 
 		// Positions match panel-specs/mockingbird.yaml
 		using M = Mockingbird;
-		// RECORD row, TRIG OUT at its right
+		// RECORD row, SEQUENCE at its right (read in process(), the files handled in step())
 		const float rRec = 70.392f;
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(13.634, rRec)), module, M::CV_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(29.784, rRec)), module, M::TRIG_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(46.718, rRec)), module, M::TEMPO_PARAM));
-		addParam(createLightParamCentered<VCVLightBezelLatch<WhiteLight>>(mm2px(Vec(63.237, rRec)), module, M::DETECT_PARAM, M::DETECT_LIGHT));
-		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(78.556, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(87.056, rRec)), module, M::RECORD_INPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(103.206, rRec)), module, M::TRIG_OUTPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(15.196, rRec)), module, M::CV_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(32.907, rRec)), module, M::TRIG_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(50.203, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(58.703, rRec)), module, M::RECORD_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(77.579, rRec)), module, M::SEQ_PREV_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(85.179, rRec)), module, M::SEQ_SAVE_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(92.779, rRec)), module, M::SEQ_NEXT_PARAM));
+		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(103.059, rRec)), module, M::SEQ_DELETE_PARAM));
 		// PLAY row
 		const float rPlay = 92.725f;
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(10.624, rPlay)), module, M::RESET_PARAM));
@@ -2062,17 +2066,15 @@ struct MockingbirdWidget : ModuleWidget {
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(80.392, rPlay)), module, M::DOUBLE_PARAM));
 		addParam(createParamCentered<TL1105>(mm2px(Vec(95.316, rPlay)), module, M::SHIFT_LEFT_PARAM));
 		addParam(createParamCentered<TL1105>(mm2px(Vec(104.016, rPlay)), module, M::SHIFT_RIGHT_PARAM));
-		// EDIT, then SEQUENCE (read in process(), the files handled in step()) and OUT
-		const float rEdit = 115.059f;
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.175, rEdit)), module, M::SELECT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(21.675, rEdit)), module, M::SELECT_INPUT));
-		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(35.365, rEdit)), module, M::EDIT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(45.865, rEdit)), module, M::EDIT_INPUT));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(66.81, rEdit)), module, M::SEQ_PREV_PARAM));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(74.41, rEdit)), module, M::SEQ_SAVE_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(82.01, rEdit)), module, M::SEQ_NEXT_PARAM));
-		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(92.29, rEdit)), module, M::SEQ_DELETE_PARAM));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(105.115, rEdit)), module, M::MAIN_OUTPUT));
+		// Bottom row: TEMPO (on PLAY's leg), EDIT, then TRIGGER and OUT
+		const float rBot = 115.059f;
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.66, rBot)), module, M::TEMPO_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(33.313, rBot)), module, M::SELECT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.813, rBot)), module, M::SELECT_INPUT));
+		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(57.322, rBot)), module, M::EDIT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(67.822, rBot)), module, M::EDIT_INPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(88.572, rBot)), module, M::TRIG_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(103.963, rBot)), module, M::MAIN_OUTPUT));
 	}
 
 	void step() override {
@@ -2160,6 +2162,11 @@ struct MockingbirdWidget : ModuleWidget {
 		using M = Mockingbird;
 
 		menu->addChild(new MenuSeparator);
+		menu->addChild(createBoolMenuItem("Detect", "",
+			[=]() { return module->detectSetting; },
+			[=](bool b) {
+				withMenuUndo(module, "set detect", [=]() { module->detectSetting = b; });
+			}));
 		menu->addChild(createIndexSubmenuItem("Record buttons", {"Latch", "Press"},
 			[=]() { return (int) module->recordButtons; },
 			[=](int i) {
