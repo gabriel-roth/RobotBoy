@@ -171,7 +171,33 @@ static void editKnobTakesHold() {
 	assert(!k.update(0.41, t));
 }
 
+static void doubles() {
+	StepSequence s;
+	s.count = 5;
+	for (int i = 0; i < 5; i++) {
+		s.values[i] = (float) i;
+		s.durations[i] = 0.1f * (i + 1);
+	}
+	StepSequence t = s;
+	assert(doubleSteps(t, 3));
+	assert(t.count == 6);
+	for (int i = 0; i < 3; i++)
+		assert(t.values[i] == i && t.values[i + 3] == i && t.durations[i + 3] == s.durations[i]);
+	t = s;
+	assert(doubleSteps(t, 0) && t.count == 10 && t.values[9] == 4.f);
+	StepSequence big;
+	big.count = kMaxSteps / 2;
+	assert(doubleSteps(big, 0) && big.count == kMaxSteps);
+	big.count = kMaxSteps / 2 + 1;
+	StepSequence before = big;
+	assert(!doubleSteps(big, 0) && big.count == before.count);
+	assert(doubleSteps(big, kMaxSteps / 2) && big.count == kMaxSteps);
+	StepSequence empty;
+	assert(!doubleSteps(empty, 0));
+}
+
 int main() {
+	doubles();
 	podCopy();
 	matchingSetDedupes();
 	nudgeContinuous();

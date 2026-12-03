@@ -143,6 +143,20 @@ void truncateAfter(StepSequence& s, int i) {
 	s.count = i + 1;
 }
 
+bool doubleSteps(StepSequence& s, int length) {
+	int n = s.count;
+	if (length > 0 && length < n)
+		n = length;
+	if (n <= 0 || 2 * n > kMaxSteps)
+		return false;
+	for (int i = 0; i < n; i++) {
+		s.values[n + i] = s.values[i];
+		s.durations[n + i] = s.durations[i];
+	}
+	s.count = 2 * n;
+	return true;
+}
+
 int noteName(float v, char* out, size_t n) {
 	static const char* names[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 	long cents = std::lround((double) v * 1200.0);

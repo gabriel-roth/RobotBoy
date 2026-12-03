@@ -43,6 +43,10 @@ void setStep(StepSequence& s, int i, float v, EditMode mode);
 void rotate(StepSequence& s, int dir);
 // Makes step i the last step
 void truncateAfter(StepSequence& s, int i);
+// DOUBLE: the first length steps (all when length is 0 or more than there
+// are), played twice; the steps past them go. False, and s untouched, when
+// that would pass kMaxSteps or there are no steps.
+bool doubleSteps(StepSequence& s, int length);
 // Writes e.g. "C#4 +3c" (0 V = C4); returns the length written
 int noteName(float v, char* out, size_t n);
 

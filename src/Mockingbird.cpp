@@ -141,7 +141,8 @@ struct MockingbirdSnapshot {
 // Analysis results for the footer, posted by the audio thread and turned
 // into text by the UI
 // Full: the raw log filled while recording. Capped: the result was cut to kMaxSteps.
-enum class StatusCode { None, NotStepped, Full, Capped, NoClock, Loop, Grid };
+// TooLong: DOUBLE would pass the maximum length.
+enum class StatusCode { None, NotStepped, Full, Capped, NoClock, Loop, Grid, TooLong };
 
 struct Mockingbird : Module, MenuUndoFilter {
 	enum ParamId {
@@ -159,6 +160,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		SEQ_SAVE_PARAM,
 		SEQ_NEXT_PARAM,
 		SEQ_DELETE_PARAM,
+		DOUBLE_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -233,7 +235,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	double lastEdit = 0.5;
 	double rereferenceLeft = 0.0;
 	bool editCvConnected = false;
-	dsp::BooleanTrigger leftButton, rightButton;
+	dsp::BooleanTrigger leftButton, rightButton, doubleButton;
 	int controlCount = 0;
 	int sincePublish = 0;
 	bool changed = true;
@@ -290,6 +292,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 	uint32_t sourcesSerial = 0;
 	std::atomic<uint32_t> statusSerial{0};
 	std::atomic<int> statusCode{0}, statusLoop{0}, statusSwing{50};
+	// Bumped when DOUBLE is refused: the display flashes
+	std::atomic<uint32_t> alertSerial{0};
 
 	// UI thread: the state of the last history step (its sources shared with
 	// the steps that have the same recording), and the analysis of a patch's
@@ -409,6 +413,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		configButton(SEQ_SAVE_PARAM, "Save sequence");
 		configButton(SEQ_NEXT_PARAM, "Next sequence");
 		configButton(SEQ_DELETE_PARAM, "Delete sequence");
+		configButton(DOUBLE_PARAM, "Double");
 		configInput(CV_INPUT, "CV");
 		configInput(TRIG_INPUT, "Trigger in");
 		configInput(RECORD_INPUT, "Record gate");
@@ -634,6 +639,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 		if (++controlCount >= kControlBlock) {
 			controlCount = 0;
 			updateLength();
+			// DOUBLE does nothing while recording: the recording replaces the sequence
+			if (doubleButton.process(button(DOUBLE_PARAM)) && !busy)
+				doubleSequence();
 			if (!busy)
 				edit(kControlBlock * (double) args.sampleTime);
 			else {
@@ -693,6 +701,21 @@ struct Mockingbird : Module, MenuUndoFilter {
 	void bump() {
 		changeSerial.fetch_add(1, std::memory_order_release);
 		changed = true;
+	}
+
+	// DOUBLE: the steps LENGTH plays, twice over, all of them playing. A
+	// result past the maximum is refused with a flash and a message.
+	void doubleSequence() {
+		if (cur.seq.empty())
+			return;
+		if (!shapes::doubleSteps(cur.seq, playLength)) {
+			postStatus(StatusCode::TooLong);
+			alertSerial.fetch_add(1, std::memory_order_relaxed);
+			return;
+		}
+		endHold(editPosition());
+		params[LENGTH_PARAM].setValue(1.f);
+		sequenceReplaced(false);
 	}
 
 	void postStatus(StatusCode code, int loop = 0, int swingPct = 50) {
@@ -1593,6 +1616,8 @@ static NVGcolor flashColor() {
 // How long a found loop shows, and the fade back at its end
 static constexpr double kFlashSeconds = 1.0;
 static constexpr double kFlashFadeSeconds = 0.3;
+// How long the screen flashes when DOUBLE is refused
+static constexpr double kAlertSeconds = 0.6;
 
 // The sequence as columns, a page at a time, with the selected step's value
 struct MockingbirdDisplay : shapeui::Screen {
@@ -1606,6 +1631,10 @@ struct MockingbirdDisplay : shapeui::Screen {
 	uint32_t seenFlash = 0;
 	bool flashSeeded = false;
 	double flashAt = -1e9;
+	// DOUBLE refused: the screen flashes red (seeded like the loop flash)
+	uint32_t seenAlert = 0;
+	bool alertSeeded = false;
+	double alertAt = -1e9;
 
 	// The module browser's picture: a 16-step minor riff, step 5 selected
 	void makePreview() {
@@ -1929,6 +1958,32 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgFillColor(vg, shapeui::screenColor(shapeui::timeTextColor()));
 			nvgText(vg, gx + gw, fy, page.c_str(), nullptr);
 		}
+
+		// DOUBLE refused: two quick red pulses over the whole screen
+		if (module) {
+			uint32_t alert = module->alertSerial.load(std::memory_order_relaxed);
+			if (!alertSeeded) {
+				seenAlert = alert;
+				alertSeeded = true;
+			}
+			else if (alert != seenAlert) {
+				seenAlert = alert;
+				alertAt = now;
+			}
+			double age = now - alertAt;
+			if (age >= 0.0 && age < kAlertSeconds) {
+				// |sin| gives two pulses across the alert, fading toward its end
+				float a = (float) (std::fabs(std::sin(age / kAlertSeconds * 2.0 * M_PI)) * (1.0 - 0.5 * age / kAlertSeconds));
+				NVGcolor red = nvgRGB(0xff, 0x3b, 0x3b);
+				nvgBeginPath(vg);
+				nvgRect(vg, 0, 0, box.size.x, box.size.y);
+				nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(red, 0.28f * a)));
+				nvgFill(vg);
+				nvgStrokeWidth(vg, mm2px(0.6f));
+				nvgStrokeColor(vg, shapeui::screenColor(nvgTransRGBAf(red, a)));
+				nvgStroke(vg);
+			}
+		}
 	}
 };
 
@@ -1967,34 +2022,37 @@ struct MockingbirdWidget : ModuleWidget {
 
 		// Positions match panel-specs/mockingbird.yaml
 		using M = Mockingbird;
-		const float rTop = 70.392f, rMid = 92.725f, rBot = 115.059f;
-		// Top row: RECORD, TRIG OUT at its right
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(13.634, rTop)), module, M::CV_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(29.784, rTop)), module, M::TRIG_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(46.718, rTop)), module, M::TEMPO_PARAM));
-		addParam(createLightParamCentered<VCVLightBezelLatch<WhiteLight>>(mm2px(Vec(63.237, rTop)), module, M::DETECT_PARAM, M::DETECT_LIGHT));
-		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(78.556, rTop)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(87.056, rTop)), module, M::RECORD_INPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(103.206, rTop)), module, M::TRIG_OUTPUT));
-		// Middle row: PLAY (RESET, LENGTH), then EDIT
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(10.123, rMid)), module, M::RESET_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.623, rMid)), module, M::RESET_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(33.01, rMid)), module, M::LENGTH_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.51, rMid)), module, M::LENGTH_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(67.102, rMid)), module, M::SELECT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(77.602, rMid)), module, M::SELECT_INPUT));
-		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(93.621, rMid)), module, M::EDIT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(104.121, rMid)), module, M::EDIT_INPUT));
-		// Bottom row: PLAY (DIRECTION, SHIFT), then SEQUENCE (read in process(), the files handled in step()) and OUT
-		addParam(createLightParamCentered<VCVLightBezel<RedGreenBlueLight>>(mm2px(Vec(10.528, rBot)), module, M::DIR_PARAM, M::DIR_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(19.028, rBot)), module, M::DIR_INPUT));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(33.72, rBot)), module, M::SHIFT_LEFT_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(42.42, rBot)), module, M::SHIFT_RIGHT_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(65.705, rBot)), module, M::SEQ_PREV_PARAM));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(73.305, rBot)), module, M::SEQ_SAVE_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(80.905, rBot)), module, M::SEQ_NEXT_PARAM));
-		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(91.185, rBot)), module, M::SEQ_DELETE_PARAM));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(104.562, rBot)), module, M::MAIN_OUTPUT));
+		// RECORD row, TRIG OUT at its right
+		const float rRec = 70.392f;
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(13.634, rRec)), module, M::CV_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(29.784, rRec)), module, M::TRIG_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(46.718, rRec)), module, M::TEMPO_PARAM));
+		addParam(createLightParamCentered<VCVLightBezelLatch<WhiteLight>>(mm2px(Vec(63.237, rRec)), module, M::DETECT_PARAM, M::DETECT_LIGHT));
+		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(78.556, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(87.056, rRec)), module, M::RECORD_INPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(103.206, rRec)), module, M::TRIG_OUTPUT));
+		// PLAY row
+		const float rPlay = 92.725f;
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(10.624, rPlay)), module, M::RESET_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(19.124, rPlay)), module, M::RESET_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<RedGreenBlueLight>>(mm2px(Vec(32.813, rPlay)), module, M::DIR_PARAM, M::DIR_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(41.313, rPlay)), module, M::DIR_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(56.203, rPlay)), module, M::LENGTH_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(66.703, rPlay)), module, M::LENGTH_INPUT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(80.392, rPlay)), module, M::DOUBLE_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(95.316, rPlay)), module, M::SHIFT_LEFT_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(104.016, rPlay)), module, M::SHIFT_RIGHT_PARAM));
+		// EDIT, then SEQUENCE (read in process(), the files handled in step()) and OUT
+		const float rEdit = 115.059f;
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.175, rEdit)), module, M::SELECT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(21.675, rEdit)), module, M::SELECT_INPUT));
+		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(35.365, rEdit)), module, M::EDIT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(45.865, rEdit)), module, M::EDIT_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(66.81, rEdit)), module, M::SEQ_PREV_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(74.41, rEdit)), module, M::SEQ_SAVE_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(82.01, rEdit)), module, M::SEQ_NEXT_PARAM));
+		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(92.29, rEdit)), module, M::SEQ_DELETE_PARAM));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(105.115, rEdit)), module, M::MAIN_OUTPUT));
 	}
 
 	void step() override {
@@ -2063,6 +2121,7 @@ struct MockingbirdWidget : ModuleWidget {
 			case StatusCode::NoClock: text = "NO CLOCK FOUND"; break;
 			case StatusCode::Loop: text = string::f("LOOP: %d", loop) + swingText; break;
 			case StatusCode::Grid: text = "GRID 1/16" + swingText; break;
+			case StatusCode::TooLong: text = "SEQUENCE TOO LONG"; break;
 			default: return;
 		}
 		m->message.set(text, now + kMessageSeconds);
