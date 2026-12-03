@@ -1422,9 +1422,10 @@ struct MockingbirdDisplay : shapeui::Screen {
 		}
 
 		// Columns from 0 V (or the edge nearest it); a value at the base still
-		// shows as a thin bar. Short sequences spread across the width.
+		// shows as a thin bar. Short sequences sit close together, centred.
 		int slots = std::max(std::min(count, shapes::kViewSteps), 1);
-		float slotW = gw / slots;
+		float slotW = std::min(gw / slots, mm2px(7.f));
+		float x0 = gx + 0.5f * (gw - slotW * slots);
 		float colW = std::min(slotW * 0.7f, mm2px(5.f));
 		float baseY = yOf(r.base()), minH = mm2px(0.35f);
 		auto column = [&](int i) {
@@ -1434,7 +1435,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 				top = y - 0.5f * minH;
 				bottom = top + minH;
 			}
-			nvgRect(vg, gx + slotW * (i + 0.5f) - 0.5f * colW, top, colW, bottom - top);
+			nvgRect(vg, x0 + slotW * (i + 0.5f) - 0.5f * colW, top, colW, bottom - top);
 		};
 		// Playback in blue: the steps played, then the rest dimmed; recording in pink
 		const NVGcolor white = nvgRGB(0xff, 0xff, 0xff);
@@ -1484,7 +1485,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 		// Playhead: a small marker under the playing column
 		int play = s.playhead - first;
 		if (plot && !rec && count > 0 && play >= 0 && play < shown) {
-			float cx = gx + slotW * (play + 0.5f), ty = gy + gh + mm2px(0.6f), w = mm2px(0.9f);
+			float cx = x0 + slotW * (play + 0.5f), ty = gy + gh + mm2px(0.6f), w = mm2px(0.9f);
 			nvgBeginPath(vg);
 			nvgMoveTo(vg, cx, ty);
 			nvgLineTo(vg, cx + w, ty + mm2px(1.2f));
