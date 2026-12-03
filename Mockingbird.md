@@ -11,9 +11,9 @@
 ## Basic use
 
 1. Patch a stepped CV source, such as another sequencer’s CV output, to **IN**. To record in time with a clock, also patch the clock to **TRIGGER**.
-2. Press **RECORD**, let the source play its pattern at least twice, and press **RECORD** again. Mockingbird finds the loop and keeps one cycle of it.
+2. Press **RECORD**, let the source play for as long as you want to capture, and press **RECORD** again. If the source repeated itself, Mockingbird keeps one cycle of the repeat; otherwise it keeps everything, up to 256 steps.
 3. Patch **OUT** to a VCO’s pitch input and **TRIGGER** out to an envelope. The sequence plays continuously.
-4. To change a note, pick it with **SELECT**, then turn **EDIT** through the note’s current value and on to the new one. **SHIFT** moves where the loop starts; **LENGTH** shortens it.
+4. To change a note, pick it with **SELECT**, then turn **EDIT** through the note’s current value and on to the new one. **SHIFT** moves which step comes first; **LENGTH** shortens the sequence.
 5. Press **SAVE** to keep the sequence as a file.
 
 ---
