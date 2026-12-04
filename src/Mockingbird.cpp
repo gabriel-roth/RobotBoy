@@ -295,7 +295,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	MockingbirdChick* chicks[chick::kMaxChicks] = {};
 	int chickCount = 0;
 	// Which cursor edits each step: 0 Mockingbird's, 1 + i Chick cursor i, -1 none.
-	// The later cursor wins.
+	// The earlier Chick cursor wins; Mockingbird's own comes last.
 	int8_t owner[shapes::kMaxSteps] = {};
 	// A Chick channel's latest edit, for the display's readout
 	uint32_t chickEditSerial = 0;
@@ -1330,21 +1330,23 @@ struct Mockingbird : Module, MenuUndoFilter {
 			mainCursor.pickup.disarm();
 		}
 
-		// Who edits each step: the first cursor on it, in order Mockingbird's
-		// own, then the first Chick's channels 1-8, then the second Chick's
+		// Who edits each step: the first cursor on it, in order the first Chick's
+		// channels 1-8, the second Chick's, then Mockingbird's own (so a Chick's
+		// channel 1 still works at its default step 1, where SELECT starts)
 		std::fill(owner, owner + s.count, (int8_t) -1);
-		owner[selection] = 0;
 		for (int i = 0; i < chick::kCursors; i++) {
 			int step = chickStep(i);
 			if (step >= 0 && owner[step] < 0)
 				owner[step] = (int8_t) (1 + i);
 		}
+		if (owner[selection] < 0)
+			owner[selection] = 0;
 
 		float typed = typedVolts.exchange(chick::kNoTyped);
 		if (chick::isTyped(typed))
 			typeCursor(mainCursor, selection, typed, mode);
 
-		// EDIT, once it has passed through the step's value; a Chick on the step overrides it
+		// EDIT, once it has passed through the step's value; a Chick on the step takes it instead
 		if (owner[selection] == 0 && !notTurned && !cvChanged)
 			turnCursor(mainCursor, selection, mode, dt);
 		else
@@ -2214,6 +2216,11 @@ struct MockingbirdDisplay : shapeui::Screen {
 				haveShownRange = true;
 			}
 		}
+		// A Chick channel on the selected step edits it, so only its color shows there
+		bool selOwnedByChick = false;
+		for (int i = 0; !rec && i < clamp(s.chickCount, 0, chick::kMaxChicks) * chick::kChannels; i++)
+			if (s.cursorSteps[i] == sel)
+				selOwnedByChick = true;
 		float span = r.hi - r.lo;
 		auto yOf = [&](float v) {
 			if (!std::isfinite(v))
@@ -2302,7 +2309,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 				nvgFill(vg);
 			}
 
-			if (sel >= first && sel < first + shown) {
+			if (!selOwnedByChick && sel >= first && sel < first + shown) {
 				nvgBeginPath(vg);
 				column(sel - first);
 				// Dimmed past LENGTH, like the other steps there
@@ -2384,7 +2391,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 				};
 				Label labels[1 + chick::kCursors];
 				int n = 0;
-				if (step == sel)
+				if (step == sel && !selOwnedByChick)
 					labels[n++] = {"E", white, false};
 				for (int i = 0; i < chicks * chick::kChannels; i++)
 					if (s.cursorSteps[i] == step)

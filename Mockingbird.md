@@ -78,7 +78,7 @@ Each of Chick's eight rows is one channel:
 
 Each channel has a color, and each channel’s selected step shows on Mockingbird’s display in that color. If two Chicks are connected, the first Chick's color displays on the top half of the step, and the second Chick's color displays on the bottom half. 
 
-Note that only one edit channel can control a step. If two or more cursors have the same step selected, the first one gets precedence: the Edit knob on Mockingbird comes first, then the first Chick, starting with channel 1 and moving down to channel 8, then the second Chick in the same order. Only the channel color for the channel that's actively editing the step is displayed on the step. 
+Note that only one edit channel can control a step. If two or more cursors have the same step selected, the first one gets precedence: the first Chick, starting with channel 1 and moving down to channel 8, then the second Chick in the same order, then the EDIT knob on Mockingbird. Only the channel color for the channel that's actively editing the step is displayed on the step. 
 
 Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#settings)).
 
