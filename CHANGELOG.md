@@ -13,6 +13,7 @@ What's new in Robot Boy, newest first. For how anything works, see the module ma
 - Vespid has new British and German voicings; existing patches keep the old ones, now called classic.
 - Onbetap has an Amp drive control after the filter, and a new panel layout.
 - Onbetap has a new voicing, selectable in the menu; existing patches keep the old one, now called Classic.
+- Skylark and Weaver have a One-shot on Reset option.
 
 ## [2.5.1] — 2026-11-19
 
