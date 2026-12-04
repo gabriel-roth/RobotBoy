@@ -49,7 +49,23 @@ static void stepping() {
 	assert(stepIndex(-1, -1, 0, 1) == -1);
 }
 
+static void savesTrigFlags() {
+	StepSequence s;
+	s.count = 6;
+	s.trigOff[1] = true;
+	s.trigOff[4] = true;
+	StepSequence t = sequenceToSave(s, 3);
+	assert(t.trigOff[1] && !t.trigOff[4]);
+	StepSequence a;
+	a.count = 4;
+	StepSequence b = a;
+	assert(sameSteps(a, b));
+	b.trigOff[2] = true;
+	assert(!sameSteps(a, b));
+}
+
 int main() {
+	savesTrigFlags();
 	names();
 	savesLength();
 	stepping();

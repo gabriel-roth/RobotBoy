@@ -219,7 +219,53 @@ static void startingSequence() {
 	assert(s.grid && near(s.tempoBpm, 120.0));
 }
 
+static void trigFlags() {
+	StepSequence s;
+	s.count = 5;
+	for (int i = 0; i < 5; i++)
+		s.values[i] = (float) i;
+	assert(!s.trigRow && !anyTrigOff(s));
+	toggleTrig(s, 1);
+	assert(s.trigOff[1] && s.trigRow && anyTrigOff(s));
+	toggleTrig(s, 1);
+	assert(!s.trigOff[1] && s.trigRow && !anyTrigOff(s));
+	StepSequence u;
+	u.count = 3;
+	toggleTrig(u, 3);
+	toggleTrig(u, -1);
+	assert(!u.trigRow && !u.trigOff[3]);
+	// rotate carries the flag with its step
+	toggleTrig(s, 1);
+	rotate(s, -1);
+	assert(s.values[0] == 1.f && s.trigOff[0] && !s.trigOff[1]);
+	rotate(s, 1);
+	assert(s.values[1] == 1.f && s.trigOff[1] && !s.trigOff[0]);
+	rotate(s, 1);
+	rotate(s, 1);
+	rotate(s, 1);
+	assert(s.values[4] == 1.f && s.trigOff[4]);
+	rotate(s, -1);
+	rotate(s, -1);
+	rotate(s, -1);
+	// double copies the first LENGTH steps' flags and clears the rest
+	StepSequence d;
+	d.count = 5;
+	d.trigOff[1] = true;
+	d.trigOff[4] = true;
+	assert(doubleSteps(d, 3));
+	assert(d.count == 6 && d.trigOff[1] && d.trigOff[4] && !d.trigOff[3] && !d.trigOff[5]);
+	for (int i = 6; i < kMaxSteps; i++)
+		assert(!d.trigOff[i]);
+	// truncate keeps the kept steps' flags
+	truncateAfter(d, 4);
+	assert(d.count == 5 && d.trigOff[1] && d.trigOff[4]);
+	// a fresh sequence has every trigger on
+	StepSequence z = defaultSequence();
+	assert(!anyTrigOff(z) && !z.trigRow);
+}
+
 int main() {
+	trigFlags();
 	startingSequence();
 	doubles();
 	podCopy();

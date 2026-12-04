@@ -138,22 +138,43 @@ void rotate(StepSequence& s, int dir) {
 		return;
 	if (dir < 0) {
 		float v = s.values[0], d = s.durations[0];
+		bool t = s.trigOff[0];
 		for (int i = 0; i < n - 1; i++) {
 			s.values[i] = s.values[i + 1];
 			s.durations[i] = s.durations[i + 1];
+			s.trigOff[i] = s.trigOff[i + 1];
 		}
 		s.values[n - 1] = v;
 		s.durations[n - 1] = d;
+		s.trigOff[n - 1] = t;
 	}
 	else {
 		float v = s.values[n - 1], d = s.durations[n - 1];
+		bool t = s.trigOff[n - 1];
 		for (int i = n - 1; i > 0; i--) {
 			s.values[i] = s.values[i - 1];
 			s.durations[i] = s.durations[i - 1];
+			s.trigOff[i] = s.trigOff[i - 1];
 		}
 		s.values[0] = v;
 		s.durations[0] = d;
+		s.trigOff[0] = t;
 	}
+}
+
+void toggleTrig(StepSequence& s, int i) {
+	if (i < 0 || i >= s.count)
+		return;
+	s.trigOff[i] = !s.trigOff[i];
+	s.trigRow = true;
+}
+
+bool anyTrigOff(const StepSequence& s) {
+	int n = std::min(std::max(s.count, 0), kMaxSteps);
+	for (int i = 0; i < n; i++)
+		if (s.trigOff[i])
+			return true;
+	return false;
 }
 
 void truncateAfter(StepSequence& s, int i) {
@@ -171,7 +192,10 @@ bool doubleSteps(StepSequence& s, int length) {
 	for (int i = 0; i < n; i++) {
 		s.values[n + i] = s.values[i];
 		s.durations[n + i] = s.durations[i];
+		s.trigOff[n + i] = s.trigOff[i];
 	}
+	for (int i = 2 * n; i < kMaxSteps; i++)
+		s.trigOff[i] = false;
 	s.count = 2 * n;
 	return true;
 }

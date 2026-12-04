@@ -48,18 +48,19 @@ inline StepSequence sequenceToSave(const StepSequence& s, int length) {
 	for (int i = n; i < kMaxSteps; i++) {
 		out.values[i] = 0.f;
 		out.durations[i] = 0.f;
+		out.trigOff[i] = false;
 	}
 	return out;
 }
 
-// The same steps: values and durations. The matching set and the take's
+// The same steps: values, durations and trigger flags. The matching set and the take's
 // tempo data don't count, as no edit shows them.
 inline bool sameSteps(const StepSequence& a, const StepSequence& b) {
 	if (a.count != b.count)
 		return false;
 	int n = std::clamp(a.count, 0, kMaxSteps);
 	for (int i = 0; i < n; i++)
-		if (a.values[i] != b.values[i] || a.durations[i] != b.durations[i])
+		if (a.values[i] != b.values[i] || a.durations[i] != b.durations[i] || a.trigOff[i] != b.trigOff[i])
 			return false;
 	return true;
 }
