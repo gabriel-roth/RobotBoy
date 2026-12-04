@@ -415,6 +415,9 @@ void clearSeq(StepSequence& s) {
 	s.tempoBpm = 120.0;
 	s.swing = 0.5f;
 	s.grid = true;
+	// A new take: every trigger on, no dots row
+	std::fill(s.trigOff, s.trigOff + kMaxSteps, false);
+	s.trigRow = false;
 }
 
 // Copies up to kMaxSteps steps; returns whether all fit

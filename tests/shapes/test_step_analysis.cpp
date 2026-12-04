@@ -61,6 +61,25 @@ static void straightGrid() {
 	checkFinite(an.trimmed);
 }
 
+// A new recording starts with every trigger on and no dots row, even in a
+// reused Analysis
+static void newTakeClearsTrigFlags() {
+	for (StepSequence* q : {&an.trimmed, &an.untrimmed, &an.raw}) {
+		q->trigOff[0] = q->trigOff[3] = true;
+		q->trigRow = true;
+	}
+	EventLog& log = fresh();
+	for (int j = 0; j < 16; j++)
+		push(log, 0.2 + j * 0.125, 0.1f * j);
+	analyze(log, log.times[15] + 0.125, an);
+	assert(an.status == AnalysisStatus::Ok);
+	for (StepSequence* q : {&an.trimmed, &an.untrimmed, &an.raw}) {
+		assert(!q->trigRow);
+		for (int i = 0; i < kMaxSteps; i++)
+			assert(!q->trigOff[i]);
+	}
+}
+
 static void repeatedValuesExpand() {
 	// Steps 3, 6, 7, 11, 14 repeat the previous value: 11 changes per cycle
 	float p[16] = {0, 1, 2, 2, 3, 4, 4, 4, 5, 6, 7, 7, 8, 9, 9, 10};
@@ -523,6 +542,7 @@ static void fastEnough() {
 }
 
 int main() {
+	newTakeClearsTrigFlags();
 	straightGrid();
 	repeatedValuesExpand();
 	swingDetected();

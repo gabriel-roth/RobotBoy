@@ -210,6 +210,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		LENGTH_PARAM,
 		SELECT_PARAM,
 		EDIT_PARAM,
+		STEP_TRIG_PARAM,
 		SHIFT_LEFT_PARAM,
 		SHIFT_RIGHT_PARAM,
 		SEQ_PREV_PARAM,
@@ -302,7 +303,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	// A Chick channel's latest edit, for the display's readout
 	uint32_t chickEditSerial = 0;
 	int chickEditCursor = -1;
-	dsp::BooleanTrigger leftButton, rightButton, doubleButton;
+	dsp::BooleanTrigger leftButton, rightButton, doubleButton, stepTrigButton;
 	int controlCount = 0;
 	int sincePublish = 0;
 	bool changed = true;
@@ -534,6 +535,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		// Randomizing either would pick or rewrite a step
 		configParam<StepsQuantity>(SELECT_PARAM, 0.f, 1.f, 0.f, "Select")->randomizeEnabled = false;
 		configParam<EditQuantity>(EDIT_PARAM, 0.f, 1.f, 0.5f, "Edit")->randomizeEnabled = false;
+		configButton(STEP_TRIG_PARAM, "Step trigger");
 		configButton(SHIFT_LEFT_PARAM, "Shift left");
 		configButton(SHIFT_RIGHT_PARAM, "Shift right");
 		configButton(SEQ_PREV_PARAM, "Previous sequence");
@@ -787,8 +789,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 			}
 			shapes::StepPlayer::Out po = player.process(seq, pin);
 			if (!seq.empty()) {
-				out = clamp((float) shapes::sanitize(seq.values[clamp(po.step, 0, seq.count - 1)], 0.0), -10.f, 10.f);
-				if (po.advanced)
+				int step = clamp(po.step, 0, seq.count - 1);
+				out = clamp((float) shapes::sanitize(seq.values[step], 0.0), -10.f, 10.f);
+				// A step with its trigger off still moves OUT
+				if (po.advanced && !seq.trigOff[step])
 					trigOut.fire();
 			}
 		}
@@ -1359,6 +1363,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		mainCursor.rereferenceLeft -= dt;
 		bool left = leftButton.process(button(SHIFT_LEFT_PARAM));
 		bool right = rightButton.process(button(SHIFT_RIGHT_PARAM));
+		bool stepTrig = stepTrigButton.process(button(STEP_TRIG_PARAM));
 		if (s.empty()) {
 			selection = 0;
 			lastCount = 0;
@@ -1419,6 +1424,12 @@ struct Mockingbird : Module, MenuUndoFilter {
 		if (left || right) {
 			endHolds();
 			shapes::rotate(s, left ? -1 : 1);
+			bump();
+		}
+		// STEP TRIG: SELECT's step stops (or starts again) sending TRIG OUT
+		if (stepTrig) {
+			endHolds();
+			shapes::toggleTrig(s, selection);
 			bump();
 		}
 	}
@@ -1504,7 +1515,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_t* dataJ = json_object_get(moduleJ, "data");
 		if (!dataJ)
 			return;
-		for (const char* key : {"values", "durations", "set", "tempoBpm", "refBpm", "swing", "grid", "logTimes", "logValues", "logEnd"})
+		for (const char* key : {"values", "durations", "set", "tempoBpm", "refBpm", "swing", "grid", "trigOff", "trigRow", "logTimes", "logValues", "logEnd"})
 			json_object_del(dataJ, key);
 		json_object_set_new(dataJ, "keepSequence", json_true());
 	}
@@ -1526,6 +1537,16 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "refBpm", json_real(s.refBpm));
 		json_object_set_new(rootJ, "swing", json_real(s.swing));
 		json_object_set_new(rootJ, "grid", json_boolean(s.grid));
+		// STEP TRIG: the steps whose trigger is off, by index (none: no key)
+		json_t* offJ = json_array();
+		for (int i = 0; i < n; i++)
+			if (s.trigOff[i])
+				json_array_append_new(offJ, json_integer(i));
+		if (json_array_size(offJ) > 0)
+			json_object_set_new(rootJ, "trigOff", offJ);
+		else
+			json_decref(offJ);
+		json_object_set_new(rootJ, "trigRow", json_boolean(s.trigRow));
 	}
 
 	json_t* dataToJson() override {
@@ -1698,6 +1719,18 @@ struct Mockingbird : Module, MenuUndoFilter {
 			shapes::resetMatchingSet(s);
 		for (int i = 0; i < m; i++)
 			shapes::addToSet(s, clamp((float) buf[i], -10.f, 10.f));
+		// Missing (an older patch or file): every trigger on. Without trigRow the
+		// dots show when a step's trigger is off.
+		json_t* offJ = json_object_get(rootJ, "trigOff");
+		size_t k;
+		json_t* iJ;
+		if (json_is_array(offJ))
+			json_array_foreach(offJ, k, iJ) {
+				if (json_is_integer(iJ) && json_integer_value(iJ) >= 0 && json_integer_value(iJ) < n)
+					s.trigOff[json_integer_value(iJ)] = true;
+			}
+		json_t* rowJ = json_object_get(rootJ, "trigRow");
+		s.trigRow = json_is_boolean(rowJ) ? json_is_true(rowJ) : shapes::anyTrigOff(s);
 	}
 
 	// A log whose times run backward is dropped; times are capped at a day-ish
@@ -1744,6 +1777,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "mockingbirdSequence", json_integer(1));
 		sequenceToJson(rootJ, s);
+		// A loaded file shows the dots only when a step's trigger is off
+		json_object_del(rootJ, "trigRow");
 		char* text = json_dumps(rootJ, JSON_INDENT(2) | JSON_REAL_PRECISION(9));
 		json_decref(rootJ);
 		if (!text)
