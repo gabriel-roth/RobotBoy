@@ -1177,6 +1177,66 @@ struct Mockingbird : Module, MenuUndoFilter {
 		return true;
 	}
 
+	// A Chick channel's EDIT: any move sets the step to where the knob points,
+	// with no pickup. True when it wrote the step.
+	bool jumpCursor(EditCursor& c, int step, shapes::EditMode mode, double dt) {
+		shapes::StepSequence& s = cur.seq;
+		// Jitter under kMoveThreshold isn't a turn
+		if (std::fabs(c.pos - c.lastPos) <= kMoveThreshold) {
+			if (c.holding && (c.still += dt) >= kHoldSeconds)
+				endHold(c, step, c.pos);
+			return false;
+		}
+		c.lastPos = c.pos;
+		c.still = 0.0;
+		c.holdMode = mode;
+		float v = shapes::valueForKnob(s, c.pos, mode, editLo(), editHi());
+		if (v == s.values[step])
+			return false;
+		c.holding = true;
+		s.values[step] = v;
+		bump();
+		return true;
+	}
+
+	// VCV: a Chick channel's EDIT knob shows its step's value. When the knob
+	// no longer points at it (SELECT, the 8 buttons, Mockingbird's EDIT, a
+	// recording, SHIFT, Undo, Edit mode, Range, attaching), the knob moves
+	// there; that move isn't an edit. Not while the knob is being turned
+	// (Rack drags from the knob's value), nor with CV patched, where the knob
+	// is an offset. Not on MetaModule: a mapped hardware knob would write
+	// its own position straight back, and that would read as a turn.
+	void mirrorChick(int i, shapes::EditMode mode) {
+#ifndef METAMODULE
+		EditCursor& c = chickCursors[i];
+		MockingbirdChick* ch = chicks[i / chick::kChannels];
+		if (!ch || c.step < 0 || c.cvConnected || c.holding || c.rereferenceLeft > 0.0)
+			return;
+		const shapes::StepSequence& s = cur.seq;
+		float value = s.values[c.step];
+		double lo = editLo(), hi = editHi();
+		Param& p = ch->params[MockingbirdChick::EDIT_PARAM + i % chick::kChannels];
+		double knob = p.getValue();
+		// Already pointing at the value (Chromatic and Matching map a range of
+		// positions to each value): leave it
+		if (std::fabs(shapes::valueForKnob(s, knob, mode, lo, hi) - value) <= 1e-5f)
+			return;
+		// Within jitter of where it belongs: leave it. That covers a slow drag
+		// that hasn't yet passed kMoveThreshold (jumpCursor's test, so a drag
+		// becomes a turn before it could be pulled back), and a value the knob
+		// can't reach (past Range, off the semitones) once it's at the nearest
+		double target = shapes::knobForValue(s, value, mode, lo, hi);
+		if (std::fabs(knob - target) <= kMoveThreshold)
+			return;
+		p.setValue((float) target);
+		c.pos = c.lastPos = target;
+		c.still = 0.0;
+#else
+		(void) i;
+		(void) mode;
+#endif
+	}
+
 	// The Chicks to the right, each told its place and the sequence's length.
 	// Every control block, recording or not, so they know they're attached.
 	void linkChicks() {
@@ -1256,10 +1316,11 @@ struct Mockingbird : Module, MenuUndoFilter {
 				endHold(c, c.step, c.pos);
 				c.pickup.disarm();
 			}
-			else if (turnCursor(c, c.step, mode, dt)) {
+			else if (jumpCursor(c, c.step, mode, dt)) {
 				chickEditCursor = i;
 				chickEditSerial++;
 			}
+			mirrorChick(i, mode);
 		}
 	}
 

@@ -75,7 +75,7 @@ Each of Chick's eight rows is one channel:
 
 - **ON:** turns the channel's edit cursor on or off.
 - **SELECT:** pick a step for editing. The first Chick lets you choose steps 1 to 64; the second offers steps 9 to 72. By default, they pick 1-8 and 9-16, so you can ignore the SELECT knobs for a sequence of up to 16 steps. 
-- **EDIT:** adjusts the channel’s step just like Mockingbird’s own EDIT knob, using Mockingbird’s **Edit mode**.
+- **EDIT:** sets the channel’s step to wherever the knob points, using Mockingbird’s **Edit mode** and **Range**. Unlike Mockingbird’s EDIT, it doesn’t wait to pass through the step’s value: the knob moves by itself to show its step’s value whenever the step changes in any other way (a new SELECT, the 8 buttons, Mockingbird’s EDIT, a recording, SHIFT, Undo). With CV patched, the knob stays where you put it. On MetaModule the knob never moves by itself.
 - **CV:** Edit CV, as on Mockingbird, scaled by the knob beside the jack (0–100%, default 100%).
 
 Each channel has a color, and each channel’s selected step shows on Mockingbird’s display in that color. If two Chicks are connected, the first Chick's color displays on the top half of the step, and the second Chick's color displays on the bottom half. 
