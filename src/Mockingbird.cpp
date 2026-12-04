@@ -1215,7 +1215,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		const shapes::StepSequence& s = cur.seq;
 		float value = s.values[c.step];
 		double lo = editLo(), hi = editHi();
-		Param& p = ch->params[MockingbirdChick::EDIT_PARAM + i % chick::kChannels];
+		Param& p = ch->params[MockingbirdChick::editParam(i % chick::kChannels)];
 		double knob = p.getValue();
 		// Already pointing at the value (Chromatic and Matching map a range of
 		// positions to each value): leave it
@@ -1271,8 +1271,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		Input& in = ch->inputs[MockingbirdChick::EDIT_INPUT + n];
 		bool connected = in.isConnected();
 		double v = connected ? shapes::sanitize(in.getVoltage(), 0.0) : 0.0;
-		v *= ch->params[MockingbirdChick::ATTEN_PARAM + n].getValue();
-		c.pos = ch->params[MockingbirdChick::EDIT_PARAM + n].getValue() + v / 10.0;
+		v *= ch->params[MockingbirdChick::attenParam(n)].getValue();
+		c.pos = ch->params[MockingbirdChick::editParam(n)].getValue() + v / 10.0;
 		bool cvChanged = connected != c.cvConnected;
 		c.cvConnected = connected;
 		if (ch->rereference[n].exchange(false))
@@ -1289,7 +1289,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		int n = i % chick::kChannels;
 		if (!ch || !ch->on(n))
 			return -1;
-		int sel = clamp((int) std::lround(ch->params[MockingbirdChick::SELECT_PARAM + n].getValue()), 1, chick::kSelectSteps);
+		int sel = clamp((int) std::lround(ch->params[MockingbirdChick::selectParam(n)].getValue()), 1, chick::kSelectSteps);
 		int step = sel - 1 + chick::kChannels * (i / chick::kChannels);
 		return step < cur.seq.count ? step : -1;
 	}

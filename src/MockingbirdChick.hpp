@@ -79,18 +79,30 @@ bool mockingbirdEditText(Module* host, double knob, std::string& out);
 bool mockingbirdKnobForVolts(Module* host, float volts, double& knob);
 
 struct MockingbirdChick : Module {
+	// In panel order, which is also MetaModule's menu order: the buttons beside
+	// the title, then each channel's row (ON, SELECT, EDIT, CV amount)
 	enum ParamId {
-		ENUMS(SELECT_PARAM, chick::kChannels),
-		ENUMS(EDIT_PARAM, chick::kChannels),
-		ENUMS(ON_PARAM, chick::kChannels),
-		// Last, so patches saved before it keep their params
-		ENUMS(ATTEN_PARAM, chick::kChannels),
-		// After ATTEN for the same reason
+		SELECT_RESET_PARAM,
 		PAGE_DOWN_PARAM,
 		PAGE_UP_PARAM,
-		SELECT_RESET_PARAM,
+		ENUMS(CHANNEL_PARAMS, chick::kChannels * 4),
 		PARAMS_LEN
 	};
+	static constexpr int onParam(int channel) {
+		return CHANNEL_PARAMS + 4 * channel;
+	}
+	static constexpr int selectParam(int channel) {
+		return CHANNEL_PARAMS + 4 * channel + 1;
+	}
+	static constexpr int editParam(int channel) {
+		return CHANNEL_PARAMS + 4 * channel + 2;
+	}
+	static constexpr int attenParam(int channel) {
+		return CHANNEL_PARAMS + 4 * channel + 3;
+	}
+	static constexpr int channelOf(int paramId) {
+		return (paramId - CHANNEL_PARAMS) / 4;
+	}
 	enum InputId {
 		ENUMS(EDIT_INPUT, chick::kChannels),
 		INPUTS_LEN
@@ -151,7 +163,7 @@ struct MockingbirdChick : Module {
 	struct EditQuantity : ParamQuantity {
 		void flag() {
 			if (MockingbirdChick* m = dynamic_cast<MockingbirdChick*>(module))
-				m->rereference[paramId - EDIT_PARAM].store(true);
+				m->rereference[channelOf(paramId)].store(true);
 		}
 		// The Mockingbird this Chick is attached to: one or two to the left
 		Module* host() {
@@ -177,7 +189,7 @@ struct MockingbirdChick : Module {
 			if (end != text.c_str() && mockingbirdKnobForVolts(host(), v, knob)) {
 				setValue((float) knob);
 				if (MockingbirdChick* m = dynamic_cast<MockingbirdChick*>(module))
-					m->typedVolts[paramId - EDIT_PARAM].store(clamp(v, -10.f, 10.f));
+					m->typedVolts[channelOf(paramId)].store(clamp(v, -10.f, 10.f));
 			}
 			else
 				ParamQuantity::setDisplayValueString(text);
@@ -196,28 +208,28 @@ struct MockingbirdChick : Module {
 			rereference[i].store(false);
 			typedVolts[i].store(chick::kNoTyped);
 			std::string n = std::to_string(i + 1);
-			ParamQuantity* sel = configParam<SelectQuantity>(SELECT_PARAM + i, 1.f, (float) chick::kSelectSteps, (float) (i + 1), "Select " + n);
+			configSwitch(onParam(i), 0.f, 1.f, 1.f, "Channel " + n, {"Off", "On"})->randomizeEnabled = false;
+			ParamQuantity* sel = configParam<SelectQuantity>(selectParam(i), 1.f, (float) chick::kSelectSteps, (float) (i + 1), "Select " + n);
 			sel->snapEnabled = true;
 			sel->randomizeEnabled = false;
-			configParam<EditQuantity>(EDIT_PARAM + i, 0.f, 1.f, 0.5f, "Edit " + n)->randomizeEnabled = false;
-			configSwitch(ON_PARAM + i, 0.f, 1.f, 1.f, "Channel " + n, {"Off", "On"})->randomizeEnabled = false;
+			configParam<EditQuantity>(editParam(i), 0.f, 1.f, 0.5f, "Edit " + n)->randomizeEnabled = false;
 			configInput(EDIT_INPUT + i, "Edit " + n + " CV");
-			configParam(ATTEN_PARAM + i, 0.f, 1.f, 1.f, "Edit " + n + " CV amount", "%", 0.f, 100.f)->randomizeEnabled = false;
+			configParam(attenParam(i), 0.f, 1.f, 1.f, "Edit " + n + " CV amount", "%", 0.f, 100.f)->randomizeEnabled = false;
 		}
+		configButton(SELECT_RESET_PARAM, "Reset all Selects");
 		configButton(PAGE_DOWN_PARAM, "All Selects down 8");
 		configButton(PAGE_UP_PARAM, "All Selects up 8");
-		configButton(SELECT_RESET_PARAM, "Reset all Selects");
 	}
 
 	// Every channel's Select back to its default, the channel number
 	void resetSelects() {
 		for (int i = 0; i < chick::kChannels; i++)
-			params[SELECT_PARAM + i].setValue((float) (i + 1));
+			params[selectParam(i)].setValue((float) (i + 1));
 	}
 
 	// The step channel i's Select picks: plus 8 on the second Chick while attached
 	int selectedStep(int i) {
-		int step = clamp((int) std::lround(params[SELECT_PARAM + i].getValue()), 1, chick::kSelectSteps);
+		int step = clamp((int) std::lround(params[selectParam(i)].getValue()), 1, chick::kSelectSteps);
 		if (active)
 			step += chick::kChannels * std::max(place.load(std::memory_order_relaxed), 0);
 		return step;
@@ -227,9 +239,9 @@ struct MockingbirdChick : Module {
 	// channels keep their spacing (64 is eight pages of 8)
 	void page(int dir) {
 		for (int i = 0; i < chick::kChannels; i++) {
-			int sel = clamp((int) std::lround(params[SELECT_PARAM + i].getValue()), 1, chick::kSelectSteps);
+			int sel = clamp((int) std::lround(params[selectParam(i)].getValue()), 1, chick::kSelectSteps);
 			int moved = ((sel - 1 + dir * chick::kChannels) % chick::kSelectSteps + chick::kSelectSteps) % chick::kSelectSteps + 1;
-			params[SELECT_PARAM + i].setValue((float) moved);
+			params[selectParam(i)].setValue((float) moved);
 		}
 	}
 
@@ -251,7 +263,7 @@ struct MockingbirdChick : Module {
 	}
 
 	bool on(int channel) {
-		return params[ON_PARAM + channel].getValue() > 0.5f;
+		return params[onParam(channel)].getValue() > 0.5f;
 	}
 
 	void process(const ProcessArgs& args) override {

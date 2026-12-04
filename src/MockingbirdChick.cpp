@@ -83,7 +83,7 @@ struct ChickMonoLight : ModuleLightWidget {
 template <int Channel>
 static void addOnButton(ModuleWidget* w, Vec pos, Module* module) {
 	w->addParam(createLightParamCentered<VCVLightBezelLatch<ChickMonoLight<Channel>>>(pos, module,
-		MockingbirdChick::ON_PARAM + Channel, MockingbirdChick::ON_LIGHT + 3 * Channel));
+		MockingbirdChick::onParam(Channel), MockingbirdChick::ON_LIGHT + 3 * Channel));
 }
 
 template <int... C>
@@ -116,7 +116,7 @@ struct MockingbirdChickWidget : ModuleWidget {
 		for (int i = 0; i < chick::kChannels; i++) {
 			float y = 30.f + 12.25f * i;
 #ifndef METAMODULE
-			auto* on = createLightParamCentered<VCVLightBezelLatch<ChickLight>>(mm2px(Vec(15.0, y)), module, M::ON_PARAM + i, M::ON_LIGHT + 3 * i);
+			auto* on = createLightParamCentered<VCVLightBezelLatch<ChickLight>>(mm2px(Vec(15.0, y)), module, M::onParam(i), M::ON_LIGHT + 3 * i);
 			static_cast<ChickLight*>(on->getLight())->channel = i;
 			addParam(on);
 #endif
@@ -125,10 +125,10 @@ struct MockingbirdChickWidget : ModuleWidget {
 			readout->module = module;
 			readout->channel = i;
 			addChild(readout);
-			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(37.56, y)), module, M::SELECT_PARAM + i));
-			addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(50.36, y)), module, M::EDIT_PARAM + i));
+			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(37.56, y)), module, M::selectParam(i)));
+			addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(50.36, y)), module, M::editParam(i)));
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(63.16, y)), module, M::EDIT_INPUT + i));
-			addParam(createParamCentered<Trimpot>(mm2px(Vec(72.16, y)), module, M::ATTEN_PARAM + i));
+			addParam(createParamCentered<Trimpot>(mm2px(Vec(72.16, y)), module, M::attenParam(i)));
 		}
 	}
 };
