@@ -2117,28 +2117,29 @@ struct MockingbirdDisplay : shapeui::Screen {
 		havePreview = true;
 	}
 
-	static const char* clockName(ClockSource c) {
+	// Spelled out where the header has room (VCV), short otherwise (MetaModule)
+	static const char* clockName(ClockSource c, bool full) {
 		switch (c) {
-			case ClockSource::Trigger: return "TRIG";
+			case ClockSource::Trigger: return full ? "TRIGGER" : "TRIG";
 			case ClockSource::Detect: return "DETECT";
 			default: return "CLOCK";
 		}
 	}
 
-	static const char* modeName(shapes::EditMode m) {
+	static const char* modeName(shapes::EditMode m, bool full) {
 		switch (m) {
-			case shapes::EditMode::Continuous: return "CONT";
-			case shapes::EditMode::Matching: return "MATCH";
-			default: return "CHROM";
+			case shapes::EditMode::Continuous: return full ? "CONTINUOUS" : "CONT";
+			case shapes::EditMode::Matching: return full ? "MATCHING" : "MATCH";
+			default: return full ? "CHROMATIC" : "CHROM";
 		}
 	}
 
-	static const char* directionName(int d) {
+	static const char* directionName(int d, bool full) {
 		switch (d) {
-			case 1: return "PING";
-			case 2: return "RAND";
-			case 3: return "REV";
-			default: return "FWD";
+			case 1: return full ? "PING-PONG" : "PING";
+			case 2: return full ? "RANDOM" : "RAND";
+			case 3: return full ? "REVERSE" : "REV";
+			default: return full ? "FORWARD" : "FWD";
 		}
 	}
 
@@ -2436,26 +2437,38 @@ struct MockingbirdDisplay : shapeui::Screen {
 
 
 		// Header: steps (played/all), clock, edit mode, direction; Detect adds its tempo and swing
-		std::string bpm, swingText;
+		// Spelled out when it all fits, else short names, then less tempo, then no direction
+		bool haveBpm = false;
+		int swing = 50;
 		if (!rec && count > 0 && s.clockSource == ClockSource::Detect) {
-			if (s.seq.grid)
-				bpm = string::f("%d BPM", (int) std::lround(s.playBpm));
-			int swing = (int) std::lround(s.seq.swing * 100.0);
-			if (swing != 50)
-				swingText = string::f("SW %d%%", swing);
+			haveBpm = s.seq.grid;
+			swing = (int) std::lround(s.seq.swing * 100.0);
 		}
 		std::string steps = (!rec && length < count) ? string::f("%d/%d STEPS", length, count) : string::f("%d %s", count, rec ? "EVENTS" : "STEPS");
-		std::string head = string::f("%s  %s  %s  %s", steps.c_str(), clockName(s.clockSource), modeName(s.editMode), directionName(s.direction));
-		std::string tempo = bpm.empty() ? swingText : (swingText.empty() ? bpm : bpm + " " + swingText);
-		auto fits = [&](const std::string& tx) {
-			return shapeui::textWidth(headerPx, head.size() + 2 + tx.size()) <= gw;
+		auto headFor = [&](bool full, bool withDir) {
+			return withDir ? string::f("%s  %s  %s  %s", steps.c_str(), clockName(s.clockSource, full), modeName(s.editMode, full), directionName(s.direction, full))
+			               : string::f("%s  %s  %s", steps.c_str(), clockName(s.clockSource, full), modeName(s.editMode, full));
 		};
-		if (!fits(tempo))
-			tempo = swingText;
-		if (!fits(tempo))
+		auto tempoFor = [&](bool full, bool withBpm) {
+			std::string bpm = (haveBpm && withBpm) ? string::f("%d BPM", (int) std::lround(s.playBpm)) : "";
+			std::string sw = swing != 50 ? string::f(full ? "SWING %d%%" : "SW %d%%", swing) : "";
+			return bpm.empty() ? sw : (sw.empty() ? bpm : bpm + " " + sw);
+		};
+		auto fits = [&](const std::string& hd, const std::string& tx) {
+			return shapeui::textWidth(headerPx, hd.size() + 2 + tx.size()) <= gw;
+		};
+		std::string head = headFor(true, true);
+		std::string tempo = tempoFor(true, true);
+		if (!fits(head, tempo)) {
+			head = headFor(false, true);
+			tempo = tempoFor(false, true);
+		}
+		if (!fits(head, tempo))
+			tempo = tempoFor(false, false);
+		if (!fits(head, tempo))
 			tempo.clear();
-		if (!fits(tempo))
-			head = string::f("%s  %s  %s", steps.c_str(), clockName(s.clockSource), modeName(s.editMode));
+		if (!fits(head, tempo))
+			head = headFor(false, false);
 		shapeui::fontSize(vg, headerPx);
 		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
 		nvgFillColor(vg, shapeui::screenColor(shapeui::playTextColor()));
