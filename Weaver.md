@@ -124,6 +124,8 @@ The main display shows one cycle of OUT, with a playhead, and each operator as a
 - **Speed and Ratio change:** **At end of cycle** (default) or **Immediately**.
 - **Reset:** with a clock patched, **On clock pulse** (default) waits for the next pulse; **Immediately** restarts at once, and the cycle stays offset from the clock.
 - **New random loops on reset:** on by default.
+- **One-shot on Reset:** off by default. When on, RESET plays one cycle, then the outputs stop until the next RESET. Turning it on returns to the start of the cycle and waits for RESET; turning it off restarts the cycle.
+- **Idle output:** what the outputs hold after a one-shot cycle: **0 V** (default), **Last value**, or **First value**.
 - **Hide traces when operator level at 0:** off by default.
 - **Algorithm** (MetaModule only)**:** choose the algorithm from a list.
 - **Save preset as…:** saves to a name and folder you choose, which becomes the current folder. If a preset in that folder already has these settings, it is renamed instead.

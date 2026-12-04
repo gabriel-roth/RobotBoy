@@ -75,6 +75,8 @@ The display shows one cycle of the waveform at OUT, with a playhead. The header 
 - **Shape changes:** **Immediately** (default) or **At end of cycle**.
 - **Speed changes:** **At end of cycle** (default) or **Immediately**.
 - **Reset:** with a clock patched, **On clock pulse** (default) waits for the next pulse; **Immediately** restarts at once, and the cycle stays offset from the clock.
+- **One-shot on Reset:** off by default. When on, RESET plays one cycle, then OUT stops until the next RESET. Turning it on returns to the start of the cycle and waits for RESET; turning it off restarts the cycle.
+- **Idle output:** what OUT holds after a one-shot cycle: **0 V** (default), **Last value**, or **First value**.
 
 ---
 <a id="shapes"> </a>
