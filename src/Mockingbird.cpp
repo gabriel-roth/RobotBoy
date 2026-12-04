@@ -2349,11 +2349,16 @@ struct MockingbirdDisplay : shapeui::Screen {
 			}
 			j = end + 1;
 		}
-		// The brackets take a row from the plot's foot
+		// The brackets take a row from the plot's foot, and once STEP TRIG has
+		// been used the trigger dots take one above them
 		const float bracketPx = mm2px(2.8f * kText);
 		if (runCount > 0)
 			gh -= bracketPx + mm2px(0.6f);
-		const float bracketY = gy + gh + mm2px(0.3f) + 0.5f * bracketPx;
+		const bool dots = !rec && count > 0 && s.seq.trigRow;
+		const float dotRowPx = mm2px(1.6f), dotsFoot = dots ? dotRowPx + mm2px(0.6f) : 0.f;
+		gh -= dotsFoot;
+		const float dotY = gy + gh + mm2px(0.3f) + 0.5f * dotRowPx;
+		const float bracketY = gy + gh + dotsFoot + mm2px(0.3f) + 0.5f * bracketPx;
 		float span = r.hi - r.lo;
 		auto yOf = [&](float v) {
 			if (!std::isfinite(v))
@@ -2473,12 +2478,40 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgStroke(vg);
 		}
 
+		// Trigger dots under the columns: filled where the step sends TRIG OUT,
+		// hollow where STEP TRIG turned it off; the selected step's in white
+		if (plot && dots) {
+			float rad = 0.5f * std::min(colW * 0.6f, dotRowPx), stroke = mm2px(0.2f);
+			for (int i = 0; i < shown; i++) {
+				int step = first + i;
+				bool selected = step == sel && !selOwnedByChick;
+				NVGcolor c = selected ? white : blue;
+				if (step >= length)
+					c = nvgTransRGBAf(c, selected ? 0.45f : 0.3f);
+				float cx = x0 + slotW * (i + 0.5f);
+				nvgBeginPath(vg);
+				if (s.seq.trigOff[step]) {
+					nvgCircle(vg, cx, dotY, std::max(rad - 0.5f * stroke, 0.5f));
+					nvgStrokeWidth(vg, stroke);
+					nvgStrokeColor(vg, shapeui::screenColor(c));
+					nvgStroke(vg);
+				}
+				else {
+					nvgCircle(vg, cx, dotY, rad);
+					nvgFillColor(vg, shapeui::screenColor(c));
+					nvgFill(vg);
+				}
+			}
+		}
+
 		// Playhead: a small marker under the playing column
 		int play = s.playhead - first;
 		if (plot && !rec && count > 0 && play >= 0 && play < shown) {
-			// Under the brackets when there are any
+			// Under the brackets or the dots when there are any
 			float cx = x0 + slotW * (play + 0.5f), w = mm2px(0.9f);
-			float ty = runCount > 0 ? bracketY + 0.5f * bracketPx + mm2px(0.4f) : gy + gh + mm2px(0.6f);
+			float ty = runCount > 0 ? bracketY + 0.5f * bracketPx + mm2px(0.4f)
+			           : dots      ? dotY + 0.5f * dotRowPx + mm2px(0.4f)
+			                       : gy + gh + mm2px(0.6f);
 			nvgBeginPath(vg);
 			nvgMoveTo(vg, cx, ty);
 			nvgLineTo(vg, cx + w, ty + mm2px(1.2f));
