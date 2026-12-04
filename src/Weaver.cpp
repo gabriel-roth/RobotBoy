@@ -606,14 +606,14 @@ struct Weaver : Module {
 		tin.resetButton = params[RESET_PARAM].getValue() > 0.5f;
 		tin.resetOnPulse = resetOnPulse;
 		tin.pulsesPerCycle = settings.pulsesPerCycle;
-		tin.resetNow = shot.switching(oneShot);
+		tin.resetNow = shot.turningOff(oneShot);
 		shapes::Timebase::Step step = timebase.process(tin);
 		// From here on a cycle is SPEED's
 		shapes::CycleSpeed::Step sped = speed.process(step.cycle, step.pos, step.reset, step.wrapped);
 		shapes::OneShot::Step played = shot.process(oneShot, idleOutput, sped.t, step.reset, sped.wrapped);
 		sped.t = played.t;
 		sped.wrapped = played.wrapped;
-		if (step.reset) {
+		if (step.reset || played.armed) {
 			engine.reset();
 			if (newLoopOnReset)
 				newLoops();
@@ -622,7 +622,7 @@ struct Weaver : Module {
 		if (sped.wrapped)
 			engine.cycleWrapped();
 		// Reset starts a cycle too, so a waiting algorithm lands there
-		bool cycleStart = sped.wrapped || step.reset;
+		bool cycleStart = sped.wrapped || step.reset || played.armed;
 
 		// A cycle start is worked out on its own sample, so the algorithm
 		// held for it lands there

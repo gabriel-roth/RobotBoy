@@ -290,7 +290,7 @@ struct Skylark : Module {
 		tin.resetOnPulse = resetOnPulse;
 		tin.resetButton = params[RESET_PARAM].getValue() > 0.5f;
 		tin.pulsesPerCycle = settings.pulsesPerCycle;
-		tin.resetNow = shot.switching(oneShot);
+		tin.resetNow = shot.turningOff(oneShot);
 		shapes::Timebase::Step step = timebase.process(tin);
 		// From here on a cycle is SPEED's
 		shapes::CycleSpeed::Step sped = speed.process(step.cycle, step.pos, step.reset, step.wrapped);
@@ -298,7 +298,7 @@ struct Skylark : Module {
 		sped.t = played.t;
 		sped.wrapped = played.wrapped;
 		// Reset starts a cycle too
-		bool cycleStart = sped.wrapped || step.reset || !started;
+		bool cycleStart = sped.wrapped || step.reset || played.armed || !started;
 		started = true;
 
 		// A cycle start is worked out on its own sample, so a shape or

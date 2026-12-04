@@ -8,8 +8,8 @@ enum class IdleOutput { Last, First, Zero };
 
 // "One-shot on Reset": a reset plays one cycle, then the shape stops until
 // the next reset, holding its last or first value or going to 0 V. Turning
-// it on or off should reset the cycle, so on plays a shot at once (or at the
-// pulse a reset waits for).
+// it on puts the shape back at its start, stopped, to wait for a reset;
+// turning it off should reset the cycle, which then runs.
 class OneShot {
 public:
 	struct Step {
@@ -17,40 +17,42 @@ public:
 		bool wrapped;  // a cycle start to act on (never while stopped)
 		bool ended;  // the shot finished this sample
 		bool zero;  // stopped with the outputs at 0 V
+		bool armed;  // turned on this sample: back to the start, stopped
 	};
 
-	// Before the timebase steps: true when this sample turns it on or off
-	bool switching(bool on) const {
-		return applied != on;
+	// Before the timebase steps: true when this sample turns it off
+	bool turningOff(bool on) const {
+		return applied && !on;
 	}
 
 	// Called every sample with SPEED's step and whether a reset came.
 	Step process(bool on, IdleOutput idle, double t, bool reset, bool wrapped) {
-		if (on != applied) {
-			applied = on;
-			stopped = on;
-			stopAt(last, false);
+		bool armed = on && !applied;
+		applied = on;
+		if (armed) {
+			stopped = true;
+			heldFirst = heldLast = 0.0;
+			return {0.0, false, false, idle == IdleOutput::Zero, true};
 		}
+		if (!on)
+			stopped = false;
 		if (reset)
 			stopped = false;
 		else if (on && !stopped && wrapped) {
 			stopped = true;
-			// The cycle that played ends just short of this boundary
-			stopAt(t, true);
-			return {heldAt(idle), false, true, idle == IdleOutput::Zero};
+			stopAt(t);
+			return {heldAt(idle), false, true, idle == IdleOutput::Zero, false};
 		}
 		if (stopped)
-			return {heldAt(idle), false, false, idle == IdleOutput::Zero};
-		last = t;
-		return {t, wrapped, false, false};
+			return {heldAt(idle), false, false, idle == IdleOutput::Zero, false};
+		return {t, wrapped, false, false, false};
 	}
 
 private:
-	// Stopping at a cycle boundary holds the end of the cycle that played;
-	// anywhere else, where it is. First holds that cycle's start.
-	void stopAt(double t, bool atBoundary) {
-		heldFirst = std::floor(t) - (atBoundary ? 1.0 : 0.0);
-		heldLast = atBoundary ? std::floor(t) - 1e-9 : t;
+	// The cycle that played ends just short of the boundary at t
+	void stopAt(double t) {
+		heldFirst = std::floor(t) - 1.0;
+		heldLast = std::floor(t) - 1e-9;
 	}
 
 	double heldAt(IdleOutput idle) const {
@@ -61,7 +63,6 @@ private:
 	bool stopped = false;
 	double heldFirst = 0.0;
 	double heldLast = 0.0;
-	double last = 0.0;
 };
 
 }  // namespace shapes
