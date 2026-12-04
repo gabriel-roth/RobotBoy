@@ -106,10 +106,10 @@ struct MockingbirdChickWidget : ModuleWidget {
 		// Positions match panel-specs/mockingbird-chick.yaml
 		using M = MockingbirdChick;
 		// Beside the title: reset every Select
-		addParam(createParamCentered<TL1105>(mm2px(Vec(48.6, 11.75)), module, M::SELECT_RESET_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(48.6, 11.8)), module, M::SELECT_RESET_PARAM));
 		// Beside the title: all Selects down / up 8
-		addParam(createParamCentered<TL1105>(mm2px(Vec(63.76, 11.75)), module, M::PAGE_DOWN_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(72.46, 11.75)), module, M::PAGE_UP_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(63.58, 11.8)), module, M::PAGE_DOWN_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(72.60, 11.8)), module, M::PAGE_UP_PARAM));
 #ifdef METAMODULE
 		addOnButtons(this, module, std::make_integer_sequence<int, chick::kChannels>());
 #endif
