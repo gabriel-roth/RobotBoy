@@ -5,7 +5,8 @@
 
 // Mockingbird Chick: eight more edit cursors for Mockingbird, each with a
 // Select knob, an Edit knob and CV, and an on/off button. Chicks go to
-// Mockingbird's right; the second Chick to the first's right. Mockingbird
+// Mockingbird's right, each further one to the last's right (up to eight; a
+// ninth is ignored). Mockingbird
 // reads their controls at its control rate and tells each Chick its place in
 // the chain (MockingbirdChick.cpp has the widget).
 
@@ -42,7 +43,7 @@ struct EditKnobWidget : RoundBlackKnob {
 namespace chick {
 
 constexpr int kChannels = 8;
-constexpr int kMaxChicks = 2;
+constexpr int kMaxChicks = 8;
 constexpr int kCursors = kChannels * kMaxChicks;
 // Select's knob: steps 1..kSelectSteps from the Chick's first step
 constexpr int kSelectSteps = 64;
@@ -227,7 +228,7 @@ struct MockingbirdChick : Module {
 			params[selectParam(i)].setValue((float) (i + 1));
 	}
 
-	// The step channel i's Select picks: plus 8 on the second Chick while attached
+	// The step channel i's Select picks: plus 8 per Chick before this one while attached
 	int selectedStep(int i) {
 		int step = clamp((int) std::lround(params[selectParam(i)].getValue()), 1, chick::kSelectSteps);
 		if (active)

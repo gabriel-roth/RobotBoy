@@ -65,7 +65,7 @@
 
 ## Chick
 
-**Chick** is an expander that adds eight more edit cursors. Place up to two Chicks directly to Mockingbird’s right to connect.
+**Chick** is an expander that adds eight more edit cursors. Place up to eight Chicks directly to Mockingbird’s right, side by side, to connect.
 
 <img src="screenshots/MockingbirdChick.png" alt="Mockingbird Chick module" height="500">
 
@@ -75,13 +75,13 @@ Each of Chick's eight rows is one channel:
 
 - **ON:** turns the channel's edit cursor on or off.
 - **Readout:** the step the channel's SELECT picks, in the channel's color; dimmed while the channel is off, the step is past the end of the sequence, or the Chick isn't connected.
-- **SELECT:** pick a step for editing. The first Chick lets you choose steps 1 to 64; the second offers steps 9 to 72. By default, they pick 1-8 and 9-16, so you can ignore the SELECT knobs for a sequence of up to 16 steps. 
+- **SELECT:** pick a step for editing. Each Chick's range starts 8 steps after the one before it: the first Chick picks steps 1 to 64, the second 9 to 72, and so on. By default, they pick 1-8, 9-16 and so on, so with enough Chicks you can ignore the SELECT knobs. 
 - **EDIT:** sets the channel’s step to wherever the knob points, using Mockingbird’s **Edit mode** and **Range**. Unlike Mockingbird’s EDIT, it doesn’t wait to pass through the step’s value: the knob moves by itself to show its step’s value whenever the step changes in any other way (a new SELECT, the 8 buttons, Mockingbird’s EDIT, a recording, SHIFT, Undo). With CV patched, the knob stays where you put it. On MetaModule the knob never moves by itself.
 - **CV:** Edit CV, as on Mockingbird, scaled by the knob beside the jack (0–100%, default 100%).
 
-Each channel has a color, and each channel’s selected step shows on Mockingbird’s display in that color. If two Chicks are connected, the first Chick's color displays on the top half of the step, and the second Chick's color displays on the bottom half. 
+Each channel has a color, and each channel’s selected step shows on Mockingbird’s display in that color. With more than one Chick, the display also shows which Chick edits each step: a run of four or more steps edited by the same Chick gets a bracket under the plot with the Chick's number, and any other step shows the Chick's number by its column.
 
-Note that only one edit channel can control a step. If two or more cursors have the same step selected, the first one gets precedence: the first Chick, starting with channel 1 and moving down to channel 8, then the second Chick in the same order, then the EDIT knob on Mockingbird. Only the channel color for the channel that's actively editing the step is displayed on the step. 
+Note that only one edit channel can control a step. If two or more cursors have the same step selected, the first one gets precedence: the first Chick, starting with channel 1 and moving down to channel 8, then the second Chick in the same order, and so on, then the EDIT knob on Mockingbird. Only the channel color for the channel that's actively editing the step is displayed on the step. 
 
 Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#settings)).
 
@@ -98,7 +98,7 @@ Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#s
 - **Stop at loop:** stops recording when the first loop is found (default off).
 - **Edit mode:** **Continuous** (any value), **Chromatic** (semitones, default) or **Matching** (only values already in the sequence).
 - **Range:** the span of the EDIT knob, and of every Chick's Edit knobs, in Continuous and Chromatic: ±5 V, ±10 V (default), 0–5 V or 0–10 V.
-- **Color-blind mode:** labels the edited columns on the display: E for the step selected on Mockingbird, the channel number for a step selected by a Chick (underlined for the second Chick). Applies to every Mockingbird and is saved between patches (default off).
+- **Color-blind mode:** labels the edited columns on the display: E for the step selected on Mockingbird, the channel number for a step selected by a Chick. A Chick number by a column is then underlined, to tell it from the channel number. Applies to every Mockingbird and is saved between patches (default off).
 - **Rescale display on note changes:** on (default), the display’s scale follows the sequence’s values, changing only when an edit leaves it or the values shrink well inside it. Off, the scale is fixed to the Range setting. 
 - **Undo loop trim:** rebuilds the sequence from the whole recording. Edits since the recording are lost.
 - **Rebuild without grid:** rebuilds the sequence as one step per detected change, without the inferred clock. Edits since the recording are lost.

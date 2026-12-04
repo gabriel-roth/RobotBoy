@@ -38,6 +38,8 @@ bool mockingbirdColorBlind = false;
 // How much the display's scale sticks while values change (shapes::stickyRange's
 // slack; 1 would rescale at every change)
 static constexpr float kScaleSlack = 1.5f;
+// Mockingbird's display: a run of this many steps edited by one Chick gets a bracket
+static constexpr int kRunSteps = 4;
 
 // Mockingbird: records stepped CV and plays it back as an editable step
 // sequencer.
@@ -1282,7 +1284,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		return !notTurned && !cvChanged;
 	}
 
-	// The step a Chick channel picks: Select plus 8 for the second Chick;
+	// The step a Chick channel picks: Select plus 8 per Chick before its own;
 	// -1 when off or past the end
 	int chickStep(int i) {
 		MockingbirdChick* ch = chicks[i / chick::kChannels];
@@ -1392,7 +1394,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		}
 
 		// Who edits each step: the first cursor on it, in order the first Chick's
-		// channels 1-8, the second Chick's, then Mockingbird's own (so a Chick's
+		// channels 1-8, the second Chick's and so on, then Mockingbird's own (so a Chick's
 		// channel 1 still works at its default step 1, where SELECT starts)
 		std::fill(owner, owner + s.count, (int8_t) -1);
 		for (int i = 0; i < chick::kCursors; i++) {
@@ -2242,7 +2244,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 		const float pad = mm2px(2.f);
 		const float headerY = mm2px(4.6f), readoutY = mm2px(4.6f + 3.4f * kText);
 		const float gx = pad, gy = readoutY + mm2px(1.8f), gw = box.size.x - 2 * pad;
-		const float gh = box.size.y - mm2px(8.f) - gy;
+		float gh = box.size.y - mm2px(8.f) - gy;
 
 		// While recording, the newest events and their own range; else the sequence, a page at a time
 		bool rec = s.recording;
@@ -2277,11 +2279,46 @@ struct MockingbirdDisplay : shapeui::Screen {
 				haveShownRange = true;
 			}
 		}
+		// The Chick cursor that edits each step shown (cursorSteps holds only
+		// the steps a cursor owns, so there's one at most)
+		int chicks = rec ? 0 : clamp(s.chickCount, 0, chick::kMaxChicks);
+		int ownedBy[shapes::kViewSteps];
+		std::fill(ownedBy, ownedBy + shapes::kViewSteps, -1);
+		for (int i = 0; i < chicks * chick::kChannels; i++) {
+			int j = s.cursorSteps[i] - first;
+			if (j >= 0 && j < shown)
+				ownedBy[j] = i;
+		}
 		// A Chick channel on the selected step edits it, so only its color shows there
-		bool selOwnedByChick = false;
-		for (int i = 0; !rec && i < clamp(s.chickCount, 0, chick::kMaxChicks) * chick::kChannels; i++)
-			if (s.cursorSteps[i] == sel)
-				selOwnedByChick = true;
+		bool selOwnedByChick = !rec && sel >= first && sel < first + shown && ownedBy[sel - first] >= 0;
+		// With more than one Chick, which one edits a step: a run of kRunSteps or
+		// more steps edited by one Chick gets a bracket under the plot with its
+		// number; any other step it edits, its number by the column
+		struct Run {
+			int chick, from, to;
+		};
+		Run runs[shapes::kViewSteps / kRunSteps];
+		int runCount = 0;
+		bool inRun[shapes::kViewSteps] = {};
+		for (int j = 0; chicks > 1 && j < shown;) {
+			if (ownedBy[j] < 0) {
+				j++;
+				continue;
+			}
+			int k = ownedBy[j] / chick::kChannels, end = j;
+			while (end + 1 < shown && ownedBy[end + 1] >= 0 && ownedBy[end + 1] / chick::kChannels == k)
+				end++;
+			if (end - j + 1 >= kRunSteps && runCount < (int) (sizeof(runs) / sizeof(runs[0]))) {
+				runs[runCount++] = {k, j, end};
+				std::fill(inRun + j, inRun + end + 1, true);
+			}
+			j = end + 1;
+		}
+		// The brackets take a row from the plot's foot
+		const float bracketPx = mm2px(2.8f * kText);
+		if (runCount > 0)
+			gh -= bracketPx + mm2px(0.6f);
+		const float bracketY = gy + gh + mm2px(0.3f) + 0.5f * bracketPx;
 		float span = r.hi - r.lo;
 		auto yOf = [&](float v) {
 			if (!std::isfinite(v))
@@ -2364,7 +2401,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 			for (int pass = 0; pass < 2; pass++) {
 				nvgBeginPath(vg);
 				for (int i = 0; i < shown; i++)
-					if (first + i != sel && (first + i < length) == (pass == 0))
+					if (first + i != sel && ownedBy[i] < 0 && (first + i < length) == (pass == 0))
 						column(i);
 				nvgFillColor(vg, shapeui::screenColor(pass == 0 ? blue : nvgTransRGBAf(blue, 0.3f)));
 				nvgFill(vg);
@@ -2378,26 +2415,14 @@ struct MockingbirdDisplay : shapeui::Screen {
 				nvgFill(vg);
 			}
 
-			// Chick cursors in their channel's color: the whole column with one
-			// Chick; with two, the first's the top half and the second's the bottom
-			int chicks = clamp(s.chickCount, 0, chick::kMaxChicks);
-			for (int i = 0; i < chicks * chick::kChannels; i++) {
-				int step = s.cursorSteps[i];
-				if (step < first || step >= first + shown)
+			// Chick cursors: the whole column in the channel's color
+			for (int j = 0; j < shown; j++) {
+				if (ownedBy[j] < 0)
 					continue;
-				float top, bottom;
-				columnSpan(step - first, top, bottom);
-				if (chicks > 1) {
-					float mid = 0.5f * (top + bottom);
-					if (i < chick::kChannels)
-						bottom = mid;
-					else
-						top = mid;
-				}
-				NVGcolor c = chick::color(i % chick::kChannels);
+				NVGcolor c = chick::color(ownedBy[j] % chick::kChannels);
 				nvgBeginPath(vg);
-				nvgRect(vg, x0 + slotW * (step - first + 0.5f) - 0.5f * colW, top, colW, bottom - top);
-				nvgFillColor(vg, shapeui::screenColor(step < length ? c : nvgTransRGBAf(c, 0.45f)));
+				column(j);
+				nvgFillColor(vg, shapeui::screenColor(first + j < length ? c : nvgTransRGBAf(c, 0.45f)));
 				nvgFill(vg);
 			}
 		}
@@ -2416,7 +2441,9 @@ struct MockingbirdDisplay : shapeui::Screen {
 		// Playhead: a small marker under the playing column
 		int play = s.playhead - first;
 		if (plot && !rec && count > 0 && play >= 0 && play < shown) {
-			float cx = x0 + slotW * (play + 0.5f), ty = gy + gh + mm2px(0.6f), w = mm2px(0.9f);
+			// Under the brackets when there are any
+			float cx = x0 + slotW * (play + 0.5f), w = mm2px(0.9f);
+			float ty = runCount > 0 ? bracketY + 0.5f * bracketPx + mm2px(0.4f) : gy + gh + mm2px(0.6f);
 			nvgBeginPath(vg);
 			nvgMoveTo(vg, cx, ty);
 			nvgLineTo(vg, cx + w, ty + mm2px(1.2f));
@@ -2432,17 +2459,18 @@ struct MockingbirdDisplay : shapeui::Screen {
 			return;
 		nvgFontFaceId(vg, font->handle);
 
-		// Color-blind mode: who edits each column, as text by the 0 line on the
-		// side away from the column. E for EDIT's step, the channel number for a
-		// Chick's cursor, in its color (the second Chick's underlined); more than
-		// one stacks away from the line.
+		// Who edits each column, as text by the 0 line on the side away from the
+		// column, in its color: with more than one Chick, the Chick's number
+		// where no bracket says it; in color-blind mode also E for EDIT's step
+		// and the channel number for a Chick's (the Chick's number then
+		// underlined, to tell the two apart). More than one stacks away from the line.
 		// With no room there (the line at the plot's edge) they go inside the
 		// column in the screen's color, or past its end if it's too short.
-		if (module && module->colorBlindOn() && plot && !rec && count > 0) {
+		bool colorBlind = module && module->colorBlindOn();
+		if ((colorBlind || chicks > 1) && plot && !rec && count > 0) {
 			const float labelPx = mm2px(2.2f * kText), lh = labelPx, gap = mm2px(0.4f);
 			shapeui::fontSize(vg, labelPx);
 			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-			int chicks = clamp(s.chickCount, 0, chick::kMaxChicks);
 			for (int j = 0; j < shown; j++) {
 				int step = first + j;
 				struct Label {
@@ -2450,13 +2478,17 @@ struct MockingbirdDisplay : shapeui::Screen {
 					NVGcolor color;
 					bool underline;
 				};
-				Label labels[1 + chick::kCursors];
+				Label labels[3];
 				int n = 0;
-				if (step == sel && !selOwnedByChick)
+				if (colorBlind && step == sel && !selOwnedByChick)
 					labels[n++] = {"E", white, false};
-				for (int i = 0; i < chicks * chick::kChannels; i++)
-					if (s.cursorSteps[i] == step)
-						labels[n++] = {string::f("%d", i % chick::kChannels + 1), chick::color(i % chick::kChannels), i >= chick::kChannels};
+				if (int i = ownedBy[j]; i >= 0) {
+					NVGcolor c = chick::color(i % chick::kChannels);
+					if (colorBlind)
+						labels[n++] = {string::f("%d", i % chick::kChannels + 1), c, false};
+					if (chicks > 1 && !inRun[j])
+						labels[n++] = {string::f("%d", i / chick::kChannels + 1), c, colorBlind};
+				}
 				if (n == 0)
 					continue;
 				float top, bottom;
@@ -2498,6 +2530,35 @@ struct MockingbirdDisplay : shapeui::Screen {
 						nvgStroke(vg);
 					}
 				}
+			}
+		}
+
+		// The brackets: a line under the run's columns, ends turned up, with
+		// the Chick's number in a gap in the middle
+		if (runCount > 0 && plot) {
+			shapeui::fontSize(vg, bracketPx);
+			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+			float inset = 0.5f * (slotW - colW), tick = mm2px(0.6f);
+			for (int k = 0; k < runCount; k++) {
+				const Run& run = runs[k];
+				float a = x0 + slotW * run.from + inset, z = x0 + slotW * (run.to + 1) - inset, m = 0.5f * (a + z);
+				std::string num = string::f("%d", run.chick + 1);
+				float b[4];
+				nvgTextBounds(vg, m, bracketY, num.c_str(), nullptr, b);
+				float g = 0.5f * (b[2] - b[0]) + mm2px(0.6f);
+				float alpha = first + run.from < length ? 1.f : 0.45f;
+				nvgBeginPath(vg);
+				nvgMoveTo(vg, a, bracketY - tick);
+				nvgLineTo(vg, a, bracketY);
+				nvgLineTo(vg, m - g, bracketY);
+				nvgMoveTo(vg, m + g, bracketY);
+				nvgLineTo(vg, z, bracketY);
+				nvgLineTo(vg, z, bracketY - tick);
+				nvgStrokeWidth(vg, mm2px(0.2f));
+				nvgStrokeColor(vg, shapeui::screenColor(nvgTransRGBAf(shapeui::mutedColor(), alpha)));
+				nvgStroke(vg);
+				nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(shapeui::inkColor(), alpha)));
+				nvgText(vg, m, bracketY, num.c_str(), nullptr);
 			}
 		}
 
