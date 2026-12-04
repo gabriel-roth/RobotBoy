@@ -1,6 +1,7 @@
 #include "plugin.hpp"
 #include "ShapeGenerator.hpp"
 #include "shapes/CycleSpeed.hpp"
+#include "shapes/OneShot.hpp"
 #include "shapes/OutputStage.hpp"
 #include "shapes/Recipes.hpp"
 #include "shapes/SkylarkEngine.hpp"
@@ -145,11 +146,14 @@ struct Skylark : Module {
 	// With a clock, RESET waits for the next pulse; off, it acts at once and
 	// the cycle keeps that offset from the clock
 	bool resetOnPulse = true;
+	// A reset plays one cycle, which then holds at its end
+	bool oneShot = false;
 	int heldShape = 0;
 	int chosenShape = 0;  // SHAPE with its CV, before any wait for the cycle end
 
 	shapes::Timebase timebase;
 	shapes::CycleSpeed speed;
+	shapes::OneShot shot;
 	shapes::SkylarkEngine engine;
 	shapes::Slew slew;
 	shapes::Trigger eoc;
@@ -236,6 +240,7 @@ struct Skylark : Module {
 		shapeAtCycleEnd = false;
 		speedAtCycleEnd = true;
 		resetOnPulse = true;
+		oneShot = false;
 		timebase.setClockOffset(0.0);
 	}
 
@@ -285,6 +290,9 @@ struct Skylark : Module {
 		shapes::Timebase::Step step = timebase.process(tin);
 		// From here on a cycle is SPEED's
 		shapes::CycleSpeed::Step sped = speed.process(step.cycle, step.pos, step.reset, step.wrapped);
+		shapes::OneShot::Step played = shot.process(oneShot, sped.t, step.reset, sped.wrapped);
+		sped.t = played.t;
+		sped.wrapped = played.wrapped;
 		// Reset starts a cycle too
 		bool cycleStart = sped.wrapped || step.reset || !started;
 		started = true;
@@ -300,7 +308,7 @@ struct Skylark : Module {
 		float out = (float) shapes::sanitize(volts, 0.0);
 		lastOut = out;
 		outputs[MAIN_OUTPUT].setVoltage(out);
-		if (sped.wrapped)
+		if (sped.wrapped || played.ended)
 			eoc.fire();
 		outputs[EOC_OUTPUT].setVoltage(eoc.process(args.sampleTime));
 
@@ -392,6 +400,7 @@ struct Skylark : Module {
 		json_object_set_new(rootJ, "shapeAtCycleEnd", json_boolean(shapeAtCycleEnd));
 		json_object_set_new(rootJ, "speedAtCycleEnd", json_boolean(speedAtCycleEnd));
 		json_object_set_new(rootJ, "resetOnPulse", json_boolean(resetOnPulse));
+		json_object_set_new(rootJ, "oneShot", json_boolean(oneShot));
 		json_object_set_new(rootJ, "clockOffset", json_real(timebase.clockOffset()));
 		json_object_set_new(rootJ, "speed", json_integer(speed.targetOctaves()));
 		json_object_set_new(rootJ, "shape", json_integer((int) std::round(params[SHAPE_PARAM].getValue())));
@@ -411,6 +420,8 @@ struct Skylark : Module {
 		speedAtCycleEnd = !j || json_is_true(j);
 		j = json_object_get(rootJ, "resetOnPulse");
 		resetOnPulse = !j || json_is_true(j);
+		j = json_object_get(rootJ, "oneShot");
+		oneShot = j && json_is_true(j);
 		j = json_object_get(rootJ, "clockOffset");
 		timebase.setClockOffset(j && json_is_number(j) ? json_number_value(j) : 0.0);
 		j = json_object_get(rootJ, "speed");
@@ -627,6 +638,11 @@ struct SkylarkWidget : ModuleWidget {
 			[=]() { return module->resetOnPulse ? 0 : 1; },
 			[=](int i) {
 				withMenuUndo(module, "set reset timing", [=]() { module->resetOnPulse = i == 0; });
+			}));
+		menu->addChild(createBoolMenuItem("One-shot on Reset", "",
+			[=]() { return module->oneShot; },
+			[=](bool on) {
+				withMenuUndo(module, "set one-shot on reset", [=]() { module->oneShot = on; });
 			}));
 	}
 };

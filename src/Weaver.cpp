@@ -3,6 +3,7 @@
 #include "ShapeGenerator.hpp"
 #include "shapes/Combine.hpp"
 #include "shapes/CycleSpeed.hpp"
+#include "shapes/OneShot.hpp"
 #include "shapes/OutputStage.hpp"
 #include "shapes/ScreenMessage.hpp"
 #include "shapes/Timebase.hpp"
@@ -267,6 +268,9 @@ struct Weaver : Module {
 	uint32_t loopSeeds[3] = {};
 	// A reset also makes new loop patterns
 	bool newLoopOnReset = true;
+	// A reset plays one cycle, which then holds at its end
+	bool oneShot = false;
+	shapes::OneShot shot;
 	// A new algorithm waits for the end of the cycle
 	bool algorithmAtCycleEnd = false;
 	// A new ratio waits for a cycle start where it stays lined up with the
@@ -437,6 +441,7 @@ struct Weaver : Module {
 		resetOnPulse = true;
 		timebase.setClockOffset(0.0);
 		newLoopOnReset = true;
+		oneShot = false;
 		hideZeroLevelTraces = false;
 	}
 
@@ -600,6 +605,9 @@ struct Weaver : Module {
 		shapes::Timebase::Step step = timebase.process(tin);
 		// From here on a cycle is SPEED's
 		shapes::CycleSpeed::Step sped = speed.process(step.cycle, step.pos, step.reset, step.wrapped);
+		shapes::OneShot::Step played = shot.process(oneShot, sped.t, step.reset, sped.wrapped);
+		sped.t = played.t;
+		sped.wrapped = played.wrapped;
 		if (step.reset) {
 			engine.reset();
 			if (newLoopOnReset)
@@ -621,7 +629,7 @@ struct Weaver : Module {
 		float out = output(0, ramps[0].next());
 		outputs[MAIN_OUTPUT].setVoltage(out);
 		outputs[INV_OUTPUT].setVoltage((float) shapes::sanitize(shapes::invertVolts(out, settings.range), 0.0));
-		if (sped.wrapped)
+		if (sped.wrapped || played.ended)
 			eoc.fire();
 		outputs[EOC_OUTPUT].setVoltage(eoc.process(args.sampleTime));
 		for (int i = 0; i < 3; i++) {
@@ -819,6 +827,7 @@ struct Weaver : Module {
 			json_array_append_new(seedsJ, json_integer(loopSeeds[i]));
 		json_object_set_new(rootJ, "loopSeeds", seedsJ);
 		json_object_set_new(rootJ, "newLoopOnReset", json_boolean(newLoopOnReset));
+		json_object_set_new(rootJ, "oneShot", json_boolean(oneShot));
 		json_object_set_new(rootJ, "algorithm", json_integer(algorithm));
 		json_object_set_new(rootJ, "algorithmAtCycleEnd", json_boolean(algorithmAtCycleEnd));
 		json_object_set_new(rootJ, "speedRatioAtCycleEnd", json_boolean(speedRatioAtCycleEnd));
@@ -869,6 +878,8 @@ struct Weaver : Module {
 		timebase.setClockOffset(j && json_is_number(j) ? json_number_value(j) : 0.0);
 		j = json_object_get(rootJ, "newLoopOnReset");
 		newLoopOnReset = !j || json_is_true(j);
+		j = json_object_get(rootJ, "oneShot");
+		oneShot = j && json_is_true(j);
 		j = json_object_get(rootJ, "hideZeroLevelTraces");
 		hideZeroLevelTraces = j && json_is_true(j);
 		j = json_object_get(rootJ, "speed");
@@ -1996,6 +2007,11 @@ struct WeaverWidget : ModuleWidget {
 			[=]() { return module->newLoopOnReset; },
 			[=](bool on) {
 				withMenuUndo(module, "set new random loops on reset", [=]() { module->newLoopOnReset = on; });
+			}));
+		menu->addChild(createBoolMenuItem("One-shot on Reset", "",
+			[=]() { return module->oneShot; },
+			[=](bool on) {
+				withMenuUndo(module, "set one-shot on reset", [=]() { module->oneShot = on; });
 			}));
 		menu->addChild(createBoolMenuItem("Hide traces when operator level at 0", "",
 			[=]() { return module->hideZeroLevelTraces; },
