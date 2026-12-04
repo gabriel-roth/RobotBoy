@@ -5,6 +5,13 @@
 # Rows 12.25 apart from 30.0; columns 12.8 apart (the 12 HP layout's 5.9/13.9/26.3/39.1/51.9),
 # shifted 1.1 right so the margins inside the plate match: number ink ~3.6 from the plate's
 # left edge, trimpot edge ~4.6 from its right (round 1, card 02).
+# PAGE (local/panel-rounds/chick-page-round3, 2026-12-04): the plate runs up beside CHICK as a tab
+# (x 44 to the plate's right edge, from the title's cap height at 6.5, down to 21 so its rounded
+# bottom-right corner sits inside the plate). Plate and tab are one opaque fill, #8a9a83 at 55%
+# pre-mixed over #3d3d3d = #677064, with a 2 mm fillet in the inside corner (a plate-colored 2 mm
+# square under a background-colored 4 mm round rect), as on Mockingbird's PLAY L. In the tab:
+# down / up TL1105s 10 apart, centred (51.8 / 61.8, y 11.75), 8 between them, chevrons 4.5 outside
+# (Weaver's preset-down / preset-up glyphs; down left, up right, as on the birds).
 # Regenerate: ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/mockingbird-chick.yaml --out res/MockingbirdChick.svg
 # Widget positions live in src/MockingbirdChick.cpp and must match.
 slug: MockingbirdChick
@@ -14,8 +21,14 @@ theme: {title_color: "#e8e8e8"}
 # Title as Mockingbird's: size 9.5, tracking 2.3, ink flush left at 1.5 (title_fit.py CHICK 9.5 2.3 1.5).
 title: {size: 9.5, tracking: 2.3, x: 21.353, dy: 2.75}
 zones:
-  - {x: 1.5, y: 17.0, w: 68.12, h: 106.0, rx: 2, fill: '#8a9a83', opacity: 0.55}
+  - {x: 1.5, y: 17.0, w: 68.12, h: 106.0, rx: 2, fill: '#677064', opacity: 1.0}
+  - {x: 44.0, y: 6.5, w: 25.62, h: 14.5, rx: 2, fill: '#677064', opacity: 1.0}
+  - {x: 42.0, y: 15.0, w: 2.0, h: 2.0, rx: 0, fill: '#677064', opacity: 1.0}
+  - {x: 40.0, y: 13.0, w: 4.0, h: 4.0, rx: 2.0, fill: '#3d3d3d', opacity: 1.0}
 elements:
+  - {name: PAGE_DOWN_PARAM, widget: TL1105, x: 51.8, y: 11.75}
+  - {text: '8', x: 56.8, y: 12.8}
+  - {name: PAGE_UP_PARAM, widget: TL1105, x: 61.8, y: 11.75}
   - {text: 'ON', x: 15.0, y: 22.6}
   - {text: 'SELECT', x: 27.4, y: 22.6}
   - {text: 'EDIT', x: 40.2, y: 22.6}
@@ -68,3 +81,6 @@ elements:
   - {name: EDIT7_PARAM, x: 40.2, y: 115.750}
   - {name: EDIT7_INPUT, x: 53.0, y: 115.750}
   - {name: ATTEN7_PARAM, widget: Trimpot, x: 62.0, y: 115.750}
+glyphs:
+  - {src: glyphs/weaver/preset-down.svg, at: [47.3, 11.75]}
+  - {src: glyphs/weaver/preset-up.svg, at: [66.3, 11.75]}

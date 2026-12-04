@@ -85,6 +85,9 @@ struct MockingbirdChick : Module {
 		ENUMS(ON_PARAM, chick::kChannels),
 		// Last, so patches saved before it keep their params
 		ENUMS(ATTEN_PARAM, chick::kChannels),
+		// After ATTEN for the same reason
+		PAGE_DOWN_PARAM,
+		PAGE_UP_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -114,6 +117,7 @@ struct MockingbirdChick : Module {
 	std::atomic<float> typedVolts[chick::kChannels];
 
 	int lightCount = 0;
+	dsp::BooleanTrigger pageDown, pageUp;
 	int seenBeat = 0;
 	int staleSamples = 0;
 	bool active = false;
@@ -199,6 +203,18 @@ struct MockingbirdChick : Module {
 			configInput(EDIT_INPUT + i, "Edit " + n + " CV");
 			configParam(ATTEN_PARAM + i, 0.f, 1.f, 1.f, "Edit " + n + " CV amount", "%", 0.f, 100.f)->randomizeEnabled = false;
 		}
+		configButton(PAGE_DOWN_PARAM, "All Selects down 8");
+		configButton(PAGE_UP_PARAM, "All Selects up 8");
+	}
+
+	// Every channel's Select moves 8 steps, wrapping within 1-64 so the
+	// channels keep their spacing (64 is eight pages of 8)
+	void page(int dir) {
+		for (int i = 0; i < chick::kChannels; i++) {
+			int sel = clamp((int) std::lround(params[SELECT_PARAM + i].getValue()), 1, chick::kSelectSteps);
+			int moved = ((sel - 1 + dir * chick::kChannels) % chick::kSelectSteps + chick::kSelectSteps) % chick::kSelectSteps + 1;
+			params[SELECT_PARAM + i].setValue((float) moved);
+		}
 	}
 
 	void flagAll() {
@@ -232,6 +248,11 @@ struct MockingbirdChick : Module {
 		else if (staleSamples < 4096)
 			staleSamples++;
 		active = staleSamples < 1024 && place.load(std::memory_order_relaxed) >= 0;
+
+		if (pageDown.process(params[PAGE_DOWN_PARAM].getValue() > 0.5f))
+			page(-1);
+		if (pageUp.process(params[PAGE_UP_PARAM].getValue() > 0.5f))
+			page(1);
 
 		if (++lightCount < 64)
 			return;

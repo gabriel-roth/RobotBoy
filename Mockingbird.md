@@ -69,6 +69,8 @@
 
 <img src="screenshots/MockingbirdChick.png" alt="Mockingbird Chick module" height="500">
 
+The two buttons beside the title move every channel's SELECT down or up 8 steps, wrapping around between 1 and 64.
+
 Each of Chick's eight rows is one channel:
 
 - **ON:** turns the channel's edit cursor on or off.

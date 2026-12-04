@@ -56,7 +56,7 @@ static void addOnButtons(ModuleWidget* w, Module* module, std::integer_sequence<
 }
 #endif
 
-// The panel: eight rows of ON, SELECT, EDIT, EDIT CV and its amount
+// The panel: down / up 8 beside the title, then eight rows of ON, SELECT, EDIT, EDIT CV and its amount
 struct MockingbirdChickWidget : ModuleWidget {
 	MockingbirdChickWidget(MockingbirdChick* module) {
 		setModule(module);
@@ -69,6 +69,9 @@ struct MockingbirdChickWidget : ModuleWidget {
 
 		// Positions match panel-specs/mockingbird-chick.yaml
 		using M = MockingbirdChick;
+		// Beside the title: all Selects down / up 8
+		addParam(createParamCentered<TL1105>(mm2px(Vec(51.8, 11.75)), module, M::PAGE_DOWN_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(61.8, 11.75)), module, M::PAGE_UP_PARAM));
 #ifdef METAMODULE
 		addOnButtons(this, module, std::make_integer_sequence<int, chick::kChannels>());
 #endif
