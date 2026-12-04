@@ -18,6 +18,7 @@
 	* To change a note, pick it with **SELECT**, then turn **EDIT** through the note’s current value and on to the new one. 
 	* **SHIFT** moves the pattern left or right.
 	* **LENGTH** shortens the sequence.
+	* **STEP TRIG** turns the trigger on the selected step off or on.
 5. Press **SAVE** to keep the sequence for future use.
 
 ---
@@ -38,7 +39,7 @@
 - **TRIGGER:** with a cable, records one step per trigger and clocks playback.
 - **RECORD:** the button or a gate starts recording a new sequence, up to 256 steps, replacing the current one; press again to stop (see [**Settings**](#settings)).
 - **SEQUENCE:**
-    - **SAVE** (the center button)**:** saves the steps up to LENGTH, with their timing, to the current folder. Direction, TEMPO, and settings are not saved. If a file already holds the same steps, nothing is written.
+    - **SAVE** (the center button)**:** saves the steps up to LENGTH, with their timing and trigger settings, to the current folder. Direction, TEMPO, and settings are not saved. If a file already holds the same steps, nothing is written.
     - **‹ ›:** load the previous or next file in the current folder.
     - **Red button:** Two presses delete the saved file that matches the current sequence. The sequence itself stays in the live sequencer.
 
@@ -47,18 +48,19 @@
 - **RESET:** the button or a trigger sets the sequencer back to step 1. With TRIGGER patched, resets wait for the next trigger.
 - **DIRECTION:** steps through Forward (green), Ping-pong (yellow), Random (white) and Reverse (blue). 
 - **LENGTH:** plays only the first part of the sequence, from 1 step to all of them. 
-- **DOUBLE:** duplicates the steps up to LENGTH, so the sequence becomes twice as long, then sets LENGTH to full. 
 - **SHIFT ‹ ›:** rotates the sequence one step left or right. Use it to set step 1 to the point where you hear the loop begin.
+- **DOUBLE:** duplicates the steps up to LENGTH, so the sequence becomes twice as long, then sets LENGTH to full. 
 - **TEMPO:** 20–300 BPM, default 120. With **Use internal clock**, the clock rate (see **Steps per bar**). With **Detect steps automatically**, scales the recorded rhythm: a detected recording sets TEMPO to its own tempo, so it first plays at the recorded rate. No effect with TRIGGER patched.
 
 ### EDIT
 
 - **SELECT:** picks the step to edit, across the whole sequence.
 - **EDIT:** sets the selected step’s value, according to the Edit mode set in the context menu (see [**Settings**](#settings)). EDIT takes over a step only once it passes through the step’s current value, so a step never jumps to where the knob happens to be; after a new SELECT, a recording or any other change to the step, turn EDIT through the value again.
+- **STEP TRIG:** turns the selected step's trigger off, or back on. A step with its trigger off sends no pulse from TRIGGER out, but OUT still changes to its value. After the first press, the display shows a dot under each step, filled where the trigger is on and hollow where it's off, until the next recording.
 
 ### OUT
 
-- **TRIGGER:** outputs a trigger at each step.
+- **TRIGGER:** outputs a trigger at each step, except steps whose trigger is off (see **STEP TRIG**).
 - **OUT:** the current step’s value.
 
 ---
