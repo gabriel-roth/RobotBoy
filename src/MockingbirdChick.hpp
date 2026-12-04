@@ -88,6 +88,7 @@ struct MockingbirdChick : Module {
 		// After ATTEN for the same reason
 		PAGE_DOWN_PARAM,
 		PAGE_UP_PARAM,
+		SELECT_RESET_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -117,7 +118,7 @@ struct MockingbirdChick : Module {
 	std::atomic<float> typedVolts[chick::kChannels];
 
 	int lightCount = 0;
-	dsp::BooleanTrigger pageDown, pageUp;
+	dsp::BooleanTrigger pageDown, pageUp, selectReset;
 	int seenBeat = 0;
 	int staleSamples = 0;
 	bool active = false;
@@ -205,6 +206,21 @@ struct MockingbirdChick : Module {
 		}
 		configButton(PAGE_DOWN_PARAM, "All Selects down 8");
 		configButton(PAGE_UP_PARAM, "All Selects up 8");
+		configButton(SELECT_RESET_PARAM, "Reset all Selects");
+	}
+
+	// Every channel's Select back to its default, the channel number
+	void resetSelects() {
+		for (int i = 0; i < chick::kChannels; i++)
+			params[SELECT_PARAM + i].setValue((float) (i + 1));
+	}
+
+	// The step channel i's Select picks: plus 8 on the second Chick while attached
+	int selectedStep(int i) {
+		int step = clamp((int) std::lround(params[SELECT_PARAM + i].getValue()), 1, chick::kSelectSteps);
+		if (active)
+			step += chick::kChannels * std::max(place.load(std::memory_order_relaxed), 0);
+		return step;
 	}
 
 	// Every channel's Select moves 8 steps, wrapping within 1-64 so the
@@ -253,6 +269,8 @@ struct MockingbirdChick : Module {
 			page(-1);
 		if (pageUp.process(params[PAGE_UP_PARAM].getValue() > 0.5f))
 			page(1);
+		if (selectReset.process(params[SELECT_RESET_PARAM].getValue() > 0.5f))
+			resetSelects();
 
 		if (++lightCount < 64)
 			return;

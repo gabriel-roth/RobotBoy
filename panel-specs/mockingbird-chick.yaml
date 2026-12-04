@@ -1,86 +1,111 @@
-# Mockingbird Chick (eight more edit cursors for Mockingbird). 14 HP.
+# Mockingbird Chick (eight more edit cursors for Mockingbird). 16 HP.
 # One sage EDIT plate (Mockingbird's EDIT color, #8a9a83 at 55%). Column headings at the top,
-# eight rows: channel number, ON (lit latch bezel, the channel's color), SELECT (snap knob),
-# EDIT knob, EDIT CV and its attenuator (Trimpot, 9.0 right of the jack: 4.015 + 3.025 + ~2 gap).
-# Rows 12.25 apart from 30.0; columns 12.8 apart (the 12 HP layout's 5.9/13.9/26.3/39.1/51.9),
-# shifted 1.1 right so the margins inside the plate match: number ink ~3.6 from the plate's
-# left edge, trimpot edge ~4.6 from its right (round 1, card 02).
-# PAGE (local/panel-rounds/chick-page-round3, 2026-12-04): the plate runs up beside CHICK as a tab
-# (x 44 to the plate's right edge, from the title's cap height at 6.5, down to 21 so its rounded
+# eight rows: channel number, ON (lit latch bezel, the channel's color), a step readout, SELECT
+# (snap knob), EDIT knob, EDIT CV and its attenuator (Trimpot, 9.0 right of the jack: 4.015 +
+# 3.025 + ~2 gap). Rows 12.25 apart from 30.0; columns 12.8 apart (the 12 HP layout's
+# 5.9/13.9/26.3/39.1/51.9), shifted 1.1 right so the margins inside the plate match: number ink
+# ~3.6 from the plate's left edge, trimpot edge ~4.6 from its right (round 1, card 02).
+# READOUTS (local/panel-rounds/chick-readout-round1, card 01, 2026-12-04): 16 HP for an 8 x 5.6
+# readout per row (two digits: steps up to 72), square corners inside the plate, centred between
+# ON's bezel and SELECT's knob (25.68); SELECT onward moved 10.16 right. The black is panel art
+# under the widget, as Mockingbird's display.
+# TAB (chick-page-round3, chick-reset-round6): the plate runs up beside CHICK as a tab (x 44 to
+# the plate's right edge, from the title's cap height at 6.5, down to 21 so its rounded
 # bottom-right corner sits inside the plate). Plate and tab are one opaque fill, #8a9a83 at 55%
 # pre-mixed over #3d3d3d = #677064, with a 2 mm fillet in the inside corner (a plate-colored 2 mm
-# square under a background-colored 4 mm round rect), as on Mockingbird's PLAY L. In the tab:
-# down / up TL1105s 10 apart, centred (51.8 / 61.8, y 11.75), 8 between them, chevrons 4.5 outside
-# (Weaver's preset-down / preset-up glyphs; down left, up right, as on the birds).
+# square under a background-colored 4 mm round rect), as on Mockingbird's PLAY L. In the tab, all
+# TL1105s on y 11.75: RESET (48.6, 2.0 in from the tab's edge) with its arrow 4.8 right (53.4;
+# Lucide's rotate-ccw, glyphs/chick/reset-circle.svg, at 1.3x); then down / 8 / up, 8.7 apart
+# (the birds' spacing) and right-aligned (63.76 / 68.11 / 72.46), chevrons 4.5 outside (Weaver's
+# preset-down / preset-up glyphs; down left, up right, as on the birds).
 # Regenerate: ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/mockingbird-chick.yaml --out res/MockingbirdChick.svg
+# MetaModule faceplate: SvgToPng.py --layer panel from that SVG into metamodule/assets/.
 # Widget positions live in src/MockingbirdChick.cpp and must match.
 slug: MockingbirdChick
 name: CHICK
-hp: 14
+hp: 16
 theme: {title_color: "#e8e8e8"}
 # Title as Mockingbird's: size 9.5, tracking 2.3, ink flush left at 1.5 (title_fit.py CHICK 9.5 2.3 1.5).
 title: {size: 9.5, tracking: 2.3, x: 21.353, dy: 2.75}
 zones:
-  - {x: 1.5, y: 17.0, w: 68.12, h: 106.0, rx: 2, fill: '#677064', opacity: 1.0}
-  - {x: 44.0, y: 6.5, w: 25.62, h: 14.5, rx: 2, fill: '#677064', opacity: 1.0}
+  - {x: 1.5, y: 17.0, w: 78.28, h: 106.0, rx: 2, fill: '#677064', opacity: 1.0}
+  - {x: 44.0, y: 6.5, w: 35.78, h: 14.5, rx: 2, fill: '#677064', opacity: 1.0}
   - {x: 42.0, y: 15.0, w: 2.0, h: 2.0, rx: 0, fill: '#677064', opacity: 1.0}
   - {x: 40.0, y: 13.0, w: 4.0, h: 4.0, rx: 2.0, fill: '#3d3d3d', opacity: 1.0}
+  - {x: 21.68, y: 27.200, w: 8.0, h: 5.6, rx: 0, fill: '#0c0e10', opacity: 1.0}
+  - {x: 21.68, y: 39.450, w: 8.0, h: 5.6, rx: 0, fill: '#0c0e10', opacity: 1.0}
+  - {x: 21.68, y: 51.700, w: 8.0, h: 5.6, rx: 0, fill: '#0c0e10', opacity: 1.0}
+  - {x: 21.68, y: 63.950, w: 8.0, h: 5.6, rx: 0, fill: '#0c0e10', opacity: 1.0}
+  - {x: 21.68, y: 76.200, w: 8.0, h: 5.6, rx: 0, fill: '#0c0e10', opacity: 1.0}
+  - {x: 21.68, y: 88.450, w: 8.0, h: 5.6, rx: 0, fill: '#0c0e10', opacity: 1.0}
+  - {x: 21.68, y: 100.700, w: 8.0, h: 5.6, rx: 0, fill: '#0c0e10', opacity: 1.0}
+  - {x: 21.68, y: 112.950, w: 8.0, h: 5.6, rx: 0, fill: '#0c0e10', opacity: 1.0}
 elements:
-  - {name: PAGE_DOWN_PARAM, widget: TL1105, x: 51.8, y: 11.75}
-  - {text: '8', x: 56.8, y: 12.8}
-  - {name: PAGE_UP_PARAM, widget: TL1105, x: 61.8, y: 11.75}
+  - {name: SELECT_RESET_PARAM, widget: TL1105, x: 48.6, y: 11.75}
+  - {name: PAGE_DOWN_PARAM, widget: TL1105, x: 63.76, y: 11.75}
+  - {text: '8', x: 68.11, y: 12.8}
+  - {name: PAGE_UP_PARAM, widget: TL1105, x: 72.46, y: 11.75}
   - {text: 'ON', x: 15.0, y: 22.6}
-  - {text: 'SELECT', x: 27.4, y: 22.6}
-  - {text: 'EDIT', x: 40.2, y: 22.6}
-  - {text: 'CV', x: 53.0, y: 22.6}
+  - {text: 'SELECT', x: 37.56, y: 22.6}
+  - {text: 'EDIT', x: 50.36, y: 22.6}
+  - {text: 'CV', x: 63.16, y: 22.6}
   - {text: '1', x: 7.0, y: 31.000}
   - {name: ON0_PARAM, widget: VCVBezel, x: 15.0, y: 30.000}
-  - {name: SELECT0_PARAM, widget: RoundBlackSnapKnob, x: 27.4, y: 30.000}
-  - {name: EDIT0_PARAM, x: 40.2, y: 30.000}
-  - {name: EDIT0_INPUT, x: 53.0, y: 30.000}
-  - {name: ATTEN0_PARAM, widget: Trimpot, x: 62.0, y: 30.000}
+  - {name: READOUT0, kind: widget, rect: {x: 21.68, y: 27.200, w: 8.0, h: 5.6}}
+  - {name: SELECT0_PARAM, widget: RoundBlackSnapKnob, x: 37.56, y: 30.000}
+  - {name: EDIT0_PARAM, x: 50.36, y: 30.000}
+  - {name: EDIT0_INPUT, x: 63.16, y: 30.000}
+  - {name: ATTEN0_PARAM, widget: Trimpot, x: 72.16, y: 30.000}
   - {text: '2', x: 7.0, y: 43.250}
   - {name: ON1_PARAM, widget: VCVBezel, x: 15.0, y: 42.250}
-  - {name: SELECT1_PARAM, widget: RoundBlackSnapKnob, x: 27.4, y: 42.250}
-  - {name: EDIT1_PARAM, x: 40.2, y: 42.250}
-  - {name: EDIT1_INPUT, x: 53.0, y: 42.250}
-  - {name: ATTEN1_PARAM, widget: Trimpot, x: 62.0, y: 42.250}
+  - {name: READOUT1, kind: widget, rect: {x: 21.68, y: 39.450, w: 8.0, h: 5.6}}
+  - {name: SELECT1_PARAM, widget: RoundBlackSnapKnob, x: 37.56, y: 42.250}
+  - {name: EDIT1_PARAM, x: 50.36, y: 42.250}
+  - {name: EDIT1_INPUT, x: 63.16, y: 42.250}
+  - {name: ATTEN1_PARAM, widget: Trimpot, x: 72.16, y: 42.250}
   - {text: '3', x: 7.0, y: 55.500}
   - {name: ON2_PARAM, widget: VCVBezel, x: 15.0, y: 54.500}
-  - {name: SELECT2_PARAM, widget: RoundBlackSnapKnob, x: 27.4, y: 54.500}
-  - {name: EDIT2_PARAM, x: 40.2, y: 54.500}
-  - {name: EDIT2_INPUT, x: 53.0, y: 54.500}
-  - {name: ATTEN2_PARAM, widget: Trimpot, x: 62.0, y: 54.500}
+  - {name: READOUT2, kind: widget, rect: {x: 21.68, y: 51.700, w: 8.0, h: 5.6}}
+  - {name: SELECT2_PARAM, widget: RoundBlackSnapKnob, x: 37.56, y: 54.500}
+  - {name: EDIT2_PARAM, x: 50.36, y: 54.500}
+  - {name: EDIT2_INPUT, x: 63.16, y: 54.500}
+  - {name: ATTEN2_PARAM, widget: Trimpot, x: 72.16, y: 54.500}
   - {text: '4', x: 7.0, y: 67.750}
   - {name: ON3_PARAM, widget: VCVBezel, x: 15.0, y: 66.750}
-  - {name: SELECT3_PARAM, widget: RoundBlackSnapKnob, x: 27.4, y: 66.750}
-  - {name: EDIT3_PARAM, x: 40.2, y: 66.750}
-  - {name: EDIT3_INPUT, x: 53.0, y: 66.750}
-  - {name: ATTEN3_PARAM, widget: Trimpot, x: 62.0, y: 66.750}
+  - {name: READOUT3, kind: widget, rect: {x: 21.68, y: 63.950, w: 8.0, h: 5.6}}
+  - {name: SELECT3_PARAM, widget: RoundBlackSnapKnob, x: 37.56, y: 66.750}
+  - {name: EDIT3_PARAM, x: 50.36, y: 66.750}
+  - {name: EDIT3_INPUT, x: 63.16, y: 66.750}
+  - {name: ATTEN3_PARAM, widget: Trimpot, x: 72.16, y: 66.750}
   - {text: '5', x: 7.0, y: 80.000}
   - {name: ON4_PARAM, widget: VCVBezel, x: 15.0, y: 79.000}
-  - {name: SELECT4_PARAM, widget: RoundBlackSnapKnob, x: 27.4, y: 79.000}
-  - {name: EDIT4_PARAM, x: 40.2, y: 79.000}
-  - {name: EDIT4_INPUT, x: 53.0, y: 79.000}
-  - {name: ATTEN4_PARAM, widget: Trimpot, x: 62.0, y: 79.000}
+  - {name: READOUT4, kind: widget, rect: {x: 21.68, y: 76.200, w: 8.0, h: 5.6}}
+  - {name: SELECT4_PARAM, widget: RoundBlackSnapKnob, x: 37.56, y: 79.000}
+  - {name: EDIT4_PARAM, x: 50.36, y: 79.000}
+  - {name: EDIT4_INPUT, x: 63.16, y: 79.000}
+  - {name: ATTEN4_PARAM, widget: Trimpot, x: 72.16, y: 79.000}
   - {text: '6', x: 7.0, y: 92.250}
   - {name: ON5_PARAM, widget: VCVBezel, x: 15.0, y: 91.250}
-  - {name: SELECT5_PARAM, widget: RoundBlackSnapKnob, x: 27.4, y: 91.250}
-  - {name: EDIT5_PARAM, x: 40.2, y: 91.250}
-  - {name: EDIT5_INPUT, x: 53.0, y: 91.250}
-  - {name: ATTEN5_PARAM, widget: Trimpot, x: 62.0, y: 91.250}
+  - {name: READOUT5, kind: widget, rect: {x: 21.68, y: 88.450, w: 8.0, h: 5.6}}
+  - {name: SELECT5_PARAM, widget: RoundBlackSnapKnob, x: 37.56, y: 91.250}
+  - {name: EDIT5_PARAM, x: 50.36, y: 91.250}
+  - {name: EDIT5_INPUT, x: 63.16, y: 91.250}
+  - {name: ATTEN5_PARAM, widget: Trimpot, x: 72.16, y: 91.250}
   - {text: '7', x: 7.0, y: 104.500}
   - {name: ON6_PARAM, widget: VCVBezel, x: 15.0, y: 103.500}
-  - {name: SELECT6_PARAM, widget: RoundBlackSnapKnob, x: 27.4, y: 103.500}
-  - {name: EDIT6_PARAM, x: 40.2, y: 103.500}
-  - {name: EDIT6_INPUT, x: 53.0, y: 103.500}
-  - {name: ATTEN6_PARAM, widget: Trimpot, x: 62.0, y: 103.500}
+  - {name: READOUT6, kind: widget, rect: {x: 21.68, y: 100.700, w: 8.0, h: 5.6}}
+  - {name: SELECT6_PARAM, widget: RoundBlackSnapKnob, x: 37.56, y: 103.500}
+  - {name: EDIT6_PARAM, x: 50.36, y: 103.500}
+  - {name: EDIT6_INPUT, x: 63.16, y: 103.500}
+  - {name: ATTEN6_PARAM, widget: Trimpot, x: 72.16, y: 103.500}
   - {text: '8', x: 7.0, y: 116.750}
   - {name: ON7_PARAM, widget: VCVBezel, x: 15.0, y: 115.750}
-  - {name: SELECT7_PARAM, widget: RoundBlackSnapKnob, x: 27.4, y: 115.750}
-  - {name: EDIT7_PARAM, x: 40.2, y: 115.750}
-  - {name: EDIT7_INPUT, x: 53.0, y: 115.750}
-  - {name: ATTEN7_PARAM, widget: Trimpot, x: 62.0, y: 115.750}
+  - {name: READOUT7, kind: widget, rect: {x: 21.68, y: 112.950, w: 8.0, h: 5.6}}
+  - {name: SELECT7_PARAM, widget: RoundBlackSnapKnob, x: 37.56, y: 115.750}
+  - {name: EDIT7_PARAM, x: 50.36, y: 115.750}
+  - {name: EDIT7_INPUT, x: 63.16, y: 115.750}
+  - {name: ATTEN7_PARAM, widget: Trimpot, x: 72.16, y: 115.750}
 glyphs:
-  - {src: glyphs/weaver/preset-down.svg, at: [47.3, 11.75]}
-  - {src: glyphs/weaver/preset-up.svg, at: [66.3, 11.75]}
+  - {src: glyphs/chick/reset-circle.svg, at: [53.4, 11.75], scale: 1.3}
+  - {src: glyphs/weaver/preset-down.svg, at: [59.26, 11.75]}
+  - {src: glyphs/weaver/preset-up.svg, at: [76.96, 11.75]}

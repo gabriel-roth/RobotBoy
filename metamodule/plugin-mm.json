@@ -129,15 +129,16 @@
                  "Delete saved sequence": "Delete sequence" } },
     { "slug": "MockingbirdChick", "name": "Mockingbird Chick", "displayName": "Mockingbird Chick",
       "groups": {
-        "Ch 1": ["Channel 1", "Select 1", "Edit 1", "Edit 1 CV In", "Edit 1 CV amount"],
-        "Ch 2": ["Channel 2", "Select 2", "Edit 2", "Edit 2 CV In", "Edit 2 CV amount"],
-        "Ch 3": ["Channel 3", "Select 3", "Edit 3", "Edit 3 CV In", "Edit 3 CV amount"],
-        "Ch 4": ["Channel 4", "Select 4", "Edit 4", "Edit 4 CV In", "Edit 4 CV amount"],
-        "Ch 5": ["Channel 5", "Select 5", "Edit 5", "Edit 5 CV In", "Edit 5 CV amount"],
-        "Ch 6": ["Channel 6", "Select 6", "Edit 6", "Edit 6 CV In", "Edit 6 CV amount"],
-        "Ch 7": ["Channel 7", "Select 7", "Edit 7", "Edit 7 CV In", "Edit 7 CV amount"],
-        "Ch 8": ["Channel 8", "Select 8", "Edit 8", "Edit 8 CV In", "Edit 8 CV amount"]
-      } },
+        "Ch 1": ["Channel 1", "Step 1", "Select 1", "Edit 1", "Edit 1 CV In", "Edit 1 CV amount"],
+        "Ch 2": ["Channel 2", "Step 2", "Select 2", "Edit 2", "Edit 2 CV In", "Edit 2 CV amount"],
+        "Ch 3": ["Channel 3", "Step 3", "Select 3", "Edit 3", "Edit 3 CV In", "Edit 3 CV amount"],
+        "Ch 4": ["Channel 4", "Step 4", "Select 4", "Edit 4", "Edit 4 CV In", "Edit 4 CV amount"],
+        "Ch 5": ["Channel 5", "Step 5", "Select 5", "Edit 5", "Edit 5 CV In", "Edit 5 CV amount"],
+        "Ch 6": ["Channel 6", "Step 6", "Select 6", "Edit 6", "Edit 6 CV In", "Edit 6 CV amount"],
+        "Ch 7": ["Channel 7", "Step 7", "Select 7", "Edit 7", "Edit 7 CV In", "Edit 7 CV amount"],
+        "Ch 8": ["Channel 8", "Step 8", "Select 8", "Edit 8", "Edit 8 CV In", "Edit 8 CV amount"]
+      },
+      "names": { "Display 0": "Step 1", "Display 1": "Step 2", "Display 2": "Step 3", "Display 3": "Step 4", "Display 4": "Step 5", "Display 5": "Step 6", "Display 6": "Step 7", "Display 7": "Step 8" } },
     { "slug": "Tune", "name": "Tune", "displayName": "Tune",
       "names": { "Display 0": "Readout", "Display 1": "Scope" } }
 

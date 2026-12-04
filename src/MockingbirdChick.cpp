@@ -1,4 +1,5 @@
 #include "MockingbirdChick.hpp"
+#include "ShapeGenerator.hpp"
 
 #include <utility>
 
@@ -32,6 +33,41 @@ struct ChickLight : ModuleLightWidget {
 	}
 };
 
+// A channel's readout: the step its Select picks, in the channel's color.
+// Dimmed while it edits nothing: the channel off, the step past the end of
+// the sequence, or the Chick not attached to a Mockingbird.
+struct ChickReadout : shapeui::Screen {
+	MockingbirdChick* module = nullptr;
+	int channel = 0;
+
+	ChickReadout() {
+		// Square corners inside the plate
+		radiusMm = 0.f;
+	}
+
+	void drawScreen(NVGcontext* vg) override {
+		int step = channel + 1;
+		bool live = false;
+		if (module) {
+			step = module->selectedStep(channel);
+			live = module->active && module->on(channel) && step <= module->hostCount.load(std::memory_order_relaxed);
+		}
+		std::shared_ptr<window::Font> font = shapeui::loadFont();
+		if (!font)
+			return;
+		nvgFontFaceId(vg, font->handle);
+		shapeui::fontSize(vg, mm2px(3.4f));
+		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		NVGcolor c = chick::color(channel);
+		// The module browser shows them lit
+		if (module && !live)
+			c = nvgTransRGBAf(c, 0.35f);
+		nvgFillColor(vg, shapeui::screenColor(c));
+		std::string text = std::to_string(step);
+		nvgText(vg, box.size.x / 2.f, box.size.y / 2.f, text.c_str(), nullptr);
+	}
+};
+
 #ifdef METAMODULE
 // MetaModule's firmware turns a latching button with an RGB light into a
 // momentary one, but keeps a latching button with a one-color light: so
@@ -56,7 +92,7 @@ static void addOnButtons(ModuleWidget* w, Module* module, std::integer_sequence<
 }
 #endif
 
-// The panel: down / up 8 beside the title, then eight rows of ON, SELECT, EDIT, EDIT CV and its amount
+// The panel: reset and down / up 8 beside the title, then eight rows of ON, a step readout, SELECT, EDIT, EDIT CV and its amount
 struct MockingbirdChickWidget : ModuleWidget {
 	MockingbirdChickWidget(MockingbirdChick* module) {
 		setModule(module);
@@ -69,9 +105,11 @@ struct MockingbirdChickWidget : ModuleWidget {
 
 		// Positions match panel-specs/mockingbird-chick.yaml
 		using M = MockingbirdChick;
+		// Beside the title: reset every Select
+		addParam(createParamCentered<TL1105>(mm2px(Vec(48.6, 11.75)), module, M::SELECT_RESET_PARAM));
 		// Beside the title: all Selects down / up 8
-		addParam(createParamCentered<TL1105>(mm2px(Vec(51.8, 11.75)), module, M::PAGE_DOWN_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(61.8, 11.75)), module, M::PAGE_UP_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(63.76, 11.75)), module, M::PAGE_DOWN_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(72.46, 11.75)), module, M::PAGE_UP_PARAM));
 #ifdef METAMODULE
 		addOnButtons(this, module, std::make_integer_sequence<int, chick::kChannels>());
 #endif
@@ -82,10 +120,15 @@ struct MockingbirdChickWidget : ModuleWidget {
 			static_cast<ChickLight*>(on->getLight())->channel = i;
 			addParam(on);
 #endif
-			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(27.4, y)), module, M::SELECT_PARAM + i));
-			addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(40.2, y)), module, M::EDIT_PARAM + i));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(53.0, y)), module, M::EDIT_INPUT + i));
-			addParam(createParamCentered<Trimpot>(mm2px(Vec(62.0, y)), module, M::ATTEN_PARAM + i));
+			ChickReadout* readout = createWidget<ChickReadout>(mm2px(Vec(21.68, y - 2.8f)));
+			readout->box.size = mm2px(Vec(8.0, 5.6));
+			readout->module = module;
+			readout->channel = i;
+			addChild(readout);
+			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(37.56, y)), module, M::SELECT_PARAM + i));
+			addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(50.36, y)), module, M::EDIT_PARAM + i));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(63.16, y)), module, M::EDIT_INPUT + i));
+			addParam(createParamCentered<Trimpot>(mm2px(Vec(72.16, y)), module, M::ATTEN_PARAM + i));
 		}
 	}
 };
