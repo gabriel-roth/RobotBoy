@@ -57,6 +57,8 @@ void rotate(StepSequence& s, int dir);
 void toggleTrig(StepSequence& s, int i);
 // Any of the first count steps with its trigger off
 bool anyTrigOff(const StepSequence& s);
+// The same sequence as far as history goes: steps, trigger flags, set and tempo data
+bool sameSequence(const StepSequence& a, const StepSequence& b);
 // Makes step i the last step
 void truncateAfter(StepSequence& s, int i);
 // DOUBLE: the first length steps (all when length is 0 or more than there

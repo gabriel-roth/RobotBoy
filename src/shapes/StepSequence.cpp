@@ -177,6 +177,21 @@ bool anyTrigOff(const StepSequence& s) {
 	return false;
 }
 
+bool sameSequence(const StepSequence& a, const StepSequence& b) {
+	if (a.count != b.count || a.setCount != b.setCount || a.tempoBpm != b.tempoBpm || a.refBpm != b.refBpm || a.swing != b.swing
+	    || a.grid != b.grid || a.trigRow != b.trigRow)
+		return false;
+	int n = std::clamp(a.count, 0, kMaxSteps);
+	for (int i = 0; i < n; i++)
+		if (a.values[i] != b.values[i] || a.durations[i] != b.durations[i] || a.trigOff[i] != b.trigOff[i])
+			return false;
+	int m = std::clamp(a.setCount, 0, kMaxSet);
+	for (int i = 0; i < m; i++)
+		if (a.set[i] != b.set[i])
+			return false;
+	return true;
+}
+
 void truncateAfter(StepSequence& s, int i) {
 	if (i < 0 || i + 1 >= s.count)
 		return;

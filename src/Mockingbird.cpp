@@ -2106,22 +2106,6 @@ struct Mockingbird : Module, MenuUndoFilter {
 	}
 };
 
-// Two sequences that play and edit the same
-static bool sameSequence(const shapes::StepSequence& a, const shapes::StepSequence& b) {
-	if (a.count != b.count || a.setCount != b.setCount || a.tempoBpm != b.tempoBpm || a.refBpm != b.refBpm || a.swing != b.swing
-	    || a.grid != b.grid)
-		return false;
-	int n = clamp(a.count, 0, shapes::kMaxSteps);
-	for (int i = 0; i < n; i++)
-		if (a.values[i] != b.values[i] || a.durations[i] != b.durations[i])
-			return false;
-	int m = clamp(a.setCount, 0, shapes::kMaxSet);
-	for (int i = 0; i < m; i++)
-		if (a.set[i] != b.set[i])
-			return false;
-	return true;
-}
-
 // The whole sequence, and its recording, before and after a run of changes
 #ifndef METAMODULE
 // MetaModule has no history: there only the menu Undo steps back
@@ -2856,9 +2840,10 @@ struct MockingbirdWidget : ModuleWidget {
 		addParam(createParamCentered<TL1105>(mm2px(Vec(77.578, rRec)), module, M::SEQ_NEXT_PARAM));
 		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(87.858, rRec)), module, M::SEQ_DELETE_PARAM));
 #endif
-		// PLAY row
 		// TEMPO: the PLAY plate's tab beside the RECORD row (both panels)
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(106.84, rRec)), module, M::TEMPO_PARAM));
+
+		// PLAY row
 
 		const float rPlay = 92.725f;
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(10.624, rPlay)), module, M::RESET_PARAM));
@@ -2870,7 +2855,7 @@ struct MockingbirdWidget : ModuleWidget {
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(106.216, rPlay)), module, M::DOUBLE_PARAM));
 		addParam(createParamCentered<TL1105>(mm2px(Vec(82.592, rPlay)), module, M::SHIFT_LEFT_PARAM));
 		addParam(createParamCentered<TL1105>(mm2px(Vec(91.292, rPlay)), module, M::SHIFT_RIGHT_PARAM));
-		// Bottom row: TEMPO (on PLAY's leg), EDIT, then TRIGGER and OUT
+		// Bottom row: SELECT, EDIT, STEP TRIG, then TRIGGER and OUT
 		const float rBot = 115.059f;
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.725, rBot)), module, M::SELECT_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(22.225, rBot)), module, M::SELECT_INPUT));
@@ -2921,7 +2906,7 @@ struct MockingbirdWidget : ModuleWidget {
 		}
 		settling = false;
 		bool lengthTurned = m->lengthNoted.exchange(false);
-		if (sameSequence(snap.seq, m->committed) && src == m->committedSources)
+		if (shapes::sameSequence(snap.seq, m->committed) && src == m->committedSources)
 			return;
 		SequenceChangeAction* h = new SequenceChangeAction;
 		if (lengthTurned) {

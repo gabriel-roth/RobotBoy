@@ -264,7 +264,19 @@ static void trigFlags() {
 	assert(!anyTrigOff(z) && !z.trigRow);
 }
 
+// History sees a STEP TRIG press: a toggle alone is a change
+static void historySeesTrigToggle() {
+	StepSequence a = defaultSequence();
+	StepSequence b = a;
+	assert(sameSequence(a, b));
+	toggleTrig(b, 2);
+	assert(!sameSequence(a, b));
+	toggleTrig(b, 2);  // back on, but the dots row now shows
+	assert(!sameSequence(a, b));
+}
+
 int main() {
+	historySeesTrigToggle();
 	trigFlags();
 	startingSequence();
 	doubles();
