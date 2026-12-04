@@ -2601,24 +2601,41 @@ struct MockingbirdWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
+		// VCV and MetaModule have different layouts here: MetaModule's display is 2:1 so its
+		// 4:3 full screen letterboxes less, with SEQUENCE moved beside it
+		// (panel-specs/mockingbird-mm.yaml). Everything from the PLAY row down is shared.
+		using M = Mockingbird;
+		const float rRec = 70.392f;
 		MockingbirdDisplay* display = createWidget<MockingbirdDisplay>(mm2px(Vec(1.5, 17.0)));
 		display->module = module;
+#ifdef METAMODULE
 		display->box.size = mm2px(Vec(78.0, 39.0));
 		addChild(display);
-
-		// Positions match panel-specs/mockingbird.yaml
-		using M = Mockingbird;
+		// Positions match panel-specs/mockingbird-mm.yaml
 		// SEQUENCE beside the display (read in process(), the files handled off the audio thread)
 		addParam(createParamCentered<TL1105>(mm2px(Vec(90.82, 29.0)), module, M::SEQ_PREV_PARAM));
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(98.42, 29.0)), module, M::SEQ_SAVE_PARAM));
 		addParam(createParamCentered<TL1105>(mm2px(Vec(106.02, 29.0)), module, M::SEQ_NEXT_PARAM));
 		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(98.42, 48.5)), module, M::SEQ_DELETE_PARAM));
 		// RECORD row
-		const float rRec = 70.392f;
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(20.473, rRec)), module, M::CV_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(58.42, rRec)), module, M::TRIG_INPUT));
 		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(92.117, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(100.617, rRec)), module, M::RECORD_INPUT));
+#else
+		display->box.size = mm2px(Vec(113.84, 39.0));
+		addChild(display);
+		// Positions match panel-specs/mockingbird.yaml
+		// RECORD row, SEQUENCE at its right (read in process(), the files handled off the audio thread)
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(15.196, rRec)), module, M::CV_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(32.907, rRec)), module, M::TRIG_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(50.203, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(58.703, rRec)), module, M::RECORD_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(77.579, rRec)), module, M::SEQ_PREV_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(85.179, rRec)), module, M::SEQ_SAVE_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(92.779, rRec)), module, M::SEQ_NEXT_PARAM));
+		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(103.059, rRec)), module, M::SEQ_DELETE_PARAM));
+#endif
 		// PLAY row
 		const float rPlay = 92.725f;
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(10.624, rPlay)), module, M::RESET_PARAM));
