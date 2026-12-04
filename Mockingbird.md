@@ -94,8 +94,9 @@ Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#s
 - **Detect loops:** trims a recording to one cycle when it repeats (default on). 
 - **Stop at loop:** stops recording when the first loop is found (default off).
 - **Edit mode:** **Continuous** (any value), **Chromatic** (semitones, default) or **Matching** (only values already in the sequence).
+- **Range:** the span of the EDIT knob, and of every Chick's Edit knobs, in Continuous and Chromatic: ±5 V, ±10 V (default), 0–5 V or 0–10 V.
 - **Color-blind mode:** labels the edited columns on the display: E for the step selected on Mockingbird, the channel number for a step selected by a Chick (underlined for the second Chick). Applies to every Mockingbird and is saved between patches (default off).
-- **Rescale display on note changes:** on (default), the display’s scale follows the sequence’s values, changing only when an edit leaves it or the values shrink well inside it. Off, the scale is fixed to Mockingbird's full ±10 V range. 
+- **Rescale display on note changes:** on (default), the display’s scale follows the sequence’s values, changing only when an edit leaves it or the values shrink well inside it. Off, the scale is fixed to the Range setting. 
 - **Undo loop trim:** rebuilds the sequence from the whole recording. Edits since the recording are lost.
 - **Rebuild without grid:** rebuilds the sequence as one step per detected change, without the inferred clock. Edits since the recording are lost.
 - **Undo:** swaps back to the sequence before the last recording, rebuild or file load; select again to redo.
