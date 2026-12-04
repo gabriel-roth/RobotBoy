@@ -4,6 +4,7 @@
 #include <memory>
 #include <vector>
 
+#include "OneShot.hpp"
 #include "OutputStage.hpp"
 #include "Take.hpp"
 #include "TakeSmoother.hpp"
@@ -13,7 +14,6 @@ namespace shapes {
 
 enum class RecordButtons { Toggle, Hold };
 enum class StartOn { Press, Movement };
-enum class IdleOutput { Last, First, Zero };
 // Cued: Sync REC waiting for the next grid point (or TRIG)
 enum class Status { Idle, Armed, Recording, PunchArmed, Punching, Cued };
 

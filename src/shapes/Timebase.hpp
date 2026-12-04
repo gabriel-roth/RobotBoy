@@ -13,6 +13,8 @@ struct TimebaseInput {
 	float clockVoltage = 0.f;
 	float resetVoltage = 0.f;
 	bool resetButton = false;
+	// A reset from the module itself, taken like one at the jack
+	bool resetNow = false;
 	int pulsesPerCycle = 4;
 	// With a clock, a reset waits for the next pulse; off, it acts at once
 	// and the cycle keeps that offset from the clock's
@@ -42,7 +44,7 @@ public:
 		// Both triggers must see every sample, so no short-circuit
 		bool jackEdge = resetGate.process(in.resetVoltage);
 		bool buttonEdge = resetBtn.process(in.resetButton ? 10.f : 0.f);
-		bool resetEdge = jackEdge || buttonEdge;
+		bool resetEdge = jackEdge || buttonEdge || in.resetNow;
 		bool cue = in.clockConnected && in.resetOnPulse;
 		if (resetEdge && !cue) {
 			if (in.clockConnected && havePrev) {

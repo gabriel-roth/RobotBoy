@@ -270,6 +270,8 @@ struct Weaver : Module {
 	bool newLoopOnReset = true;
 	// A reset plays one cycle, which then holds at its end
 	bool oneShot = false;
+	// What a stopped one-shot puts out
+	shapes::IdleOutput idleOutput = shapes::IdleOutput::Zero;
 	shapes::OneShot shot;
 	// A new algorithm waits for the end of the cycle
 	bool algorithmAtCycleEnd = false;
@@ -442,6 +444,7 @@ struct Weaver : Module {
 		timebase.setClockOffset(0.0);
 		newLoopOnReset = true;
 		oneShot = false;
+		idleOutput = shapes::IdleOutput::Zero;
 		hideZeroLevelTraces = false;
 	}
 
@@ -588,8 +591,9 @@ struct Weaver : Module {
 		return ((a % shapes::kNumAlgorithms) + shapes::kNumAlgorithms) % shapes::kNumAlgorithms;
 	}
 
-	float output(int index, double x) {
-		double volts = slew[index].process(shapes::sanitize(shapes::toVolts(x, settings.range), 0.0));
+	// zero: a stopped one-shot's 0 V
+	float output(int index, double x, bool zero) {
+		double volts = slew[index].process(zero ? 0.0 : shapes::sanitize(shapes::toVolts(x, settings.range), 0.0));
 		return (float) shapes::sanitize(volts, 0.0);
 	}
 
@@ -602,10 +606,11 @@ struct Weaver : Module {
 		tin.resetButton = params[RESET_PARAM].getValue() > 0.5f;
 		tin.resetOnPulse = resetOnPulse;
 		tin.pulsesPerCycle = settings.pulsesPerCycle;
+		tin.resetNow = shot.switching(oneShot);
 		shapes::Timebase::Step step = timebase.process(tin);
 		// From here on a cycle is SPEED's
 		shapes::CycleSpeed::Step sped = speed.process(step.cycle, step.pos, step.reset, step.wrapped);
-		shapes::OneShot::Step played = shot.process(oneShot, sped.t, step.reset, sped.wrapped);
+		shapes::OneShot::Step played = shot.process(oneShot, idleOutput, sped.t, step.reset, sped.wrapped);
 		sped.t = played.t;
 		sped.wrapped = played.wrapped;
 		if (step.reset) {
@@ -626,14 +631,14 @@ struct Weaver : Module {
 			evaluate(sped.t, cycleStart);
 		}
 
-		float out = output(0, ramps[0].next());
+		float out = output(0, ramps[0].next(), played.zero);
 		outputs[MAIN_OUTPUT].setVoltage(out);
 		outputs[INV_OUTPUT].setVoltage((float) shapes::sanitize(shapes::invertVolts(out, settings.range), 0.0));
 		if (sped.wrapped || played.ended)
 			eoc.fire();
 		outputs[EOC_OUTPUT].setVoltage(eoc.process(args.sampleTime));
 		for (int i = 0; i < 3; i++) {
-			lastOpOut[i] = output(1 + i, ramps[1 + i].next());
+			lastOpOut[i] = output(1 + i, ramps[1 + i].next(), played.zero);
 			outputs[A_OUTPUT + i].setVoltage(lastOpOut[i]);
 		}
 
@@ -828,6 +833,7 @@ struct Weaver : Module {
 		json_object_set_new(rootJ, "loopSeeds", seedsJ);
 		json_object_set_new(rootJ, "newLoopOnReset", json_boolean(newLoopOnReset));
 		json_object_set_new(rootJ, "oneShot", json_boolean(oneShot));
+		json_object_set_new(rootJ, "idleOutput", json_integer((int) idleOutput));
 		json_object_set_new(rootJ, "algorithm", json_integer(algorithm));
 		json_object_set_new(rootJ, "algorithmAtCycleEnd", json_boolean(algorithmAtCycleEnd));
 		json_object_set_new(rootJ, "speedRatioAtCycleEnd", json_boolean(speedRatioAtCycleEnd));
@@ -880,6 +886,8 @@ struct Weaver : Module {
 		newLoopOnReset = !j || json_is_true(j);
 		j = json_object_get(rootJ, "oneShot");
 		oneShot = j && json_is_true(j);
+		j = json_object_get(rootJ, "idleOutput");
+		idleOutput = j && json_is_integer(j) ? (shapes::IdleOutput) std::clamp((int) json_integer_value(j), 0, 2) : shapes::IdleOutput::Zero;
 		j = json_object_get(rootJ, "hideZeroLevelTraces");
 		hideZeroLevelTraces = j && json_is_true(j);
 		j = json_object_get(rootJ, "speed");
@@ -2012,6 +2020,11 @@ struct WeaverWidget : ModuleWidget {
 			[=]() { return module->oneShot; },
 			[=](bool on) {
 				withMenuUndo(module, "set one-shot on reset", [=]() { module->oneShot = on; });
+			}));
+		menu->addChild(createIndexSubmenuItem("Idle output", {"Last value", "First value", "0 V"},
+			[=]() { return (int) module->idleOutput; },
+			[=](int i) {
+				withMenuUndo(module, "set idle output", [=]() { module->idleOutput = (shapes::IdleOutput) i; });
 			}));
 		menu->addChild(createBoolMenuItem("Hide traces when operator level at 0", "",
 			[=]() { return module->hideZeroLevelTraces; },
