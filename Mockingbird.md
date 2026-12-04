@@ -54,7 +54,7 @@
 
 ### EDIT
 
-- **SELECT:** picks the step to edit, across the whole sequence. Right-click it to type a step number.
+- **SELECT:** picks the step to edit, across the whole sequence. The display marks it with a white tick above the plot, even when a Chick is editing that step. Right-click it to type a step number.
 - **EDIT:** sets the selected step’s value, according to the Edit mode set in the context menu (see [**Settings**](#settings)). EDIT takes over a step only once it passes through the step’s current value, so a step never jumps to where the knob happens to be; after a new SELECT, a recording or any other change to the step, turn EDIT through the value again. Its tooltip shows the step's value in volts; right-click it to type a new value.
 - **STEP TRIG:** turns the selected step's trigger off, or back on. A step with its trigger off sends no pulse from TRIGGER out, but OUT still changes to its value. After the first press, the display shows a dot under each step, filled where the trigger is on and hollow where it's off, until the next recording.
 

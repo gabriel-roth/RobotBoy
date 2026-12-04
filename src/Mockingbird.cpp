@@ -2262,7 +2262,8 @@ struct MockingbirdDisplay : shapeui::Screen {
 
 		const float pad = mm2px(2.f);
 		const float headerY = mm2px(4.6f), readoutY = mm2px(4.6f + 3.4f * kText);
-		const float gx = pad, gy = readoutY + mm2px(1.8f), gw = box.size.x - 2 * pad;
+		// The plot starts 2.8 mm under the readout, leaving a band for SELECT's tick
+		const float gx = pad, gy = readoutY + mm2px(2.8f), gw = box.size.x - 2 * pad;
 		float gh = box.size.y - mm2px(8.f) - gy;
 
 		// While recording, the newest events and their own range; else the sequence, a page at a time
@@ -2462,13 +2463,22 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgStroke(vg);
 		}
 
+		// SELECT's step: a white tick in the band above the plot, also when a
+		// Chick holds the step (STEP TRIG and the readout act on SELECT's step)
+		if (plot && !rec && count > 0 && sel >= first && sel < first + shown) {
+			nvgBeginPath(vg);
+			nvgRect(vg, x0 + slotW * (sel - first + 0.5f) - 0.5f * colW, gy - mm2px(1.2f), colW, mm2px(0.5f));
+			nvgFillColor(vg, shapeui::screenColor(white));
+			nvgFill(vg);
+		}
+
 		// Trigger dots under the columns: filled where the step sends TRIG OUT,
-		// hollow where STEP TRIG turned it off; the selected step's in white
+		// hollow where STEP TRIG turned it off; SELECT's step's in white
 		if (plot && dots) {
 			float rad = 0.5f * std::min(colW * 0.6f, dotRowPx), stroke = mm2px(0.2f);
 			for (int i = 0; i < shown; i++) {
 				int step = first + i;
-				bool selected = step == sel && !selOwnedByChick;
+				bool selected = step == sel;
 				NVGcolor c = selected ? white : blue;
 				if (step >= length)
 					c = nvgTransRGBAf(c, selected ? 0.45f : 0.3f);
