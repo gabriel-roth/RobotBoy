@@ -2,7 +2,7 @@
 # MetaModule's display is 2:1 (78 x 39) so its 4:3 full screen letterboxes less (320 x 160, 2026-12-03);
 # the VCV panel keeps the wide display.
 #  - SEQUENCE (plum) beside the display: previous / SAVE / next (chevrons 4.5 outside), DELETE below.
-#  - RECORD (plum, full row): IN, TRIGGER, RECORD (bezel + gate jack), spread evenly.
+#  - RECORD (plum, beside the TEMPO tab as on VCV): IN, TRIGGER, RECORD (bezel + gate jack), equal gaps over 1.5..96.34.
 #  - PLAY and the bottom row are the same as VCV's.
 # Regenerate with:
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/mockingbird-mm.yaml --out <scratch>/Mockingbird.svg
@@ -17,24 +17,25 @@ theme: {title_color: "#e8e8e8"}
 zones:
   - {x: 1.5, y: 17.0, w: 78.0, h: 39.0, rx: 2, fill: '#0c0e10', opacity: 1.0}
   - {x: 81.5, y: 17.0, w: 33.84, h: 39.0, rx: 2, fill: '#713957', opacity: 0.65}
-  - {x: 1.5, y: 58.0, w: 113.84, h: 20.333, rx: 2, fill: '#713957', opacity: 0.65}
+  # TEMPO tab as on VCV (fillet before the plum plate)
+  - {x: 96.34, y: 78.333, w: 2.0, h: 2.0, rx: 0, fill: '#61737e', opacity: 1.0}
+  - {x: 94.34, y: 76.333, w: 4.0, h: 4.0, rx: 2.0, fill: '#3d3d3d', opacity: 1.0}
+  - {x: 1.5, y: 58.0, w: 94.84, h: 20.333, rx: 2, fill: '#713957', opacity: 0.65}
   - {x: 1.5, y: 80.333, w: 113.84, h: 20.334, rx: 2, fill: '#61737e', opacity: 1.0}
-  - {x: 1.5, y: 80.333, w: 20.32, h: 42.667, rx: 2, fill: '#61737e', opacity: 1.0}
-  - {x: 21.82, y: 100.667, w: 2.0, h: 2.0, rx: 0, fill: '#61737e', opacity: 1.0}
-  - {x: 21.82, y: 100.667, w: 4.0, h: 4.0, rx: 2.0, fill: '#3d3d3d', opacity: 1.0}
-  - {x: 23.82, y: 102.667, w: 52.71, h: 20.333, rx: 2, fill: '#8a9a83', opacity: 0.55}
+  - {x: 98.34, y: 58.0, w: 17.0, h: 42.667, rx: 2, fill: '#61737e', opacity: 1.0}
+  - {x: 1.5, y: 102.667, w: 75.03, h: 20.333, rx: 2, fill: '#8a9a83', opacity: 0.55}
   - {x: 78.53, y: 102.667, w: 36.81, h: 20.333, rx: 2, fill: '#9a9a9a', opacity: 0.55}
   - {x: 98.613, y: 109.709, w: 10.7, h: 10.7, rx: 5.35, fill: '#ffffff', opacity: 1.0}
   - {x: 99.363, y: 110.459, w: 9.2, h: 9.2, rx: 4.6, fill: '#707070', opacity: 1.0}
 elements:
   - {name: SCREEN, kind: widget, rect: {x: 1.5, y: 17.0, w: 78.0, h: 39.0}}
-  - {text: IN, x: 20.473, y: 63.392}
-  - {name: CV_INPUT, x: 20.473, y: 70.392}
-  - {text: TRIGGER, x: 58.42, y: 63.392}
-  - {name: TRIG_INPUT, x: 58.42, y: 70.392}
-  - {text: RECORD, x: 96.367, y: 63.392}
-  - {name: RECORD_PARAM, widget: VCVBezel, x: 92.117, y: 70.392}
-  - {name: RECORD_INPUT, x: 100.617, y: 70.392}
+  - {text: IN, x: 21.181, y: 63.392}
+  - {name: CV_INPUT, x: 21.181, y: 70.392}
+  - {text: TRIGGER, x: 44.877, y: 63.392}
+  - {name: TRIG_INPUT, x: 44.877, y: 70.392}
+  - {text: RECORD, x: 72.408, y: 63.392}
+  - {name: RECORD_PARAM, widget: VCVBezel, x: 68.158, y: 70.392}
+  - {name: RECORD_INPUT, x: 76.658, y: 70.392}
   - {text: SEQUENCE, x: 98.42, y: 22.0}
   - {name: SEQ_PREV_PARAM, widget: TL1105, x: 90.82, y: 29.0}
   - {name: SEQ_SAVE_PARAM, widget: VCVButton, x: 98.42, y: 29.0}
@@ -50,19 +51,21 @@ elements:
   - {text: LENGTH, x: 61.453, y: 85.725}
   - {name: LENGTH_PARAM, x: 56.203, y: 92.725}
   - {name: LENGTH_INPUT, x: 66.703, y: 92.725}
-  - {text: DOUBLE, x: 80.392, y: 85.725}
-  - {name: DOUBLE_PARAM, widget: VCVButton, x: 80.392, y: 92.725}
-  - {text: SHIFT, x: 99.666, y: 85.725}
-  - {name: SHIFT_LEFT_PARAM, widget: TL1105, x: 95.316, y: 92.725}
-  - {name: SHIFT_RIGHT_PARAM, widget: TL1105, x: 104.016, y: 92.725}
-  - {text: SELECT, x: 38.563, y: 108.059}
-  - {name: SELECT_PARAM, x: 33.313, y: 115.059}
-  - {name: SELECT_INPUT, x: 43.813, y: 115.059}
-  - {text: EDIT, x: 62.572, y: 108.059}
-  - {name: EDIT_PARAM, x: 57.322, y: 115.059}
-  - {name: EDIT_INPUT, x: 67.822, y: 115.059}
-  - {text: TEMPO, x: 11.66, y: 108.059}
-  - {name: TEMPO_PARAM, x: 11.66, y: 115.059}
+  - {text: DOUBLE, x: 106.216, y: 85.725}
+  - {name: DOUBLE_PARAM, widget: VCVButton, x: 106.216, y: 92.725}
+  - {text: SHIFT, x: 86.942, y: 85.725}
+  - {name: SHIFT_LEFT_PARAM, widget: TL1105, x: 82.592, y: 92.725}
+  - {name: SHIFT_RIGHT_PARAM, widget: TL1105, x: 91.292, y: 92.725}
+  - {text: SELECT, x: 16.975, y: 108.059}
+  - {name: SELECT_PARAM, x: 11.725, y: 115.059}
+  - {name: SELECT_INPUT, x: 22.225, y: 115.059}
+  - {text: EDIT, x: 41.715, y: 108.059}
+  - {name: EDIT_PARAM, x: 36.465, y: 115.059}
+  - {name: EDIT_INPUT, x: 46.965, y: 115.059}
+  - {text: STEP TRIG, x: 63.755, y: 108.059}
+  - {name: STEP_TRIG_PARAM, widget: VCVButton, x: 63.755, y: 115.059}
+  - {text: TEMPO, x: 106.84, y: 63.392}
+  - {name: TEMPO_PARAM, x: 106.84, y: 70.392}
   - {text: TRIGGER, x: 88.572, y: 108.059}
   - {name: TRIG_OUTPUT, x: 88.572, y: 115.059}
   - {text: OUT, x: 103.963, y: 108.059}
@@ -70,5 +73,5 @@ elements:
 glyphs:
   - {src: glyphs/weaver/step-back.svg, at: [86.32, 29.0]}
   - {src: glyphs/weaver/step-forward.svg, at: [110.52, 29.0]}
-  - {src: glyphs/weaver/step-back.svg, at: [90.816, 92.725]}
-  - {src: glyphs/weaver/step-forward.svg, at: [108.516, 92.725]}
+  - {src: glyphs/weaver/step-back.svg, at: [78.092, 92.725]}
+  - {src: glyphs/weaver/step-forward.svg, at: [95.792, 92.725]}
