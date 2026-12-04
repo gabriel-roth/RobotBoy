@@ -54,8 +54,8 @@
 
 ### EDIT
 
-- **SELECT:** picks the step to edit, across the whole sequence.
-- **EDIT:** sets the selected step’s value, according to the Edit mode set in the context menu (see [**Settings**](#settings)). EDIT takes over a step only once it passes through the step’s current value, so a step never jumps to where the knob happens to be; after a new SELECT, a recording or any other change to the step, turn EDIT through the value again.
+- **SELECT:** picks the step to edit, across the whole sequence. Right-click it to type a step number.
+- **EDIT:** sets the selected step’s value, according to the Edit mode set in the context menu (see [**Settings**](#settings)). EDIT takes over a step only once it passes through the step’s current value, so a step never jumps to where the knob happens to be; after a new SELECT, a recording or any other change to the step, turn EDIT through the value again. Its tooltip shows the step's value in volts; right-click it to type a new value.
 - **STEP TRIG:** turns the selected step's trigger off, or back on. A step with its trigger off sends no pulse from TRIGGER out, but OUT still changes to its value. After the first press, the display shows a dot under each step, filled where the trigger is on and hollow where it's off, until the next recording.
 
 ### OUT
@@ -75,10 +75,10 @@ The buttons beside the title act on every channel's SELECT: the circular arrow r
 
 Each of Chick's eight rows is one channel:
 
-- **ON:** turns the channel's edit cursor on or off.
+- **ON:** turns the channel's edit cursor on or off; lit in the channel's color.
 - **Readout:** the step the channel's SELECT picks, in the channel's color; dimmed while the channel is off, the step is past the end of the sequence, or the Chick isn't connected.
-- **SELECT:** pick a step for editing. Each Chick's range starts 8 steps after the one before it: the first Chick picks steps 1 to 64, the second 9 to 72, and so on. By default, they pick 1-8, 9-16 and so on, so with enough Chicks you can ignore the SELECT knobs. 
-- **EDIT:** sets the channel’s step to wherever the knob points, using Mockingbird’s **Edit mode** and **Range**. Unlike Mockingbird’s EDIT, it doesn’t wait to pass through the step’s value: the knob moves by itself to show its step’s value whenever the step changes in any other way (a new SELECT, the 8 buttons, Mockingbird’s EDIT, a recording, SHIFT, Undo). With CV patched, the knob stays where you put it. On MetaModule the knob never moves by itself.
+- **SELECT:** pick a step for editing. Each Chick's range starts 8 steps after the one before it: the first Chick picks steps 1 to 64, the second 9 to 72, and so on. By default, they pick 1-8, 9-16 and so on, so with enough Chicks you can ignore the SELECT knobs. Right-click to type a step number.
+- **EDIT:** sets the channel’s step to wherever the knob points, using Mockingbird’s **Edit mode** and **Range**. Unlike Mockingbird’s EDIT, it doesn’t wait to pass through the step’s value: the knob moves by itself to show its step’s value whenever the step changes in any other way (a new SELECT, the 8 buttons, Mockingbird’s EDIT, a recording, SHIFT, Undo). With CV patched, the knob stays where you put it. On MetaModule the knob never moves by itself. As on Mockingbird, the tooltip shows the value in volts and you can type one in.
 - **CV:** Edit CV, as on Mockingbird, scaled by the knob beside the jack (0–100%, default 100%).
 
 Each channel has a color, and each channel’s selected step shows on Mockingbird’s display in that color. With more than one Chick, the display also shows which Chick edits each step: a run of four or more steps edited by the same Chick gets a bracket under the plot with the Chick's number, and any other step shows the Chick's number by its column.

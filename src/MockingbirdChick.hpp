@@ -166,12 +166,12 @@ struct MockingbirdChick : Module {
 			if (MockingbirdChick* m = dynamic_cast<MockingbirdChick*>(module))
 				m->rereference[channelOf(paramId)].store(true);
 		}
-		// The Mockingbird this Chick is attached to: one or two to the left
+		// The Mockingbird this Chick is attached to: past up to kMaxChicks - 1 Chicks to the left
 		Module* host() {
 			if (!module)
 				return nullptr;
 			Module* m = module->leftExpander.module;
-			if (dynamic_cast<MockingbirdChick*>(m))
+			for (int i = 1; i < chick::kMaxChicks && dynamic_cast<MockingbirdChick*>(m); i++)
 				m = m->leftExpander.module;
 			return m;
 		}
