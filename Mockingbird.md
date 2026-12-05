@@ -38,7 +38,7 @@ The display shows the sequence as a row of columns, one per step, plus a few lin
 <img src="screenshots/MockingbirdDisplay.png" alt="Mockingbird's display, with numbered callouts" width="815">
 
 1. **How it's playing:** steps played out of the total (just the total when LENGTH plays them all), then the clock source, Edit mode and direction.
-2. **Tempo:** the tempo the sequence is playing at, plus its swing if it has any. With TRIGGER patched, it's measured from the incoming triggers. A Detect recording with no steady beat shows its speed instead: SPEED 100% is the recorded rate.
+2. **Tempo:** the tempo the sequence is playing at, plus its swing if it has any.
 3. **The selected step** and its value, as a note and cents (volts in Continuous mode). When you turn a Chick's EDIT, its step takes over this line for a couple of seconds, in the channel's color.
 4. **SELECT's tick** marks the step SELECT has picked. Its column is white.
 5. **Columns** rise or fall from 0 V, so their heights show the shape of the line. The scale follows the sequence's values.
@@ -77,7 +77,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 - **LENGTH:** plays only the first part of the sequence, from 1 step to all of them. 
 - **SHIFT ‹ ›:** rotates the sequence one step left or right. Use it to set step 1 to the point where you hear the loop begin.
 - **ADD:** duplicates the steps up to LENGTH, so the sequence becomes twice as long, then sets LENGTH to full. 
-- **TEMPO:** 20–300 BPM, default 120. With **Use internal clock**, the clock rate (see **Steps per bar**). With **Detect steps automatically**, scales the recorded rhythm: a detected recording sets TEMPO to its own tempo, so it first plays at the recorded rate. No effect with TRIGGER patched.
+- **TEMPO:** 20–300 BPM, default 120. With **Use internal clock**, the clock rate (see **Steps per bar**). With **Detect steps automatically**, scales the recorded rhythm: a detected recording sets TEMPO to its own tempo, so it first plays at the recorded rate; if the recording has no steady beat, the display shows the speed instead (SPEED 100% is the recorded rate). No effect with TRIGGER patched: the display shows the tempo of the incoming triggers.
 
 ### EDIT
 
