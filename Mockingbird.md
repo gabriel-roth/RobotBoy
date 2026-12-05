@@ -41,15 +41,14 @@ The display shows the sequence as a row of columns, one per step, plus a few lin
 2. **Tempo:** the tempo the sequence is playing at, plus its swing if it has any.
 3. **The selected step** and its value, as a note and cents (volts in Continuous mode).
 4. **SELECT's tick** marks the step SELECT has picked. Its column is white.
-5. **Columns** rise or fall from 0 V, so their heights show the shape of the line. The scale follows the sequence's values.
-6. **Steps past LENGTH** are dimmed: they're kept, but don't play.
-7. **The 0 V line,** whenever the sequence crosses it.
-8. **Chick channels:** a step a Chick is editing takes that channel's color.
-9. **Which Chick:** with more than one Chick, a run of four or more steps edited by the same Chick gets a bracket with that Chick's number...
-10. ...and any other Chick-edited step gets the number next to its column.
-11. **Trigger dots** appear once you've used STEP TRIG: filled where the step sends a trigger, hollow where it doesn't.
-12. **The playhead** sits under the step that's playing.
-13. **The sequence's name,** when it matches a saved file. Messages, such as SAVED, show here for a moment.
+5. **Columns** rise or fall from 0 V. The bars rescale as the sequence changes.
+6. **Steps past LENGTH** are dimmed.
+7. **Chick channels:** a step a Chick is editing takes that channel's color.
+8. **Which Chick:** with more than one Chick, a run of four or more steps edited by the same Chick gets a bracket with that Chick's number...
+9. ...and any other Chick-edited step gets the number next to its column.
+10. **Trigger dots** appear once you've used STEP TRIG: filled where the step sends a trigger, hollow where it doesn't.
+11. **The playhead** sits under the step that's playing.
+12. **The sequence's name,** when it matches a saved file. Messages, such as SAVED, show here for a moment.
 
 The display shows up to 64 steps at a time. In longer sequences, it shows the page that holds the selected step, and the bottom right corner says which steps those are.
 
