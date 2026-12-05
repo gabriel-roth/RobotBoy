@@ -39,7 +39,7 @@ The display shows the sequence as a row of columns, one per step, plus a few lin
 
 1. **How it's playing:** steps played out of the total (just the total when LENGTH plays them all), then the clock source, Edit mode and direction.
 2. **Tempo:** the tempo the sequence is playing at, plus its swing if it has any.
-3. **The selected step** and its value, as a note and cents (volts in Continuous mode). When you turn a Chick's EDIT, its step takes over this line for a couple of seconds, in the channel's color.
+3. **The selected step** and its value, as a note and cents (volts in Continuous mode).
 4. **SELECT's tick** marks the step SELECT has picked. Its column is white.
 5. **Columns** rise or fall from 0 V, so their heights show the shape of the line. The scale follows the sequence's values.
 6. **Steps past LENGTH** are dimmed: they're kept, but don't play.
@@ -105,7 +105,7 @@ Each of Chick's eight rows is one channel:
 - **ON:** turns the channel's edit cursor on or off; lit in the channel's color.
 - **Readout:** the step the channel's SELECT picks, in the channel's color; dimmed while the channel is off, the step is past the end of the sequence, or the Chick isn't connected.
 - **SELECT:** pick a step for editing. Each Chick's range starts 8 steps after the one before it: the first Chick picks steps 1 to 64, the second 9 to 72, and so on. By default, they pick 1-8, 9-16 and so on, so with enough Chicks you can ignore the SELECT knobs. Right-click to type a step number.
-- **EDIT:** sets the channel’s step to wherever the knob points, using Mockingbird’s **Edit mode** and **Range**. Unlike Mockingbird’s EDIT, it doesn’t wait to pass through the step’s value: the knob moves by itself to show its step’s value whenever the step changes in any other way (a new SELECT, the 8 buttons, Mockingbird’s EDIT, a recording, SHIFT, Undo). With CV patched, the knob stays where you put it. On MetaModule the knob never moves by itself. As on Mockingbird, the tooltip shows the value in volts and you can type one in.
+- **EDIT:** sets the channel’s step to wherever the knob points, using Mockingbird’s **Edit mode** and **Range**. Unlike Mockingbird’s EDIT, it doesn’t wait to pass through the step’s value: the knob moves by itself to show its step’s value whenever the step changes in any other way (a new SELECT, the 8 buttons, Mockingbird’s EDIT, a recording, SHIFT, Undo). With CV patched, the knob stays where you put it. When it changes its step, by the knob, CV or typing, Mockingbird's display shows that step and its value in the channel's color, until 2 seconds after the last change. On MetaModule the knob never moves by itself. As on Mockingbird, the tooltip shows the value in volts and you can type one in.
 - **CV:** Edit CV, as on Mockingbird, scaled by the knob beside the jack (0–100%, default 100%).
 
 Each channel has a color, and each channel’s selected step shows on Mockingbird’s display in that color. With more than one Chick, the display also shows which Chick edits each step: a run of four or more steps edited by the same Chick gets a bracket under the plot with the Chick's number, and any other step shows the Chick's number by its column.
