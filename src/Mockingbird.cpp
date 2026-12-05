@@ -2752,16 +2752,17 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
 			nvgFillColor(vg, shapeui::screenColor(chickReadout ? readoutInk : shapeui::mutedColor()));
 			nvgText(vg, gx, readoutY, step.c_str(), nullptr);
+			// The value beside it, at a fixed place (the widest step, STEP 256, and
+			// two spaces) so it doesn't jump as SELECT turns
 			std::string value = valueText(s.seq.values[shownStep], s.editMode);
-			nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
 			nvgFillColor(vg, shapeui::screenColor(readoutInk));
-			nvgText(vg, gx + gw, readoutY, value.c_str(), nullptr);
+			nvgText(vg, gx + shapeui::textWidth(readoutPx, 10), readoutY, value.c_str(), nullptr);
 		}
 		else if (rec && shown > 0) {
 			std::string value = valueText(vals[shown - 1], s.editMode);
-			nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
+			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
 			nvgFillColor(vg, shapeui::screenColor(recColor()));
-			nvgText(vg, gx + gw, readoutY, value.c_str(), nullptr);
+			nvgText(vg, gx, readoutY, value.c_str(), nullptr);
 		}
 
 		// Footer: REC, else a message; the page's steps on the right when the sequence has more than one page
