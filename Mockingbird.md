@@ -46,8 +46,8 @@ The display shows the sequence as a row of columns, one per step, plus a few lin
 7. **Chick channels:** a step a Chick is editing takes that channel's color.
 8. **Which Chick:** with more than one Chick, a run of steps edited by the same Chick gets a bracket with that Chick's number...
 9. ...and any other Chick-edited step gets the number next to its column. Here, steps 1-8 are selected by the first Chick, and steps 9 and 10 are selected by Chick 2.
-10. **Trigger dots** appear once you've used STEP TRIG: filled where the step sends a trigger, hollow where it doesn't.
-11. **The playhead** sits under the step that's playing.
+10. **The playhead** sits under the step that's playing.
+11. **Trigger dots** appear once you've used STEP TRIG: filled where the step sends a trigger, hollow where it doesn't.
 12. **The sequence's name,** when it matches a saved file. Messages, such as SAVED, show here for a moment.
 
 The display shows up to 64 steps at a time. In longer sequences, it shows the page that holds the selected step, and the bottom right corner says which steps those are.
