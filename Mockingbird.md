@@ -33,20 +33,20 @@
 
 ## The display
 
-The display shows the sequence as a row of columns, one per step, plus a few lines of text about how it's playing. Here it is with two Chicks attached.
+The display shows the sequence as a row of columns, one per step, with a line of text above about how it's playing. Here it is with two Chicks attached.
 
 <img src="screenshots/MockingbirdDisplay.png" alt="Mockingbird's display, with numbered callouts" width="815">
 
 1. **How it's playing:** steps played out of the total (just the total when LENGTH plays them all), then the clock source, Edit mode and direction.
 2. **Tempo:** the tempo the sequence is playing at, plus its swing if it has any.
-3. **The selected step** and its value, as a note and cents (volts in Continuous mode).
-4. **SELECT's tick** marks the step SELECT has picked. Its column is white.
+3. **The selected step** and its value, as a note and cents (volts in Continuous mode). On MetaModule, this is on a line of its own.
+4. **SELECT's mark** is a white line under the step SELECT has picked. Its column is white.
 5. **Columns** rise or fall from 0 V. The scale adjusts to fit the sequence.
 6. **Steps past LENGTH** are dimmed.
 7. **Chick channels:** a step a Chick is editing takes that channel's color.
 8. **Which Chick:** with more than one Chick, a run of steps edited by the same Chick gets a bracket with that Chick's number...
 9. ...and any other Chick-edited step gets the number next to its column. Here, steps 1-8 are selected by the first Chick, and steps 9 and 10 are selected by Chick 2.
-10. **The playhead** sits under the step that's playing.
+10. **The playhead** sits under the step that's playing. On the selected step, SELECT's mark breaks around it.
 11. **Trigger dots** appear once you've used STEP TRIG: filled where the step sends a trigger, hollow where it doesn't.
 12. **The sequence's name,** when it matches a saved file. Messages, such as SAVED, show here for a moment.
 
@@ -80,7 +80,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 
 ### EDIT
 
-- **SELECT:** picks the step to edit, across the whole sequence. The display marks it with a white tick above the plot, even when a Chick is editing that step. Right-click it to type a step number.
+- **SELECT:** picks the step to edit, across the whole sequence. The display marks it with a white line under the plot, even when a Chick is editing that step. Right-click it to type a step number.
 - **EDIT:** sets the selected step’s value, according to the Edit mode set in the context menu (see [**Settings**](#settings)). EDIT takes over a step only once it passes through the step’s current value, so a step never jumps to where the knob happens to be; after a new SELECT, a recording or any other change to the step, turn EDIT through the value again. Its tooltip shows the step's value in volts; right-click it to type a new value.
 - **STEP TRIG:** turns the selected step's trigger off, or back on. A step with its trigger off sends no pulse from TRIGGER out, but OUT still changes to its value. After the first press, the display shows a dot under each step, filled where the trigger is on and hollow where it's off, until the next recording.
 
