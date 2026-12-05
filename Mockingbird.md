@@ -38,7 +38,7 @@ The display shows the sequence as a row of columns, one per step, plus a few lin
 <img src="screenshots/MockingbirdDisplay.png" alt="Mockingbird's display, with numbered callouts" width="815">
 
 1. **How it's playing:** steps played out of the total (just the total when LENGTH plays them all), then the clock source, Edit mode and direction.
-2. **Tempo:** with Detect, the tempo the sequence is playing at, plus its swing if it has any.
+2. **Tempo:** the tempo the sequence is playing at, plus its swing if it has any. With TRIGGER patched, it's measured from the incoming triggers. A Detect recording with no steady beat shows its speed instead: SPEED 100% is the recorded rate.
 3. **The selected step** and its value, as a note and cents (volts in Continuous mode). When you turn a Chick's EDIT, its step takes over this line for a couple of seconds, in the channel's color.
 4. **SELECT's tick** marks the step SELECT has picked. Its column is white.
 5. **Columns** rise or fall from 0 V, so their heights show the shape of the line. The scale follows the sequence's values.
@@ -118,7 +118,7 @@ Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#s
 <a id="settings"> </a>
 ## Settings
 
-- **Steps per bar:** steps per bar of TEMPO with **Use internal clock**: 1, 2, 3, 4, 6, 8, 12 or 16 (default 16).
+- **Steps per bar:** steps per bar of TEMPO with **Use internal clock**, and how the display turns triggers at TRIGGER into a tempo: 1, 2, 3, 4, 6, 8, 12 or 16 (default 16).
 - **Detect threshold:** the smallest jump recorded as a new step: 10 mV, 1/4, 1/2, 1 (default) or 2 semitones.
 - **Slew tolerance:** how long a slewed input may take to settle: Short (2 ms, default), Medium (10 ms) or Long (40 ms).
 - **When Trigger unpatched:** **Detect steps automatically** (default) or **Use internal clock** (see [**Clocking**](#clocking)).

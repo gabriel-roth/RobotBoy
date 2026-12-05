@@ -12,6 +12,7 @@
 #include "shapes/StepPlayer.hpp"
 #include "shapes/StepSequence.hpp"
 #include "shapes/StepView.hpp"
+#include "shapes/TriggerTempo.hpp"
 #include "shapes/Timebase.hpp"
 
 #include <osdialog.h>
@@ -175,6 +176,7 @@ struct MockingbirdSnapshot {
 	int length = 0;  // steps played (1..count), 0 when empty
 	int direction = 0;  // shapes::Direction after DIR CV
 	float playBpm = 120.f;  // TEMPO
+	float trigBpm = 0.f;  // measured from TRIGGER's pulses, 0 none
 	bool recording = false;
 	bool analysing = false;
 	bool triggerConnected = false;
@@ -281,6 +283,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	shapes::Timebase timebase;
 	shapes::ClockTicker ticker;
 	shapes::StepSchmitt trigSchmitt, recGate, resetGate;
+	shapes::TriggerTempo trigTempo;  // the display's tempo with TRIGGER patched
 	shapes::Trigger trigOut;
 	dsp::BooleanTrigger dirButton;
 	bool recording = false;
@@ -701,6 +704,10 @@ struct Mockingbird : Module, MenuUndoFilter {
 		float in = clamp(cv(CV_INPUT), -10.f, 10.f);
 		bool trigConnected = inputs[TRIG_INPUT].isConnected();
 		bool trigHigh = trigSchmitt.process(cv(TRIG_INPUT));
+		if (trigConnected)
+			trigTempo.process(trigHigh, args.sampleTime);
+		else if (trigTempo.seenEdge)
+			trigTempo.reset();
 		double bpm = shapeui::bpmOf(params[TEMPO_PARAM].getValue());
 		ClockSource source = clockSource(trigConnected);
 		if (dirButton.process(button(DIR_PARAM)))
@@ -1476,6 +1483,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		p.length = playLength;
 		p.direction = dir;
 		p.playBpm = bpm;
+		p.trigBpm = (float) trigTempo.bpm(stepsPerBar);
 		p.recording = recording;
 		p.analysing = analysing;
 		p.triggerConnected = trigConnected;
@@ -2660,12 +2668,22 @@ struct MockingbirdDisplay : shapeui::Screen {
 		const float headerPx = mm2px(2.2f * kText), readoutPx = mm2px(2.6f * kText), footerPx = mm2px(2.2f * kText);
 
 
-		// Header: steps (played/all), clock, edit mode, direction; Detect adds its tempo and swing
+		// Header: steps (played/all), clock, edit mode, direction; the tempo at the right:
+		// TEMPO on the internal clock, the triggers' rate with TRIGGER patched, and in Detect
+		// the take's tempo and swing, or with no grid found, TEMPO as a speed
 		// Spelled out when it all fits, else short names, then less tempo, then no direction
-		bool haveBpm = false;
+		float bpmShown = 0.f;
+		int speedPct = 0;
 		int swing = 50;
-		if (!rec && count > 0 && s.clockSource == ClockSource::Detect) {
-			haveBpm = s.seq.grid;
+		if (s.clockSource == ClockSource::Clock)
+			bpmShown = s.playBpm;
+		else if (s.clockSource == ClockSource::Trigger)
+			bpmShown = s.trigBpm;
+		else if (!rec && count > 0) {
+			if (s.seq.grid)
+				bpmShown = s.playBpm;
+			else
+				speedPct = (int) std::lround(100.0 * s.playBpm / Mockingbird::referenceBpm(s.seq));
 			swing = (int) std::lround(s.seq.swing * 100.0);
 		}
 		std::string steps = (!rec && length < count) ? string::f("%d/%d STEPS", length, count) : string::f("%d %s", count, rec ? "EVENTS" : "STEPS");
@@ -2674,7 +2692,10 @@ struct MockingbirdDisplay : shapeui::Screen {
 			               : string::f("%s  %s  %s", steps.c_str(), clockName(s.clockSource, full), modeName(s.editMode, full));
 		};
 		auto tempoFor = [&](bool full, bool withBpm) {
-			std::string bpm = (haveBpm && withBpm) ? string::f("%d BPM", (int) std::lround(s.playBpm)) : "";
+			std::string bpm = !withBpm ? ""
+			                : bpmShown > 0.f ? string::f("%d BPM", (int) std::lround(bpmShown))
+			                : speedPct > 0 ? string::f(full ? "SPEED %d%%" : "SPD %d%%", speedPct)
+			                : "";
 			std::string sw = swing != 50 ? string::f(full ? "SWING %d%%" : "SW %d%%", swing) : "";
 			return bpm.empty() ? sw : (sw.empty() ? bpm : bpm + " " + sw);
 		};
