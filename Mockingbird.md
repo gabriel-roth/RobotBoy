@@ -95,7 +95,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 
 **Chick** is an expander that adds eight more edit cursors. Place up to eight Chicks directly to Mockingbird’s right, side by side, to connect.
 
-<img src="screenshots/MockingbirdChick.png" alt="Mockingbird Chick module" height="500">
+<img src="screenshots/MockingbirdChick.png" alt="Chick module" height="500">
 
 The buttons beside the title act on every channel's SELECT: the circular arrow resets them all to their defaults, and the down and up buttons move them all down or up 8 steps, wrapping around between 1 and 64.
 

@@ -3,7 +3,7 @@
 
 #include <atomic>
 
-// Mockingbird Chick: eight more edit cursors for Mockingbird, each with a
+// Chick: eight more edit cursors for Mockingbird, each with a
 // Select knob, an Edit knob and CV, and an on/off button. Chicks go to
 // Mockingbird's right, each further one to the last's right (up to eight; a
 // ninth is ignored). Mockingbird

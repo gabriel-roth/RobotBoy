@@ -127,7 +127,7 @@
                 "Select CV In", "Edit CV In", "Trigger out", "Main Out"],
       "names": { "Display 1": "Display", "Trigger in": "Trigger In", "Trigger out": "Trigger Out",
                  "Delete saved sequence": "Delete sequence" } },
-    { "slug": "MockingbirdChick", "name": "Mockingbird Chick", "displayName": "Mockingbird Chick",
+    { "slug": "MockingbirdChick", "name": "Chick", "displayName": "Chick",
       "groups": {
         "Ch 1": ["Channel 1", "Step 1", "Select 1", "Edit 1", "Edit 1 CV In", "Edit 1 CV amount"],
         "Ch 2": ["Channel 2", "Step 2", "Select 2", "Edit 2", "Edit 2 CV In", "Edit 2 CV amount"],
