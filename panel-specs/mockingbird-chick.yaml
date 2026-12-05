@@ -1,5 +1,5 @@
 # Mockingbird Chick (eight more edit cursors for Mockingbird). 16 HP.
-# One sage EDIT plate (Mockingbird's EDIT color, #8a9a83 at 55%). Column headings at the top,
+# One pale yellow EDIT plate (Mockingbird's EDIT color, #928652). Column headings at the top,
 # eight rows: channel number, ON (lit latch bezel, the channel's color), a step readout, SELECT
 # (snap knob), EDIT knob, EDIT CV and its attenuator (Trimpot, 9.0 right of the jack: 4.015 +
 # 3.025 + ~2 gap). Rows 12.25 apart from 30.0; columns 12.8 apart (the 12 HP layout's
@@ -11,8 +11,8 @@
 # under the widget, as Mockingbird's display.
 # TAB (chick-page-round3, chick-reset-round6, chick-top-round2): the plate runs up beside CHICK
 # as a tab (x 44 to the plate's right edge, from CHICK's measured cap height at 6.6, down to 21 so
-# its rounded bottom-right corner sits inside the plate). Plate and tab are one opaque fill, #8a9a83 at 55%
-# pre-mixed over #3d3d3d = #677064, with a 2 mm fillet in the inside corner (a plate-colored 2 mm
+# its rounded bottom-right corner sits inside the plate). Plate and tab are one opaque fill, #e8d068 at 50%
+# pre-mixed over #3d3d3d = #928652, with a 2 mm fillet in the inside corner (a plate-colored 2 mm
 # square under a background-colored 4 mm round rect), as on Mockingbird's PLAY L. In the tab, all
 # TL1105s (d 5.2) on its band's centre line, y 11.8 (6.6 to the plate at 17): RESET 2.0 in from
 # the tab's left edge (48.6) with its arrow (Lucide's rotate-ccw, glyphs/chick/reset-circle.svg,
@@ -30,9 +30,9 @@ theme: {title_color: "#e8e8e8"}
 # Title as Mockingbird's: size 9.5, tracking 2.3, ink flush left at 1.5 (title_fit.py CHICK 9.5 2.3 1.5).
 title: {size: 9.5, tracking: 2.3, x: 21.353, dy: 2.75}
 zones:
-  - {x: 1.5, y: 17.0, w: 78.28, h: 106.0, rx: 2, fill: '#677064', opacity: 1.0}
-  - {x: 44.0, y: 6.6, w: 35.78, h: 14.4, rx: 2, fill: '#677064', opacity: 1.0}
-  - {x: 42.0, y: 15.0, w: 2.0, h: 2.0, rx: 0, fill: '#677064', opacity: 1.0}
+  - {x: 1.5, y: 17.0, w: 78.28, h: 106.0, rx: 2, fill: '#928652', opacity: 1.0}
+  - {x: 44.0, y: 6.6, w: 35.78, h: 14.4, rx: 2, fill: '#928652', opacity: 1.0}
+  - {x: 42.0, y: 15.0, w: 2.0, h: 2.0, rx: 0, fill: '#928652', opacity: 1.0}
   - {x: 40.0, y: 13.0, w: 4.0, h: 4.0, rx: 2.0, fill: '#3d3d3d', opacity: 1.0}
   - {x: 21.68, y: 27.200, w: 8.0, h: 5.6, rx: 0, fill: '#0c0e10', opacity: 1.0}
   - {x: 21.68, y: 39.450, w: 8.0, h: 5.6, rx: 0, fill: '#0c0e10', opacity: 1.0}

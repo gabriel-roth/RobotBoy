@@ -7,7 +7,7 @@
 #    row's left holds TEMPO. The L is drawn opaque (#7f9fb3 at 55% over #3d3d3d, pre-mixed) as two
 #    rects plus a 2 mm fillet in the inside corner, so they don't double up.
 #  - 2026-12-04 (Step Trigger): TEMPO moved to a blue tab rising from the PLAY row's right end into
-#    the RECORD row, 17.0 wide (RECORD units re-spread over 1.5..96.34, equal gaps 5.88). EDIT plate (green)
+#    the RECORD row, 17.0 wide (RECORD units re-spread over 1.5..96.34, equal gaps 5.88). EDIT plate (pale yellow, #928652: #e8d068 at 50% pre-mixed, edit-yellow round 4)
 #    runs from the left edge: SELECT, EDIT, STEP TRIG (button), equal gaps 5.425 with STEP TRIG's
 #    label (~14.7 wide) as its unit width. Output plate (grey: TRIGGER, OUT) unchanged.
 #    PLAY row: SHIFT and DOUBLE swapped (SHIFT after LENGTH), same envelope 77.342..109.266.
@@ -33,7 +33,7 @@ zones:
   - {x: 1.5, y: 58.0, w: 94.84, h: 20.333, rx: 2, fill: '#713957', opacity: 0.65}
   - {x: 1.5, y: 80.333, w: 113.84, h: 20.334, rx: 2, fill: '#61737e', opacity: 1.0}
   - {x: 98.34, y: 58.0, w: 17.0, h: 42.667, rx: 2, fill: '#61737e', opacity: 1.0}
-  - {x: 1.5, y: 102.667, w: 75.03, h: 20.333, rx: 2, fill: '#8a9a83', opacity: 0.55}
+  - {x: 1.5, y: 102.667, w: 75.03, h: 20.333, rx: 2, fill: '#928652', opacity: 1.0}
   - {x: 78.53, y: 102.667, w: 36.81, h: 20.333, rx: 2, fill: '#9a9a9a', opacity: 0.55}
   - {x: 98.613, y: 109.709, w: 10.7, h: 10.7, rx: 5.35, fill: '#ffffff', opacity: 1.0}
   - {x: 99.363, y: 110.459, w: 9.2, h: 9.2, rx: 4.6, fill: '#707070', opacity: 1.0}
