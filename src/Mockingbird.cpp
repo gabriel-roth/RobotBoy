@@ -254,6 +254,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 	bool stopAtLoop = false;  // the first loop found while recording stops it
 	// One-shot on Reset: RESET plays one pass, then OUT holds idleOutput
 	bool oneShot = false;
+	// STEP CV: each clock plays the addressed step (on) or the step follows the CV at once (off)
+	bool stepWaits = true;
 	shapes::IdleOutput idleOutput = shapes::IdleOutput::Zero;
 	// Without a TRIGGER cable: change detection (on) or TEMPO's clock (off)
 	bool detectSetting = true;
@@ -616,6 +618,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		detectLoops = true;
 		stopAtLoop = false;
 		oneShot = false;
+		stepWaits = true;
 		idleOutput = shapes::IdleOutput::Zero;
 		detectSetting = true;
 		stepsPerBar = 16;
@@ -794,6 +797,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			else
 				stepAddress = -1;
 			pin.address = stepAddress;
+			pin.addressWaits = stepWaits;
 			switch (source) {
 				case ClockSource::Trigger: pin.clock = shapes::ClockMode::Trigger; break;
 				case ClockSource::Clock: pin.clock = shapes::ClockMode::Internal; break;
@@ -1579,6 +1583,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "editRange", json_integer((int) editRange));
 		json_object_set_new(rootJ, "stopAtLoop", json_boolean(stopAtLoop));
 		json_object_set_new(rootJ, "oneShot", json_boolean(oneShot));
+		json_object_set_new(rootJ, "stepWaits", json_boolean(stepWaits));
 		json_object_set_new(rootJ, "idleOutput", json_integer((int) idleOutput));
 		json_object_set_new(rootJ, "detect", json_boolean(detectSetting));
 #ifdef METAMODULE
@@ -1675,6 +1680,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		stopAtLoop = stopJ && json_is_true(stopJ);
 		json_t* shotJ = json_object_get(rootJ, "oneShot");
 		oneShot = shotJ && json_is_true(shotJ);
+		json_t* waitsJ = json_object_get(rootJ, "stepWaits");
+		stepWaits = !waitsJ || json_is_true(waitsJ);
 		idleOutput = (shapes::IdleOutput) intOf(rootJ, "idleOutput", 0, 2, (int) shapes::IdleOutput::Zero);
 		json_t* detectJ = json_object_get(rootJ, "detect");
 		detectSetting = !detectJ || json_is_true(detectJ);
@@ -2998,6 +3005,11 @@ struct MockingbirdWidget : ModuleWidget {
 			[=]() { return module->detectSetting ? 0 : 1; },
 			[=](int i) {
 				withMenuUndo(module, "set when Trigger unpatched", [=]() { module->detectSetting = i == 0; });
+			}));
+		menu->addChild(createBoolMenuItem("STEP CV waits for clock", "",
+			[=]() { return module->stepWaits; },
+			[=](bool on) {
+				withMenuUndo(module, "set STEP CV waits for clock", [=]() { module->stepWaits = on; });
 			}));
 		menu->addChild(createBoolMenuItem("One-shot on Reset", "",
 			[=]() { return module->oneShot; },

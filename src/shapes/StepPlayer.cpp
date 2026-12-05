@@ -111,6 +111,7 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 		resetPending = false;
 	// STEP CV unpatched with one-shot on: stopped until a reset
 	bool addressed = in.address >= 0;
+	bool entered = addressed && !wasAddressed;
 	if (!addressed && wasAddressed && in.oneShot && shotOn)
 		shotStopped = true;
 	wasAddressed = addressed;
@@ -150,6 +151,16 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 			shotPlayed = 1;
 			return {cur, true};
 		}
+	}
+
+	// STEP CV not waiting for the clock: the addressed step begins when it changes
+	if (addressed && !in.addressWaits) {
+		int len = in.length > 0 ? std::min(in.length, count) : count;
+		int n = std::min(in.address, len - 1);
+		bool begin = entered || n != cur;
+		moveTo(n);
+		elapsed = 0.0;
+		return {cur, begin};
 	}
 
 	// Recorded timing starts afresh on entry: time from an earlier stretch

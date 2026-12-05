@@ -705,12 +705,56 @@ static void addressedRecorded() {
 		assert(std::labs((at[k] - at[k - 1]) - (long) (kSr * 0.05)) <= 1);
 }
 
+// STEP CV not waiting for the clock: a step begins whenever the addressed step changes
+static void addressFollows() {
+	StepPlayer p;
+	StepSequence s = makeSeq(8);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	in.addressWaits = false;
+	in.address = 3;
+	// Patching it begins the addressed step at once
+	StepPlayer::Out o = p.process(s, in);
+	assert(o.advanced && o.step == 3);
+	// No change: nothing begins, clocks included
+	for (int i = 0; i < 10; i++)
+		assert(!p.process(s, in).advanced);
+	in.triggerHigh = true;
+	o = p.process(s, in);
+	assert(!o.advanced && o.step == 3);
+	in.triggerHigh = false;
+	in.address = 6;
+	o = p.process(s, in);
+	assert(o.advanced && o.step == 6);
+	assert(!p.process(s, in).advanced);
+	// LENGTH shrinking below it moves it (clamped), once
+	in.length = 4;
+	o = p.process(s, in);
+	assert(o.advanced && o.step == 3);
+	assert(!p.process(s, in).advanced);
+	// Resets do nothing
+	in.resetEvent = true;
+	o = p.process(s, in);
+	assert(!o.advanced && o.step == 3);
+	in.resetEvent = false;
+	// Recorded durations don't move it either
+	PlayerInput r = base(ClockMode::Recorded);
+	r.addressWaits = false;
+	r.address = 1;
+	StepPlayer q;
+	int begun = 0;
+	for (long i = 0; i < (long) kSr; i++)
+		begun += q.process(s, r).advanced;
+	assert(begun == 1 && q.step() == 1);
+}
+
 int main() {
 	addressMapping();
 	addressedTriggerPlaysAddress();
 	addressedIgnoresReset();
 	addressedOneShot();
 	addressedRecorded();
+	addressFollows();
 	oneShotForward();
 	oneShotPassLengths();
 	oneShotOffRestarts();

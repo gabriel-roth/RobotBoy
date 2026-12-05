@@ -47,7 +47,7 @@
 
 - **RESET:** the button or a trigger sets the sequencer back to step 1. With TRIGGER patched, resets wait for the next trigger.
 - **DIRECTION** (the two-headed arrow)**:** steps through Forward (green), Ping-pong (yellow), Random (white) and Reverse (blue). 
-- **STEP CV:** 0–5 V picks the step each clock plays, from step 1 to the last step LENGTH plays. Clocks still set the timing, and each clock starts a step, even the same one again. While it is patched, DIRECTION, RESET and **One-shot on Reset** are ignored.
+- **STEP CV:** 0–5 V picks the step each clock plays, from step 1 to the last step LENGTH plays. With **STEP CV waits for clock** on (the default), clocks still set the timing, and each clock starts a step, even the same one again; turned off, a step starts whenever the CV moves to a new one, and clocks are ignored. While STEP CV is patched, DIRECTION, RESET and **One-shot on Reset** are ignored.
 - **LENGTH:** plays only the first part of the sequence, from 1 step to all of them. 
 - **SHIFT ‹ ›:** rotates the sequence one step left or right. Use it to set step 1 to the point where you hear the loop begin.
 - **ADD:** duplicates the steps up to LENGTH, so the sequence becomes twice as long, then sets LENGTH to full. 
@@ -96,6 +96,7 @@ Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#s
 - **Detect threshold:** the smallest jump recorded as a new step: 10 mV, 1/4, 1/2, 1 (default) or 2 semitones.
 - **Slew tolerance:** how long a slewed input may take to settle: Short (2 ms, default), Medium (10 ms) or Long (40 ms).
 - **When Trigger unpatched:** **Detect steps automatically** (default) or **Use internal clock** (see [**Clocking**](#clocking)).
+- **STEP CV waits for clock:** on by default. See **STEP CV**.
 - **One-shot on Reset:** off by default. When on, RESET plays one pass through the sequence (the LENGTH steps once; in Ping-pong, there and back to step 1), then playback stops until the next RESET. With TRIGGER patched, the pass starts on the first trigger after RESET. Turning it on returns to step 1 and waits for RESET; turning it off restarts playback.
 - **Idle output:** what OUT holds after a one-shot pass: **0 V** (default), **Last value**, or **First value**.
 - **Record mode:** **Latch** (starts recording when the button is pressed or the CV input receives a trigger, stops with the next press or trigger; the default), **Press** (records while the button is held down, or while the CV input receives a high gate). 

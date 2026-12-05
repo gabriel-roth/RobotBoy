@@ -44,6 +44,9 @@ struct PlayerInput {
 	// begins, and each clock begins one, the same step again included.
 	// Clamped to the played steps.
 	int address = -1;
+	// STEP CV waits for clock (default). Off: clocks are ignored too, and a step
+	// begins whenever the addressed step changes (and when STEP CV is patched).
+	bool addressWaits = true;
 };
 
 // STEP CV's step: 0-5 V in equal bins over the length played steps, 5 V the
