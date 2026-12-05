@@ -124,9 +124,17 @@ struct MockingbirdDisplay : shapeui::Screen {
 			flash = (float) std::min(1.0, (kFlashSeconds - flashAge) / kFlashFadeSeconds);
 
 		const float pad = mm2px(2.f);
-		const float headerY = mm2px(4.6f), readoutY = mm2px(4.6f + 3.4f * kText);
-		// The plot starts 2.8 mm under the readout, leaving a band for SELECT's tick
-		const float gx = pad, gy = readoutY + mm2px(2.8f), gw = box.size.x - 2 * pad;
+		const float readoutPx = mm2px(2.6f * kText), footerPx = mm2px(2.2f * kText);
+		const float gx = pad, gw = box.size.x - 2 * pad;
+		// The readout (STEP n and its value) sits at the right end of the header
+		// line, the header in its size, when the worst case fits: the short
+		// header with direction, tempo and swing, and STEP 256 with a Continuous
+		// value. Else (MetaModule's narrower display) on a line of its own under
+		// a smaller header.
+		const bool oneLine = shapeui::textWidth(readoutPx, 32 + 2 + 10 + 2 + 10 + 8) <= gw;
+		const float headerPx = oneLine ? readoutPx : mm2px(2.2f * kText);
+		const float headerY = mm2px(4.6f), readoutY = oneLine ? headerY : mm2px(4.6f + 3.4f * kText);
+		const float gy = readoutY + mm2px(1.8f);
 		float gh = box.size.y - mm2px(8.f) - gy;
 
 		// While recording, the newest events and their own range; else the sequence, a page at a time
@@ -324,15 +332,6 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgStroke(vg);
 		}
 
-		// SELECT's step: a white tick in the band above the plot, also when a
-		// Chick holds the step (STEP TRIG and the readout act on SELECT's step)
-		if (plot && !rec && count > 0 && sel >= first && sel < first + shown) {
-			nvgBeginPath(vg);
-			nvgRect(vg, x0 + slotW * (sel - first + 0.5f) - 0.5f * colW, gy - mm2px(1.2f), colW, mm2px(0.5f));
-			nvgFillColor(vg, shapeui::screenColor(white));
-			nvgFill(vg);
-		}
-
 		// Trigger dots under the columns: filled where the step sends TRIG OUT,
 		// hollow where STEP TRIG turned it off; SELECT's step's in white
 		if (plot && dots) {
@@ -359,20 +358,42 @@ struct MockingbirdDisplay : shapeui::Screen {
 			}
 		}
 
-		// Playhead: a small marker under the playing column
+		// Playhead and SELECT's step share a row under the plot (under the
+		// brackets or the dots when there are any): the playhead a small
+		// triangle, SELECT's step a white line under its column, also when a
+		// Chick holds the step (STEP TRIG and the readout act on SELECT's step).
+		// Where they meet, the line breaks around the triangle.
+		const float markW = mm2px(0.9f), markH = mm2px(1.2f);
+		const float markY = runCount > 0 ? bracketY + 0.5f * bracketPx + mm2px(0.4f)
+		                    : dots      ? dotY + 0.5f * dotRowPx + mm2px(0.4f)
+		                                : gy + gh + mm2px(0.6f);
 		int play = s.playhead - first;
-		if (plot && !rec && count > 0 && play >= 0 && play < shown) {
-			// Under the brackets or the dots when there are any
-			float cx = x0 + slotW * (play + 0.5f), w = mm2px(0.9f);
-			float ty = runCount > 0 ? bracketY + 0.5f * bracketPx + mm2px(0.4f)
-			           : dots      ? dotY + 0.5f * dotRowPx + mm2px(0.4f)
-			                       : gy + gh + mm2px(0.6f);
+		bool showPlay = plot && !rec && count > 0 && play >= 0 && play < shown;
+		if (plot && !rec && count > 0 && sel >= first && sel < first + shown) {
+			float cx = x0 + slotW * (sel - first + 0.5f), half = 0.5f * colW;
+			// Its foot level with the triangle's base
+			float lh = mm2px(0.5f), ly = markY + markH - lh;
 			nvgBeginPath(vg);
-			nvgMoveTo(vg, cx, ty);
-			nvgLineTo(vg, cx + w, ty + mm2px(1.2f));
-			nvgLineTo(vg, cx - w, ty + mm2px(1.2f));
+			if (showPlay && play == sel - first) {
+				float gap = markW + mm2px(0.4f);
+				if (half > gap) {
+					nvgRect(vg, cx - half, ly, half - gap, lh);
+					nvgRect(vg, cx + gap, ly, half - gap, lh);
+				}
+			}
+			else
+				nvgRect(vg, cx - half, ly, colW, lh);
+			nvgFillColor(vg, shapeui::screenColor(white));
+			nvgFill(vg);
+		}
+		if (showPlay) {
+			float cx = x0 + slotW * (play + 0.5f);
+			nvgBeginPath(vg);
+			nvgMoveTo(vg, cx, markY);
+			nvgLineTo(vg, cx + markW, markY + markH);
+			nvgLineTo(vg, cx - markW, markY + markH);
 			nvgClosePath(vg);
-			nvgFillColor(vg, shapeui::screenColor(nvgRGB(0xff, 0xff, 0xff)));
+			nvgFillColor(vg, shapeui::screenColor(white));
 			nvgFill(vg);
 		}
 		nvgRestore(vg);
@@ -485,8 +506,6 @@ struct MockingbirdDisplay : shapeui::Screen {
 			}
 		}
 
-		const float headerPx = mm2px(2.2f * kText), readoutPx = mm2px(2.6f * kText), footerPx = mm2px(2.2f * kText);
-
 
 		// Header: steps (played/all), clock, edit mode, direction; the tempo at the right:
 		// TEMPO on the internal clock, the triggers' rate with TRIGGER patched, and in Detect
@@ -519,8 +538,18 @@ struct MockingbirdDisplay : shapeui::Screen {
 			std::string sw = swing != 50 ? string::f(full ? "SWING %d%%" : "SW %d%%", swing) : "";
 			return bpm.empty() ? sw : (sw.empty() ? bpm : bpm + " " + sw);
 		};
+		// On one line the value's slot, as wide as values get in this edit mode,
+		// ends at the right edge, with STEP n ending one space before it, so
+		// neither jumps as SELECT turns. The header has what's left, three
+		// spaces clear of the widest step (STEP 256), keeping the step and its
+		// value closer to each other than to the tempo. On two lines STEP n
+		// starts the line and the value starts 10 characters in.
+		const int valueChars = s.editMode == shapes::EditMode::Continuous ? 8 : 4;
+		const float valueX = oneLine ? gx + gw - shapeui::textWidth(readoutPx, valueChars) : gx + shapeui::textWidth(readoutPx, 10);
+		const float stepEnd = valueX - shapeui::textWidth(readoutPx, 1);
+		const float headW = oneLine ? stepEnd - gx - shapeui::textWidth(readoutPx, 8 + 3) : gw;
 		auto fits = [&](const std::string& hd, const std::string& tx) {
-			return shapeui::textWidth(headerPx, hd.size() + 2 + tx.size()) <= gw;
+			return shapeui::textWidth(headerPx, hd.size() + 2 + tx.size()) <= headW;
 		};
 		std::string head = headFor(true, true);
 		std::string tempo = tempoFor(true, true);
@@ -541,7 +570,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 		if (!tempo.empty()) {
 			nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
 			nvgFillColor(vg, shapeui::screenColor(shapeui::timeTextColor()));
-			nvgText(vg, gx + gw, headerY, tempo.c_str(), nullptr);
+			nvgText(vg, gx + headW, headerY, tempo.c_str(), nullptr);
 		}
 
 		// Readout: the selected step and its value; recording, the newest event's
@@ -556,33 +585,32 @@ struct MockingbirdDisplay : shapeui::Screen {
 			chickEditAt = now;
 		}
 		int shownStep = sel;
-		bool chickReadout = false;
 		NVGcolor readoutInk = shapeui::inkColor();
 		int ci = s.chickEditCursor;
 		if (now - chickEditAt < kChickReadoutSeconds && ci >= 0 && ci < chick::kCursors && ci < s.chickCount * chick::kChannels) {
 			int step = s.cursorSteps[ci];
 			if (step >= 0 && step < count) {
 				shownStep = step;
-				chickReadout = true;
 				readoutInk = chick::color(ci % chick::kChannels);
 			}
 		}
 		if (!rec && count > 0) {
 			std::string step = string::f("STEP %d", shownStep + 1);
-			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
-			nvgFillColor(vg, shapeui::screenColor(chickReadout ? readoutInk : shapeui::mutedColor()));
-			nvgText(vg, gx, readoutY, step.c_str(), nullptr);
-			// The value beside it, at a fixed place (the widest step, STEP 256, and
-			// two spaces) so it doesn't jump as SELECT turns
-			std::string value = valueText(s.seq.values[shownStep], s.editMode);
+			nvgTextAlign(vg, (oneLine ? NVG_ALIGN_RIGHT : NVG_ALIGN_LEFT) | NVG_ALIGN_BASELINE);
+			// In the value's color, so the readout reads as one
 			nvgFillColor(vg, shapeui::screenColor(readoutInk));
-			nvgText(vg, gx + shapeui::textWidth(readoutPx, 10), readoutY, value.c_str(), nullptr);
+			nvgText(vg, oneLine ? stepEnd : gx, readoutY, step.c_str(), nullptr);
+			// The value at its fixed place (see valueX)
+			std::string value = valueText(s.seq.values[shownStep], s.editMode);
+			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
+			nvgFillColor(vg, shapeui::screenColor(readoutInk));
+			nvgText(vg, valueX, readoutY, value.c_str(), nullptr);
 		}
 		else if (rec && shown > 0) {
 			std::string value = valueText(vals[shown - 1], s.editMode);
 			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
 			nvgFillColor(vg, shapeui::screenColor(recColor()));
-			nvgText(vg, gx, readoutY, value.c_str(), nullptr);
+			nvgText(vg, oneLine ? valueX : gx, readoutY, value.c_str(), nullptr);
 		}
 
 		// Footer: REC, else a message; the page's steps on the right when the sequence has more than one page
