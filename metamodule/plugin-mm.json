@@ -125,7 +125,7 @@
                 "Reset", "Direction", "Length", "Shift left", "Shift right", "Add", "Select", "Edit", "Step trigger",
                 "CV In", "Trigger in", "Record gate In", "Reset In", "Direction CV In", "Step CV In", "Length CV In",
                 "Select CV In", "Edit CV In", "Trigger out", "Main Out"],
-      "names": { "Display 1": "Display", "Trigger in": "Trigger In", "Trigger out": "Trigger Out",
+      "names": { "Display 0": "Display", "Trigger in": "Trigger In", "Trigger out": "Trigger Out",
                  "Delete saved sequence": "Delete sequence" } },
     { "slug": "MockingbirdChick", "name": "Chick", "displayName": "Chick",
       "groups": {

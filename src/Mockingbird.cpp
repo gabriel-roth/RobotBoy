@@ -2209,8 +2209,8 @@ struct MockingbirdWidget : ModuleWidget {
 #ifndef METAMODULE
 	// VCV: the file work, and history steps for the sequence's changes. On
 	// MetaModule the worker does the file work (a widget there only runs
-	// while it's on screen) and there's no history. In plugin-mm.json the
-	// display is "Display 1".
+	// while it's on screen) and there's no history. With no step() override
+	// on MetaModule, the display is "Display 0" in plugin-mm.json.
 	void step() override {
 		ModuleWidget::step();
 		Mockingbird* m = getModule<Mockingbird>();
