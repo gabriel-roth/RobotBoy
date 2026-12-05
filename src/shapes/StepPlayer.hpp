@@ -35,6 +35,10 @@ struct PlayerInput {
 	Direction direction = Direction::Forward;
 	int length = 0;  // steps played; 0 or >= count means the whole sequence
 	double durationScale = 1.0;  // Recorded: multiplies each duration; non-finite or <= 0 means 1
+	// One-shot on Reset: a reset plays one pass (LENGTH steps; Ping-pong there
+	// and back, ending on step 1), then the player stops until the next reset.
+	// Turning it on goes to step 1, stopped; turning it off acts as a reset.
+	bool oneShot = false;
 };
 
 class StepPlayer {
@@ -42,6 +46,7 @@ public:
 	struct Out {
 		int step;
 		bool advanced;  // a step began this sample
+		bool stopped = false;  // one-shot: the pass is over (or not begun); OUT idles
 	};
 
 	Out process(const StepSequence& seq, const PlayerInput& in);
@@ -51,7 +56,8 @@ public:
 	// Keeps the step inside a sequence that shrank
 	void clampTo(int count);
 	// A new sequence: back to step 0 at once, without a step beginning. In Trigger
-	// mode the next trigger plays step 0 instead of advancing past it.
+	// mode the next trigger plays step 0 instead of advancing past it. With
+	// one-shot on, it stops there and waits for a reset.
 	void rewind();
 	// Random direction's stream; the default seed is the same in every instance
 	void seed(uint32_t s) {
@@ -69,6 +75,9 @@ private:
 	double elapsed = 0.0;  // seconds spent on the current step (Recorded)
 	bool wasRecorded = false;  // the last process() call was in Recorded mode
 	Mulberry32 rng{0x9e3779b9u};
+	bool shotOn = false;  // oneShot as last seen
+	bool shotStopped = false;
+	int shotPlayed = 0;  // steps played in this pass
 };
 
 }  // namespace shapes

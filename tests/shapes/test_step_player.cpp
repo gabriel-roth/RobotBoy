@@ -476,7 +476,122 @@ static void noBurstFromTriggerToRecorded() {
 	assert(p.step() == 5);
 }
 
+// One-shot: RESET plays one pass, then the player stops until the next RESET
+static void oneShotForward() {
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	in.oneShot = true;
+	// Turned on: back at step 1, stopped, triggers ignored
+	in.triggerHigh = true;
+	StepPlayer::Out o = p.process(s, in);
+	assert(o.step == 0 && !o.advanced && o.stopped);
+	in.triggerHigh = false;
+	p.process(s, in);
+	assert(pulse(p, s, in) == 0 && p.process(s, in).stopped);
+	// RESET waits for the next trigger, which plays step 1
+	in.resetEvent = true;
+	p.process(s, in);
+	in.resetEvent = false;
+	int want[] = {0, 1, 2, 3};
+	for (int w : want) {
+		in.triggerHigh = true;
+		o = p.process(s, in);
+		assert(o.advanced && !o.stopped && o.step == w);
+		in.triggerHigh = false;
+		p.process(s, in);
+	}
+	// The trigger after the last step stops it there
+	in.triggerHigh = true;
+	o = p.process(s, in);
+	assert(!o.advanced && o.stopped && o.step == 3);
+	in.triggerHigh = false;
+	p.process(s, in);
+	assert(pulse(p, s, in) == 3 && p.process(s, in).stopped);
+}
+
+static int countPass(Direction d, int count, int length, std::vector<int>* steps = nullptr) {
+	StepPlayer p;
+	StepSequence s = makeSeq(count);
+	PlayerInput in = base(ClockMode::Internal);
+	in.direction = d;
+	in.length = length;
+	in.oneShot = true;
+	p.process(s, in);  // turned on: stopped
+	in.resetEvent = true;
+	StepPlayer::Out o = p.process(s, in);
+	in.resetEvent = false;
+	assert(o.advanced && o.step == 0);
+	if (steps)
+		steps->push_back(o.step);
+	int played = 1;
+	for (int i = 0; i < 100; i++) {
+		in.internalTick = true;
+		o = p.process(s, in);
+		in.internalTick = false;
+		if (o.stopped) {
+			assert(!o.advanced);
+			break;
+		}
+		assert(o.advanced);
+		if (steps)
+			steps->push_back(o.step);
+		played++;
+	}
+	return played;
+}
+
+static void oneShotPassLengths() {
+	assert(countPass(Direction::Forward, 8, 0) == 8);
+	assert(countPass(Direction::Forward, 8, 5) == 5);
+	assert(countPass(Direction::Reverse, 6, 0) == 6);
+	assert(countPass(Direction::Random, 6, 0) == 6);
+	// Ping-pong: there and back, ending on step 1
+	std::vector<int> pp;
+	assert(countPass(Direction::PingPong, 4, 0, &pp) == 7);
+	assert((pp == std::vector<int>{0, 1, 2, 3, 2, 1, 0}));
+	assert(countPass(Direction::PingPong, 1, 0) == 1);
+	assert(countPass(Direction::Forward, 1, 0) == 1);
+}
+
+static void oneShotOffRestarts() {
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Internal);
+	in.oneShot = true;
+	p.process(s, in);
+	assert(p.process(s, in).stopped);
+	in.oneShot = false;
+	StepPlayer::Out o = p.process(s, in);
+	assert(!o.stopped && o.advanced && o.step == 0);
+	// and keeps running
+	in.internalTick = true;
+	for (int i = 0; i < 10; i++)
+		assert(p.process(s, in).advanced);
+}
+
+// A new sequence while one-shot is on waits for RESET
+static void oneShotRewindWaits() {
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Internal);
+	in.oneShot = true;
+	p.process(s, in);
+	in.resetEvent = true;
+	p.process(s, in);
+	in.resetEvent = false;
+	p.rewind();
+	in.internalTick = true;
+	StepPlayer::Out o = p.process(s, in);
+	assert(o.stopped && !o.advanced && o.step == 0);
+}
+
 int main() {
+	oneShotForward();
+	oneShotPassLengths();
+	oneShotOffRestarts();
+	oneShotRewindWaits();
 	triggerAdvances();
 	noCableNoAdvance();
 	triggerResetWaits();

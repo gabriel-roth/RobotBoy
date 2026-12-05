@@ -1,6 +1,7 @@
 #include "plugin.hpp"
 #include "FolderAccess.hpp"
 #include "MockingbirdChick.hpp"
+#include "shapes/OneShot.hpp"
 #include "ShapeGenerator.hpp"
 #include "shapes/LyrebirdPaths.hpp"
 #include "shapes/OutputStage.hpp"
@@ -250,6 +251,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 	shapes::EditMode editModeSetting = shapes::EditMode::Chromatic;
 	bool detectLoops = true;  // trim a recording to one loop when it repeats
 	bool stopAtLoop = false;  // the first loop found while recording stops it
+	// One-shot on Reset: RESET plays one pass, then OUT holds idleOutput
+	bool oneShot = false;
+	shapes::IdleOutput idleOutput = shapes::IdleOutput::Zero;
 	// Without a TRIGGER cable: change detection (on) or TEMPO's clock (off)
 	bool detectSetting = true;
 	int stepsPerBar = 16;
@@ -607,6 +611,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		editModeSetting = shapes::EditMode::Chromatic;
 		detectLoops = true;
 		stopAtLoop = false;
+		oneShot = false;
+		idleOutput = shapes::IdleOutput::Zero;
 		detectSetting = true;
 		stepsPerBar = 16;
 		thresholdIndex = kDefaultThreshold;
@@ -777,6 +783,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			pin.sampleTime = args.sampleTime;
 			pin.direction = (shapes::Direction) dir;
 			pin.length = playLength;
+			pin.oneShot = oneShot;
 			switch (source) {
 				case ClockSource::Trigger: pin.clock = shapes::ClockMode::Trigger; break;
 				case ClockSource::Clock: pin.clock = shapes::ClockMode::Internal; break;
@@ -790,7 +797,11 @@ struct Mockingbird : Module, MenuUndoFilter {
 			shapes::StepPlayer::Out po = player.process(seq, pin);
 			if (!seq.empty()) {
 				int step = clamp(po.step, 0, seq.count - 1);
-				out = clamp((float) shapes::sanitize(seq.values[step], 0.0), -10.f, 10.f);
+				// A finished one-shot holds the pass's first (step 1) or last value, or 0 V
+				int held = po.stopped && idleOutput == shapes::IdleOutput::First ? 0 : step;
+				out = clamp((float) shapes::sanitize(seq.values[held], 0.0), -10.f, 10.f);
+				if (po.stopped && idleOutput == shapes::IdleOutput::Zero)
+					out = 0.f;
 				// A step with its trigger off still moves OUT
 				if (po.advanced && !seq.trigOff[step])
 					trigOut.fire();
@@ -1557,6 +1568,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "rescaleDisplay", json_boolean(rescaleDisplay));
 		json_object_set_new(rootJ, "editRange", json_integer((int) editRange));
 		json_object_set_new(rootJ, "stopAtLoop", json_boolean(stopAtLoop));
+		json_object_set_new(rootJ, "oneShot", json_boolean(oneShot));
+		json_object_set_new(rootJ, "idleOutput", json_integer((int) idleOutput));
 		json_object_set_new(rootJ, "detect", json_boolean(detectSetting));
 #ifdef METAMODULE
 		json_object_set_new(rootJ, "colorBlind", json_boolean(colorBlind));
@@ -1650,6 +1663,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 		editRange = (shapes::Range) intOf(rootJ, "editRange", 0, (int) shapes::Range::kNumRanges - 1, (int) shapes::Range::Bipolar10);
 		json_t* stopJ = json_object_get(rootJ, "stopAtLoop");
 		stopAtLoop = stopJ && json_is_true(stopJ);
+		json_t* shotJ = json_object_get(rootJ, "oneShot");
+		oneShot = shotJ && json_is_true(shotJ);
+		idleOutput = (shapes::IdleOutput) intOf(rootJ, "idleOutput", 0, 2, (int) shapes::IdleOutput::Zero);
 		json_t* detectJ = json_object_get(rootJ, "detect");
 		detectSetting = !detectJ || json_is_true(detectJ);
 #ifdef METAMODULE
@@ -2971,6 +2987,16 @@ struct MockingbirdWidget : ModuleWidget {
 			[=]() { return module->detectSetting ? 0 : 1; },
 			[=](int i) {
 				withMenuUndo(module, "set when Trigger unpatched", [=]() { module->detectSetting = i == 0; });
+			}));
+		menu->addChild(createBoolMenuItem("One-shot on Reset", "",
+			[=]() { return module->oneShot; },
+			[=](bool on) {
+				withMenuUndo(module, "set one-shot on reset", [=]() { module->oneShot = on; });
+			}));
+		menu->addChild(createIndexSubmenuItem("Idle output", {"Last value", "First value", "0 V"},
+			[=]() { return (int) module->idleOutput; },
+			[=](int i) {
+				withMenuUndo(module, "set idle output", [=]() { module->idleOutput = (shapes::IdleOutput) i; });
 			}));
 		menu->addChild(createIndexSubmenuItem("Record mode", {"Latch", "Press"},
 			[=]() { return (int) module->recordButtons; },

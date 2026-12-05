@@ -43,7 +43,8 @@ void StepPlayer::rewind() {
 	moveTo(0);
 	elapsed = 0.0;
 	bounceDir = 1;
-	resetPending = true;
+	resetPending = !shotOn;
+	shotStopped = shotOn;
 }
 
 void StepPlayer::moveTo(int s) {
@@ -98,19 +99,35 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 	prevHigh = in.triggerHigh;
 	if (in.clock != ClockMode::Trigger)
 		resetPending = false;
+	// One-shot turned on: step 1, stopped until a reset. Turned off: a reset.
+	bool resetEvent = in.resetEvent;
+	if (in.oneShot && !shotOn) {
+		moveTo(0);
+		elapsed = 0.0;
+		bounceDir = 1;
+		resetPending = false;
+		shotStopped = true;
+	}
+	else if (!in.oneShot && shotOn) {
+		shotStopped = false;
+		resetEvent = true;
+	}
+	shotOn = in.oneShot;
 	if (count == 0) {
 		cur = 0;
 		elapsed = 0.0;
-		return {0, false};
+		return {0, false, shotOn && shotStopped};
 	}
 
-	if (in.resetEvent) {
+	if (resetEvent) {
 		if (in.clock == ClockMode::Trigger)
 			resetPending = true;
 		else {
 			moveTo(0);
 			elapsed = 0.0;
 			bounceDir = 1;
+			shotStopped = false;
+			shotPlayed = 1;
 			return {cur, true};
 		}
 	}
@@ -130,6 +147,8 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 				resetPending = false;
 				moveTo(0);
 				bounceDir = 1;
+				shotStopped = false;
+				shotPlayed = 1;
 				return {cur, true};
 			}
 			break;
@@ -153,9 +172,21 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 			break;
 		}
 	}
+	if (shotOn && shotStopped) {
+		elapsed = 0.0;
+		return {cur, false, true};
+	}
 	if (!advance)
 		return {cur, false};
 	int len = in.length > 0 ? std::min(in.length, count) : count;
+	if (shotOn) {
+		int pass = in.direction == Direction::PingPong && len > 1 ? 2 * len - 1 : len;
+		if (shotPlayed >= pass) {
+			shotStopped = true;
+			return {cur, false, true};
+		}
+		shotPlayed++;
+	}
 	int n = next(len, in);
 	cur = n;
 	if (!recorded)
