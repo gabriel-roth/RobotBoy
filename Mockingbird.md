@@ -33,7 +33,7 @@
 
 ## The display
 
-The display shows the sequence as a row of columns, one per step, plus a few lines of text about how it's playing. Here it is with almost everything switched on: a 128-step sequence with LENGTH at 48, two Chicks attached, and a few triggers turned off.
+The display shows the sequence as a row of columns, one per step, plus a few lines of text about how it's playing. Here it is with almost everything switched on: a 32-step sequence with LENGTH at 24, two Chicks attached, and a few triggers turned off.
 
 <img src="screenshots/MockingbirdDisplay.png" alt="Mockingbird's display, with numbered callouts" width="815">
 
@@ -50,7 +50,8 @@ The display shows the sequence as a row of columns, one per step, plus a few lin
 11. **Trigger dots** appear once you've used STEP TRIG: filled where the step sends a trigger, hollow where it doesn't.
 12. **The playhead** sits under the step that's playing.
 13. **The sequence's name,** when it matches a saved file. Messages, such as SAVED, show here for a moment.
-14. **The page:** the display shows 64 steps at a time. In longer sequences, it shows the page that holds the selected step, and this tells you which page that is.
+
+The display shows up to 64 steps at a time. In longer sequences, it shows the page that holds the selected step, and the bottom right corner says which steps those are.
 
 While recording, the columns turn pink and show the incoming steps, and the bottom line reads REC. Once Mockingbird finds a loop, the line also shows the loop's length.
 
