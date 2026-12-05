@@ -2833,6 +2833,7 @@ struct MockingbirdWidget : ModuleWidget {
 	uint32_t seenSerial = 0;
 	double changedAt = 0.0;
 	bool settling = false;
+	SvgWidget* ampersand = nullptr;
 #endif
 
 	MockingbirdWidget(Mockingbird* module) {
@@ -2841,6 +2842,13 @@ struct MockingbirdWidget : ModuleWidget {
 #ifndef METAMODULE
 		if (module)
 			seenSerial = module->changeSerial.load();
+		// VCV: "&" after the title while a Chick is attached, so the pair reads
+		// MOCKINGBIRD & CHICK. Ink centred between MOCKINGBIRD's (ends 90.611) and
+		// CHICK's (starts 1.5 into the Chick, 118.34 here); cap height as the title.
+		ampersand = createWidget<SvgWidget>(mm2px(Vec(101.1503, 6.6)));
+		ampersand->setSvg(Svg::load(asset::plugin(pluginInstance, "res/MockingbirdAmpersand.svg")));
+		ampersand->hide();
+		addChild(ampersand);
 #endif
 
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
@@ -2920,6 +2928,7 @@ struct MockingbirdWidget : ModuleWidget {
 		Mockingbird* m = getModule<Mockingbird>();
 		if (!m)
 			return;
+		ampersand->setVisible(m->chickCount > 0);
 		double now = system::getTime();
 		m->serviceStatus(now);
 		m->serviceSequences();
