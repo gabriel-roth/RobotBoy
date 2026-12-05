@@ -40,14 +40,6 @@ static void usableFolders() {
 	assert(usableFolder("sdc:/", true) == "sdc:/");
 }
 
-static void repeatedVolumes() {
-	assert(withVolumeRepeated("sdc:/RobotBoy/Lyrebird") == "sdc:/sdc:/RobotBoy/Lyrebird");
-	assert(withVolumeRepeated("usb:/") == "usb:/usb:/");
-	assert(withVolumeRepeated("sdc:") == "sdc:/sdc:/");
-	assert(withVolumeRepeated("/Users/me/takes") == "/Users/me/takes");
-	assert(withVolumeRepeated("") == "");
-}
-
 static void sharedPaths() {
 	SharedPath<16> p;
 	assert(p.get() == "");
@@ -80,7 +72,6 @@ static void sharedPathConcurrent() {
 int main() {
 	volumePaths();
 	usableFolders();
-	repeatedVolumes();
 	sharedPaths();
 	sharedPathConcurrent();
 	printf("lyrebird path tests passed\n");

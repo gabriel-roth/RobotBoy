@@ -36,17 +36,6 @@ inline bool isVolumeRoot(const std::string& p) {
 	return isVolumePath(p) && (p.size() == 4 || (p.size() == 5 && p[4] == '/'));
 }
 
-// A volume path with its volume repeated ("sdc:/x" -> "sdc:/sdc:/x"; a bare
-// "sdc:" -> "sdc:/sdc:/"); anything else unchanged. MetaModule's opendir()
-// strips the first volume and hands the rest to FatFS, which then reads the
-// second as the drive instead of using whichever drive it used last.
-inline std::string withVolumeRepeated(const std::string& p) {
-	if (!isVolumePath(p))
-		return p;
-	std::string vol = p.substr(0, 4) + "/";
-	return vol + vol + (p.size() > 5 ? p.substr(5) : "");
-}
-
 // A path one thread writes while others read it, with no lock to wait on: a
 // thread may interrupt another mid-write, so nobody spins. Fixed size, so
 // nothing is freed under a reader. A read that keeps meeting a write, or a
