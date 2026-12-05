@@ -206,7 +206,6 @@ enum class StatusCode { None, NotStepped, Full, Capped, NoClock, Loop, Grid, Too
 struct Mockingbird : Module, MenuUndoFilter {
 	enum ParamId {
 		TEMPO_PARAM,
-		UNUSED_DETECT_PARAM,  // was the DETECT button, now a menu setting; kept so the IDs after it don't move
 		RECORD_PARAM,
 		RESET_PARAM,
 		DIR_PARAM,
@@ -241,7 +240,6 @@ struct Mockingbird : Module, MenuUndoFilter {
 		OUTPUTS_LEN
 	};
 	enum LightId {
-		UNUSED_DETECT_LIGHT,
 		RECORD_LIGHT,
 		ENUMS(DIR_LIGHT, 3),
 		LIGHTS_LEN
@@ -860,7 +858,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 	}
 
 	// The TEMPO at which a take plays at its recorded rate: its refBpm, else
-	// (a patch from before refBpm) its tempo, else 120. Rounded and clamped
+	// (0: a Detect take) its tempo, else 120. Rounded and clamped
 	// like TEMPO itself, so the scale is exactly 1 until TEMPO is turned.
 	static double referenceBpm(const shapes::StepSequence& seq) {
 		double r = std::isfinite(seq.refBpm) && seq.refBpm > 0.0 ? seq.refBpm
@@ -1682,7 +1680,6 @@ struct Mockingbird : Module, MenuUndoFilter {
 		detectLoops = loopsJ ? json_is_true(loopsJ) : true;
 		json_t* rescaleJ = json_object_get(rootJ, "rescaleDisplay");
 		rescaleDisplay = !rescaleJ || json_is_true(rescaleJ);
-		// Missing (patches from before the setting returned): +-10 V, as they played
 		editRange = (shapes::Range) intOf(rootJ, "editRange", 0, (int) shapes::Range::kNumRanges - 1, (int) shapes::Range::Bipolar10);
 		json_t* stopJ = json_object_get(rootJ, "stopAtLoop");
 		stopAtLoop = stopJ && json_is_true(stopJ);
@@ -1739,7 +1736,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		std::vector<double> buf(shapes::kMaxSet);
 		s = shapes::StepSequence();
 		s.tempoBpm = std::clamp(numberOf(rootJ, "tempoBpm", 120.0), 1.0, 1000.0);
-		// Missing (an older patch) or bad: 0, and playback falls back to tempoBpm
+		// Missing or bad: 0, and playback falls back to tempoBpm
 		double ref = numberOf(rootJ, "refBpm", 0.0);
 		s.refBpm = ref > 0.0 ? shapeui::bpmOf((float) ref) : 0.0;
 		s.swing = clamp((float) numberOf(rootJ, "swing", 0.5), 0.5f, 0.75f);
@@ -1760,8 +1757,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			shapes::resetMatchingSet(s);
 		for (int i = 0; i < m; i++)
 			shapes::addToSet(s, clamp((float) buf[i], -10.f, 10.f));
-		// Missing (an older patch or file): every trigger on. Without trigRow the
-		// dots show when a step's trigger is off.
+		// Missing: every trigger on
 		json_t* offJ = json_object_get(rootJ, "trigOff");
 		size_t k;
 		json_t* iJ;
@@ -1771,7 +1767,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 					s.trigOff[json_integer_value(iJ)] = true;
 			}
 		json_t* rowJ = json_object_get(rootJ, "trigRow");
-		s.trigRow = json_is_boolean(rowJ) ? json_is_true(rowJ) : shapes::anyTrigOff(s);
+		s.trigRow = json_is_true(rowJ);
 	}
 
 	// A log whose times run backward is dropped; times are capped at a day-ish

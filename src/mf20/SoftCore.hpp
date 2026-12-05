@@ -115,13 +115,12 @@ struct SoftParams {
 	float topPitchQ       = 1085.f;  // cents per unit of (2 - k)·(1 - w(hz)): low-Q peaks sit higher up top
 	float pitchQ          = 85.8f;   // cents per unit of (2 - k), all cutoffs: low-Q peaks sit higher
 	// Task 8 (fitted, params/soft_v3.json)
-	float hpKnobScale     = 1.126f;  // unused since Task 3 (was the Limit-off HP knob scale, T11 onset 0.635)
 	float predistLevel    = 0.408f;  // pre-filter hard clip level (internal units), any drive > 1
 	float dirtyLevel      = 0.5909f; // Dirty: LP integrator-input saturation level (internal units)
 	float dirtyBias       = 0.6475f; // Dirty: asymmetry of that saturation (H2, DC)
 	float dirtyOutClip    = 0.1517f; // Dirty: output soft-clip level
 	float dirtyLoopScale  = 0.1721f; // Dirty: multiplies loopScale
-	float hpLimitScale    = 1.007f;  // HP taper with Limit on: knob scale (replaces hpKnobScale)
+	float hpLimitScale    = 1.007f;  // HP taper with Limit on: knob scale
 	float dirtyKnee       = 0.4889f; // Dirty output clip: linear up to this fraction of dirtyOutClip
 	// Task 3 (The Drop, Limit off; fitted, params/soft_drop.json). The Limit-off
 	// taper is three linear segments through (0, K0) (X1, K1) (X2, K2) (1, K3);
@@ -182,8 +181,7 @@ inline float softKnobToK(float knob, bool limit, const SoftParams& p, bool dirty
     clamped to 1, and goes through the LP taper, which multiplies it by
     limitKnobScale, so the HP can't reach k = 2 either (the same structural
     guarantee as the LP, T9). Limit off (Task 3): the LP's Drop taper, knob
-    unscaled, so the HP too self-oscillates only at the knob top
-    (hpKnobScale, the Arturia fit's earlier HP onset, is no longer used).
+    unscaled, so the HP too self-oscillates only at the knob top.
     No libm. */
 inline float softHpKnobToK(float knob, bool limit, const SoftParams& p, bool dirty = false) {
 	if (!limit) return softKnobToK(knob, false, p, dirty);
