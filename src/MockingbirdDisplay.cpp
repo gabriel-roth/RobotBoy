@@ -128,10 +128,10 @@ struct MockingbirdDisplay : shapeui::Screen {
 		const float gx = pad, gw = box.size.x - 2 * pad;
 		// The readout (STEP n and its value) sits at the right end of the header
 		// line, the header in its size, when the worst case fits: the short
-		// header with direction, tempo and swing, and STEP 256 with a Continuous
+		// header with direction, tempo and swing, and STEP 256 with the widest
 		// value. Else (MetaModule's narrower display) on a line of its own under
 		// a smaller header.
-		const bool oneLine = shapeui::textWidth(readoutPx, 32 + 2 + 10 + 2 + 10 + 8) <= gw;
+		const bool oneLine = shapeui::textWidth(readoutPx, 32 + 2 + 10 + 2 + 8 + 1 + 9) <= gw;
 		const float headerPx = oneLine ? readoutPx : mm2px(2.2f * kText);
 		const float headerY = mm2px(4.6f), readoutY = oneLine ? headerY : mm2px(4.6f + 3.4f * kText);
 		const float gy = readoutY + mm2px(1.8f);
@@ -538,16 +538,16 @@ struct MockingbirdDisplay : shapeui::Screen {
 			std::string sw = swing != 50 ? string::f(full ? "SWING %d%%" : "SW %d%%", swing) : "";
 			return bpm.empty() ? sw : (sw.empty() ? bpm : bpm + " " + sw);
 		};
-		// On one line the value's slot, as wide as values get in this edit mode,
-		// ends at the right edge, with STEP n ending one space before it, so
-		// neither jumps as SELECT turns. The header has what's left, three
-		// spaces clear of the widest step (STEP 256), keeping the step and its
-		// value closer to each other than to the tempo. On two lines STEP n
-		// starts the line and the value starts 10 characters in.
-		const int valueChars = s.editMode == shapes::EditMode::Continuous ? 8 : 4;
+		// On one line the value's slot, as wide as values get in this edit mode
+		// (+10.000V; C#-1 -50c), ends at the right edge, with STEP n ending one
+		// space before it, so neither jumps as SELECT turns. The header has
+		// what's left, two spaces clear of the widest step (STEP 256), keeping
+		// the step and its value closer to each other than to the tempo. On two
+		// lines STEP n starts the line and the value starts 10 characters in.
+		const int valueChars = s.editMode == shapes::EditMode::Continuous ? 8 : 9;
 		const float valueX = oneLine ? gx + gw - shapeui::textWidth(readoutPx, valueChars) : gx + shapeui::textWidth(readoutPx, 10);
 		const float stepEnd = valueX - shapeui::textWidth(readoutPx, 1);
-		const float headW = oneLine ? stepEnd - gx - shapeui::textWidth(readoutPx, 8 + 3) : gw;
+		const float headW = oneLine ? stepEnd - gx - shapeui::textWidth(readoutPx, 8 + 2) : gw;
 		auto fits = [&](const std::string& hd, const std::string& tx) {
 			return shapeui::textWidth(headerPx, hd.size() + 2 + tx.size()) <= headW;
 		};
