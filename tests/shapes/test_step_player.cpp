@@ -587,7 +587,130 @@ static void oneShotRewindWaits() {
 	assert(o.stopped && !o.advanced && o.step == 0);
 }
 
+// STEP CV: 0-5 V in equal bins over the played steps, 0.1-bin hysteresis
+static void addressMapping() {
+	assert(addressStep(0.0, 4, -1) == 0);
+	assert(addressStep(1.2, 4, -1) == 0);
+	assert(addressStep(1.3, 4, -1) == 1);
+	assert(addressStep(4.9, 4, -1) == 3);
+	assert(addressStep(5.0, 4, -1) == 3);
+	assert(addressStep(9.0, 4, -1) == 3);
+	assert(addressStep(-3.0, 4, -1) == 0);
+	assert(addressStep(std::nan(""), 4, -1) == 0);
+	assert(addressStep(2.0, 1, -1) == 0);
+	assert(addressStep(2.0, 0, -1) == 0);
+	// Bin 2 starts at 2.5 V (bins 1.25 V wide; a tenth is 0.125 V)
+	assert(addressStep(2.55, 4, 1) == 1);
+	assert(addressStep(2.65, 4, 1) == 2);
+	assert(addressStep(2.4, 4, 2) == 2);
+	assert(addressStep(2.35, 4, 2) == 1);
+	// A previous step past a shrunken length maps afresh
+	assert(addressStep(5.0, 2, 7) == 1);
+}
+
+// Each clock plays the addressed step, the same one again included
+static void addressedTriggerPlaysAddress() {
+	StepPlayer p;
+	StepSequence s = makeSeq(8);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	in.direction = Direction::Reverse;
+	in.address = 5;
+	assert(pulse(p, s, in) == 5);
+	in.triggerHigh = true;
+	StepPlayer::Out o = p.process(s, in);
+	assert(o.advanced && o.step == 5);
+	in.triggerHigh = false;
+	// Between clocks a new address changes nothing
+	in.address = 2;
+	for (int i = 0; i < 100; i++) {
+		o = p.process(s, in);
+		assert(!o.advanced && o.step == 5);
+	}
+	assert(pulse(p, s, in) == 2);
+	// Clamped to the played steps
+	in.length = 3;
+	in.address = 6;
+	assert(pulse(p, s, in) == 2);
+}
+
+// RESET is dropped, not saved for later; a rewind's "next trigger plays step 1" too
+static void addressedIgnoresReset() {
+	StepPlayer p;
+	StepSequence s = makeSeq(8);
+	PlayerInput in = base(ClockMode::Internal);
+	in.address = 4;
+	in.internalTick = true;
+	assert(p.process(s, in).step == 4);
+	in.internalTick = false;
+	in.resetEvent = true;
+	StepPlayer::Out o = p.process(s, in);
+	assert(!o.advanced && o.step == 4);
+	in.resetEvent = false;
+	in.internalTick = true;
+	assert(p.process(s, in).step == 4);
+
+	StepPlayer q;
+	PlayerInput t = base(ClockMode::Trigger);
+	t.triggerConnected = true;
+	t.address = 3;
+	t.resetEvent = true;
+	q.process(s, t);
+	t.resetEvent = false;
+	assert(pulse(q, s, t) == 3);
+	q.rewind();
+	assert(q.step() == 0);
+	assert(pulse(q, s, t) == 3);
+	// Unpatched again: plays on in DIRECTION's mode from where it is
+	t.address = -1;
+	assert(pulse(q, s, t) == 4);
+}
+
+// One-shot never stops an addressed player; unpatching with one-shot on stops until RESET
+static void addressedOneShot() {
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Internal);
+	in.oneShot = true;
+	in.address = 1;
+	in.internalTick = true;
+	for (int i = 0; i < 20; i++) {
+		StepPlayer::Out o = p.process(s, in);
+		assert(o.advanced && !o.stopped && o.step == 1);
+	}
+	in.address = -1;
+	StepPlayer::Out o = p.process(s, in);
+	assert(o.stopped && !o.advanced && o.step == 1);
+	in.internalTick = false;
+	in.resetEvent = true;
+	o = p.process(s, in);
+	assert(o.advanced && !o.stopped && o.step == 0);
+}
+
+// Recorded durations: the addressed step's own duration sets when the next clock comes
+static void addressedRecorded() {
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	s.durations[2] = 0.05f;
+	PlayerInput in = base(ClockMode::Recorded);
+	in.address = 2;
+	std::vector<long> at;
+	for (long i = 0; i < (long) (kSr * 0.5); i++)
+		if (p.process(s, in).advanced) {
+			assert(p.step() == 2);
+			at.push_back(i);
+		}
+	assert(at.size() >= 5);
+	for (size_t k = 2; k < at.size(); k++)
+		assert(std::labs((at[k] - at[k - 1]) - (long) (kSr * 0.05)) <= 1);
+}
+
 int main() {
+	addressMapping();
+	addressedTriggerPlaysAddress();
+	addressedIgnoresReset();
+	addressedOneShot();
+	addressedRecorded();
 	oneShotForward();
 	oneShotPassLengths();
 	oneShotOffRestarts();

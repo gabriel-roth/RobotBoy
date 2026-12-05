@@ -39,7 +39,17 @@ struct PlayerInput {
 	// and back, ending on step 1), then the player stops until the next reset.
 	// Turning it on goes to step 1, stopped; turning it off acts as a reset.
 	bool oneShot = false;
+	// STEP CV: the step each clock plays (-1 off). While it is set, direction,
+	// resets and one-shot stopping are ignored; clocks still decide when a step
+	// begins, and each clock begins one, the same step again included.
+	// Clamped to the played steps.
+	int address = -1;
 };
+
+// STEP CV's step: 0-5 V in equal bins over the length played steps, 5 V the
+// last. prev (-1 none) holds until the CV is more than a tenth of a bin past
+// its edges, so a CV on a boundary doesn't flicker.
+int addressStep(double volts, int length, int prev);
 
 class StepPlayer {
 public:
@@ -78,6 +88,7 @@ private:
 	bool shotOn = false;  // oneShot as last seen
 	bool shotStopped = false;
 	int shotPlayed = 0;  // steps played in this pass
+	bool wasAddressed = false;  // address was set on the last process() call
 };
 
 }  // namespace shapes

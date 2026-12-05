@@ -46,10 +46,11 @@
 ### PLAY
 
 - **RESET:** the button or a trigger sets the sequencer back to step 1. With TRIGGER patched, resets wait for the next trigger.
-- **DIRECTION:** steps through Forward (green), Ping-pong (yellow), Random (white) and Reverse (blue). 
+- **DIRECTION** (the two-headed arrow)**:** steps through Forward (green), Ping-pong (yellow), Random (white) and Reverse (blue). 
+- **STEP CV:** 0–5 V picks the step each clock plays, from step 1 to the last step LENGTH plays. Clocks still set the timing, and each clock starts a step, even the same one again. While it is patched, DIRECTION, RESET and **One-shot on Reset** are ignored.
 - **LENGTH:** plays only the first part of the sequence, from 1 step to all of them. 
 - **SHIFT ‹ ›:** rotates the sequence one step left or right. Use it to set step 1 to the point where you hear the loop begin.
-- **DOUBLE:** duplicates the steps up to LENGTH, so the sequence becomes twice as long, then sets LENGTH to full. 
+- **ADD:** duplicates the steps up to LENGTH, so the sequence becomes twice as long, then sets LENGTH to full. 
 - **TEMPO:** 20–300 BPM, default 120. With **Use internal clock**, the clock rate (see **Steps per bar**). With **Detect steps automatically**, scales the recorded rhythm: a detected recording sets TEMPO to its own tempo, so it first plays at the recorded rate. No effect with TRIGGER patched.
 
 ### EDIT

@@ -11,6 +11,8 @@
 #    runs from the left edge: SELECT, EDIT, STEP TRIG (button), equal gaps 5.425 with STEP TRIG's
 #    label (~14.7 wide) as its unit width. Output plate (grey: TRIGGER, OUT) unchanged.
 #    PLAY row: SHIFT and DOUBLE swapped (SHIFT after LENGTH), same envelope 77.342..109.266.
+#  - 2026-12-04 (STEP CV): PLAY row RESET, DIRECTION (arrow glyph), STEP CV, LENGTH, SHIFT, ADD
+#    (was DOUBLE), re-spread; see the PLAY row comment below.
 # DETECT is a menu setting now (default on). Labels 7.0 above control centres.
 # DELETE's red cap is module art (res/DeleteButton_*.svg), TL1105-sized.
 # Regenerate with (see panel-specs/README.md for setup):
@@ -49,20 +51,25 @@ elements:
   - {name: SEQ_SAVE_PARAM, widget: VCVButton, x: 69.978, y: 70.392}
   - {name: SEQ_NEXT_PARAM, widget: TL1105, x: 77.578, y: 70.392}
   - {name: SEQ_DELETE_PARAM, widget: TL1105, x: 87.858, y: 70.392}
-  - {text: RESET, x: 14.874, y: 85.725}
-  - {name: RESET_PARAM, widget: VCVButton, x: 10.624, y: 92.725}
-  - {name: RESET_INPUT, x: 19.124, y: 92.725}
-  - {text: DIRECTION, x: 37.063, y: 85.725}
-  - {name: DIR_PARAM, widget: VCVBezel, x: 32.813, y: 92.725}
-  - {name: DIR_INPUT, x: 41.313, y: 92.725}
-  - {text: LENGTH, x: 61.453, y: 85.725}
-  - {name: LENGTH_PARAM, x: 56.203, y: 92.725}
-  - {name: LENGTH_INPUT, x: 66.703, y: 92.725}
-  - {text: DOUBLE, x: 106.216, y: 85.725}
-  - {name: DOUBLE_PARAM, widget: VCVButton, x: 106.216, y: 92.725}
-  - {text: SHIFT, x: 86.942, y: 85.725}
-  - {name: SHIFT_LEFT_PARAM, widget: TL1105, x: 82.592, y: 92.725}
-  - {name: SHIFT_RIGHT_PARAM, widget: TL1105, x: 91.292, y: 92.725}
+  # PLAY row (2026-12-04, STEP CV; round 5 card 04 in local/panel-mockups/mockingbird-position/):
+  # equal 4.05 mm gaps across 1.5..115.34 between each unit's visible block (its label or its
+  # controls, whichever is wider; SHIFT's block runs chevron to chevron). DIRECTION's label is the
+  # arrow glyph; SHIFT's buttons 6.8 apart with chevrons 4.1 outside; DOUBLE is labelled ADD.
+  - {text: RESET, x: 12.849, y: 85.725}
+  - {name: RESET_PARAM, widget: VCVButton, x: 8.599, y: 92.725}
+  - {name: RESET_INPUT, x: 17.099, y: 92.725}
+  - {name: DIR_PARAM, widget: VCVBezel, x: 28.763, y: 92.725}
+  - {name: DIR_INPUT, x: 37.263, y: 92.725}
+  - {text: STEP CV, x: 51.111, y: 85.725}
+  - {name: STEP_INPUT, x: 51.111, y: 92.725}
+  - {text: LENGTH, x: 70.995, y: 85.725}
+  - {name: LENGTH_PARAM, x: 65.745, y: 92.725}
+  - {name: LENGTH_INPUT, x: 76.245, y: 92.725}
+  - {text: SHIFT, x: 92.486, y: 85.725}
+  - {name: SHIFT_LEFT_PARAM, widget: TL1105, x: 89.086, y: 92.725}
+  - {name: SHIFT_RIGHT_PARAM, widget: TL1105, x: 95.886, y: 92.725}
+  - {text: ADD, x: 108.002, y: 85.725}
+  - {name: DOUBLE_PARAM, widget: VCVButton, x: 108.002, y: 92.725}
   - {text: SELECT, x: 16.975, y: 108.059}
   - {name: SELECT_PARAM, x: 11.725, y: 115.059}
   - {name: SELECT_INPUT, x: 22.225, y: 115.059}
@@ -80,5 +87,7 @@ elements:
 glyphs:
   - {src: glyphs/weaver/step-back.svg, at: [57.878, 70.392]}
   - {src: glyphs/weaver/step-forward.svg, at: [82.078, 70.392]}
-  - {src: glyphs/weaver/step-back.svg, at: [78.092, 92.725]}
-  - {src: glyphs/weaver/step-forward.svg, at: [95.792, 92.725]}
+  - {src: glyphs/weaver/step-back.svg, at: [84.986, 92.725]}
+  - {src: glyphs/weaver/step-forward.svg, at: [99.986, 92.725]}
+  # DIRECTION: centred over the button and jack (DIR_PARAM + 4.25), on the label row's cap-height middle
+  - {src: glyphs/mockingbird/direction.svg, at: [33.013, 84.675]}

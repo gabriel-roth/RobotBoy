@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-3.08 -0.84 6.16 1.68">
+  <!-- DIRECTION: a two-headed arrow, 5.88 mm tip to tip (round 5 card 04, 2026-12-04). -->
+  <polyline points="-2.94,0 2.94,0" fill="none" stroke="#ffffff" stroke-width="0.21" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="-2.31,-0.63 -2.94,0 -2.31,0.63" fill="none" stroke="#ffffff" stroke-width="0.21" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="2.31,-0.63 2.94,0 2.31,0.63" fill="none" stroke="#ffffff" stroke-width="0.21" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

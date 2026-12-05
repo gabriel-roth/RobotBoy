@@ -33,6 +33,16 @@ bool ClockTicker::process(Timebase& tb, double bpm, int stepsPerBar, double samp
 	return tick;
 }
 
+int addressStep(double volts, int length, int prev) {
+	if (length <= 1)
+		return 0;
+	double v = std::isfinite(volts) ? std::clamp(volts / 5.0, 0.0, 1.0) : 0.0;
+	double pos = v * length;
+	if (prev >= 0 && prev < length && pos >= prev - 0.1 && pos < prev + 1.1)
+		return prev;
+	return std::min((int) std::floor(pos), length - 1);
+}
+
 void StepPlayer::clampTo(int count) {
 	int top = std::max(count - 1, 0);
 	if (cur > top)
@@ -99,6 +109,11 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 	prevHigh = in.triggerHigh;
 	if (in.clock != ClockMode::Trigger)
 		resetPending = false;
+	// STEP CV unpatched with one-shot on: stopped until a reset
+	bool addressed = in.address >= 0;
+	if (!addressed && wasAddressed && in.oneShot && shotOn)
+		shotStopped = true;
+	wasAddressed = addressed;
 	// One-shot turned on: step 1, stopped until a reset. Turned off: a reset.
 	bool resetEvent = in.resetEvent;
 	if (in.oneShot && !shotOn) {
@@ -113,6 +128,11 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 		resetEvent = true;
 	}
 	shotOn = in.oneShot;
+	// Addressed: resets are dropped, not saved for later
+	if (addressed) {
+		resetEvent = false;
+		resetPending = false;
+	}
 	if (count == 0) {
 		cur = 0;
 		elapsed = 0.0;
@@ -172,13 +192,19 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 			break;
 		}
 	}
-	if (shotOn && shotStopped) {
+	if (shotOn && shotStopped && !addressed) {
 		elapsed = 0.0;
 		return {cur, false, true};
 	}
 	if (!advance)
 		return {cur, false};
 	int len = in.length > 0 ? std::min(in.length, count) : count;
+	if (addressed) {
+		cur = std::min(in.address, len - 1);
+		if (!recorded)
+			elapsed = 0.0;
+		return {cur, true};
+	}
 	if (shotOn) {
 		int pass = in.direction == Direction::PingPong && len > 1 ? 2 * len - 1 : len;
 		if (shotPlayed >= pass) {

@@ -198,7 +198,7 @@ struct MockingbirdSnapshot {
 // Analysis results for the footer, posted by the audio thread and turned
 // into text by the UI
 // Full: the raw log filled while recording. Capped: the result was cut to kMaxSteps.
-// TooLong: DOUBLE would pass the maximum length.
+// TooLong: ADD (DOUBLE_PARAM) would pass the maximum length.
 enum class StatusCode { None, NotStepped, Full, Capped, NoClock, Loop, Grid, TooLong };
 
 struct Mockingbird : Module, MenuUndoFilter {
@@ -227,6 +227,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		RECORD_INPUT,
 		RESET_INPUT,
 		DIR_INPUT,
+		STEP_INPUT,
 		LENGTH_INPUT,
 		SELECT_INPUT,
 		EDIT_INPUT,
@@ -261,6 +262,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 	shapes::SlewTolerance slew = shapes::SlewTolerance::Short;
 	// DIR's mode (shapes::Direction), stepped by each press; saved with the patch
 	int dirIndex = 0;
+	// STEP CV's step as last read (-1 unpatched), for its hysteresis
+	int stepAddress = -1;
 	// The display's playback scale follows the values (sticky); off, it's fixed at +-10 V
 	bool rescaleDisplay = true;
 	// EDIT's travel in Continuous and Chromatic (Matching spans the set), for
@@ -377,9 +380,9 @@ struct Mockingbird : Module, MenuUndoFilter {
 	uint32_t sourcesSerial = 0;
 	std::atomic<uint32_t> statusSerial{0};
 	std::atomic<int> statusCode{0}, statusLoop{0}, statusSwing{50};
-	// Bumped when DOUBLE is refused: the display flashes
+	// Bumped when ADD is refused: the display flashes
 	std::atomic<uint32_t> alertSerial{0};
-	// DOUBLE or a sequence load turned LENGTH to full: where it was before,
+	// ADD or a sequence load turned LENGTH to full: where it was before,
 	// so undoing that history step turns it back. The first in a run counts.
 	std::atomic<bool> lengthNoted{false};
 	std::atomic<float> lengthBefore{1.f};
@@ -546,12 +549,13 @@ struct Mockingbird : Module, MenuUndoFilter {
 		configButton(SEQ_SAVE_PARAM, "Save sequence");
 		configButton(SEQ_NEXT_PARAM, "Next sequence");
 		configButton(SEQ_DELETE_PARAM, "Delete saved sequence");
-		configButton(DOUBLE_PARAM, "Double");
+		configButton(DOUBLE_PARAM, "Add");
 		configInput(CV_INPUT, "CV");
 		configInput(TRIG_INPUT, "Trigger in");
 		configInput(RECORD_INPUT, "Record gate");
 		configInput(RESET_INPUT, "Reset");
 		configInput(DIR_INPUT, "Direction CV");
+		configInput(STEP_INPUT, "Step CV");
 		configInput(LENGTH_INPUT, "Length CV");
 		configInput(SELECT_INPUT, "Select CV");
 		configInput(EDIT_INPUT, "Edit CV");
@@ -784,6 +788,12 @@ struct Mockingbird : Module, MenuUndoFilter {
 			pin.direction = (shapes::Direction) dir;
 			pin.length = playLength;
 			pin.oneShot = oneShot;
+			// STEP CV picks the step each clock plays; DIRECTION, RESET and one-shot step aside
+			if (inputs[STEP_INPUT].isConnected())
+				stepAddress = shapes::addressStep(cv(STEP_INPUT), playLength, stepAddress);
+			else
+				stepAddress = -1;
+			pin.address = stepAddress;
 			switch (source) {
 				case ClockSource::Trigger: pin.clock = shapes::ClockMode::Trigger; break;
 				case ClockSource::Clock: pin.clock = shapes::ClockMode::Internal; break;
@@ -814,7 +824,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 			controlCount = 0;
 			linkChicks();
 			updateLength();
-			// DOUBLE does nothing while recording: the recording replaces the sequence
+			// ADD does nothing while recording: the recording replaces the sequence
 			if (doubleButton.process(button(DOUBLE_PARAM)) && !busy)
 				doubleSequence();
 			if (!busy)
@@ -878,7 +888,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		changed = true;
 	}
 
-	// DOUBLE: the steps LENGTH plays, twice over, all of them playing. A
+	// ADD (DOUBLE_PARAM): the steps LENGTH plays, twice over, all of them playing. A
 	// result past the maximum is refused with a flash and a message.
 	void doubleSequence() {
 		if (cur.seq.empty())
@@ -2128,7 +2138,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 struct SequenceChangeAction : history::ModuleAction {
 	shapes::StepSequence before, after;
 	std::shared_ptr<const Sources> beforeSources, afterSources;
-	// LENGTH, when the change turned it (DOUBLE, a sequence load)
+	// LENGTH, when the change turned it (ADD, a sequence load)
 	bool hasLength = false;
 	float lengthBefore = 1.f, lengthAfter = 1.f;
 	void apply(const shapes::StepSequence& s, const std::shared_ptr<const Sources>& src, float length) {
@@ -2172,7 +2182,7 @@ static NVGcolor flashColor() {
 // How long a found loop shows, and the fade back at its end
 static constexpr double kFlashSeconds = 1.0;
 static constexpr double kFlashFadeSeconds = 0.3;
-// How long the screen flashes when DOUBLE is refused
+// How long the screen flashes when ADD is refused
 static constexpr double kAlertSeconds = 0.6;
 // How long a Chick channel's edit holds the readout
 static constexpr double kChickReadoutSeconds = 2.0;
@@ -2195,7 +2205,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 	uint32_t seenChickEdit = 0;
 	bool chickSeeded = false;
 	double chickEditAt = -1e9;
-	// DOUBLE refused: the screen flashes red (seeded like the loop flash)
+	// ADD refused: the screen flashes red (seeded like the loop flash)
 	uint32_t seenAlert = 0;
 	bool alertSeeded = false;
 	double alertAt = -1e9;
@@ -2774,7 +2784,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 			nvgText(vg, gx + gw, fy, page.c_str(), nullptr);
 		}
 
-		// DOUBLE refused: two quick red pulses over the whole screen
+		// ADD refused: two quick red pulses over the whole screen
 		if (module) {
 			uint32_t alert = module->alertSerial.load(std::memory_order_relaxed);
 			if (!alertSeeded) {
@@ -2872,15 +2882,16 @@ struct MockingbirdWidget : ModuleWidget {
 		// PLAY row
 
 		const float rPlay = 92.725f;
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(10.624, rPlay)), module, M::RESET_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(19.124, rPlay)), module, M::RESET_INPUT));
-		addParam(createLightParamCentered<VCVLightBezel<RedGreenBlueLight>>(mm2px(Vec(32.813, rPlay)), module, M::DIR_PARAM, M::DIR_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(41.313, rPlay)), module, M::DIR_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(56.203, rPlay)), module, M::LENGTH_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(66.703, rPlay)), module, M::LENGTH_INPUT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(106.216, rPlay)), module, M::DOUBLE_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(82.592, rPlay)), module, M::SHIFT_LEFT_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(91.292, rPlay)), module, M::SHIFT_RIGHT_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(8.599, rPlay)), module, M::RESET_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(17.099, rPlay)), module, M::RESET_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<RedGreenBlueLight>>(mm2px(Vec(28.763, rPlay)), module, M::DIR_PARAM, M::DIR_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(37.263, rPlay)), module, M::DIR_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(51.111, rPlay)), module, M::STEP_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(65.745, rPlay)), module, M::LENGTH_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(76.245, rPlay)), module, M::LENGTH_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(89.086, rPlay)), module, M::SHIFT_LEFT_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(95.886, rPlay)), module, M::SHIFT_RIGHT_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(108.002, rPlay)), module, M::DOUBLE_PARAM));
 		// Bottom row: SELECT, EDIT, STEP TRIG, then TRIGGER and OUT
 		const float rBot = 115.059f;
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.725, rBot)), module, M::SELECT_PARAM));
