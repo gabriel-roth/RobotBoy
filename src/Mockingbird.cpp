@@ -1,6 +1,7 @@
 #include "plugin.hpp"
 #include "FolderAccess.hpp"
 #include "MockingbirdChick.hpp"
+#include "MockingbirdDisplay.hpp"
 #include "shapes/OneShot.hpp"
 #include "ShapeGenerator.hpp"
 #include "shapes/LyrebirdPaths.hpp"
@@ -37,18 +38,10 @@ static inline void spinYield() {
 // Color-blind mode, for every Mockingbird: kept in Rack's settings.json (VCV;
 // MetaModule has none, so there each module saves its own)
 bool mockingbirdColorBlind = false;
-// How much the display's scale sticks while values change (shapes::stickyRange's
-// slack; 1 would rescale at every change)
-static constexpr float kScaleSlack = 1.5f;
-// Mockingbird's display: a run of this many steps edited by one Chick gets a bracket
-static constexpr int kRunSteps = 4;
-
 // Mockingbird: records stepped CV and plays it back as an editable step
 // sequencer.
 
 static constexpr float kMessageSeconds = 3.f;
-// Footer characters a message can use
-static constexpr size_t kMessageChars = 24;
 // Samples between control-rate updates (editing, lights)
 static constexpr int kControlBlock = 32;
 // An edit hold ends once EDIT has been still this long
@@ -70,8 +63,6 @@ static const int kStepsPerBarChoices[] = {1, 2, 3, 4, 6, 8, 12, 16};
 // Detect threshold choices, in volts: 10 mV, 1/4, 1/2, 1 and 2 semitones
 static const float kThresholds[] = {0.010f, 1.f / 48.f, 1.f / 24.f, 1.f / 12.f, 1.f / 6.f};
 static constexpr int kDefaultThreshold = 3;
-// Longest recording a patch may claim, in seconds
-static constexpr double kMaxLogSeconds = 1e5;
 // While recording, the log is analysed for a loop this often (recording time)
 static constexpr double kLiveSeconds = 0.25;
 
@@ -135,8 +126,6 @@ static bool sameSources(const Sources& a, const Sources& b) {
 
 // What clocks recording and playback: a TRIGGER cable, else the Detect
 // menu setting picks change detection or the internal clock
-enum class ClockSource { Trigger, Clock, Detect };
-
 // One edit cursor: Mockingbird's own (SELECT and EDIT) or a Chick channel
 // EDIT is absolute with pickup: the knob takes over its step once it passes
 // through the step's value, and then sets it from where it is
@@ -158,52 +147,13 @@ struct EditCursor {
 	int step = -1;  // the step it edits (a Chick channel's), -1 none
 };
 
-// What the display and the history read, written by the audio thread
-struct MockingbirdSnapshot {
-	shapes::StepSequence seq;
-	uint32_t serial = 0;  // changeSerial when published
-	uint32_t sourcesSerial = 0;
-	int playhead = 0;
-	int selection = 0;
-	// Chick cursors on the steps they edit (-1 none), how many Chicks are
-	// attached, and the latest Chick edit for the readout
-	int cursorSteps[chick::kCursors] = {};
-	int chickCount = 0;
-	uint32_t chickEditSerial = 0;
-	int chickEditCursor = -1;
-	shapes::EditMode editMode = shapes::EditMode::Chromatic;
-	ClockSource clockSource = ClockSource::Detect;  // the default; the module browser preview shows it
-	int length = 0;  // steps played (1..count), 0 when empty
-	int direction = 0;  // shapes::Direction after DIR CV
-	float playBpm = 120.f;  // TEMPO
-	float trigBpm = 0.f;  // measured from TRIGGER's pulses, 0 none
-	bool recording = false;
-	bool analysing = false;
-	bool triggerConnected = false;
-	bool haveUndo = false;
-	bool haveSources = false;
-	int logCount = 0;  // events so far while recording
-	// While recording, the display's window on the log: the newest events,
-	// from log index recFirst (values still settling may change)
-	int recFirst = 0;
-	int recShown = 0;
-	float recValues[shapes::kViewSteps] = {};
-	// The loop the live analysis found last, one cycle: the display flashes
-	// it each time flashSerial changes
-	uint32_t flashSerial = 0;
-	int flashLoop = 0;
-	int liveLoop = 0;  // the loop confirmed so far while recording (0 none)
-	int flashCount = 0;
-	float flashValues[shapes::kMaxSteps] = {};
-};
-
 // Analysis results for the footer, posted by the audio thread and turned
 // into text by the UI
 // Full: the raw log filled while recording. Capped: the result was cut to kMaxSteps.
 // TooLong: ADD (DOUBLE_PARAM) would pass the maximum length.
 enum class StatusCode { None, NotStepped, Full, Capped, NoClock, Loop, Grid, TooLong };
 
-struct Mockingbird : Module, MenuUndoFilter {
+struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	enum ParamId {
 		TEMPO_PARAM,
 		RECORD_PARAM,
@@ -391,6 +341,27 @@ struct Mockingbird : Module, MenuUndoFilter {
 	std::atomic<float> lengthBefore{1.f};
 
 	// Turns LENGTH to full as part of a sequence change (either thread)
+	// What the display reads (MockingbirdView)
+	bool readSnapshot(MockingbirdSnapshot& out) override {
+		return snapshot.read(out);
+	}
+	bool fixedScale(float& lo, float& hi) override {
+		if (rescaleDisplay)
+			return false;
+		lo = (float) editLo();
+		hi = (float) editHi();
+		return true;
+	}
+	bool readMessage(char* out, double now) override {
+		return message.get(out, now);
+	}
+	std::string sequenceTitle() override {
+		return seqTitle.get();
+	}
+	uint32_t alertCount() override {
+		return alertSerial.load(std::memory_order_relaxed);
+	}
+
 	void lengthToFull() {
 		float before = params[LENGTH_PARAM].getValue();
 		bool expected = false;
@@ -451,11 +422,11 @@ struct Mockingbird : Module, MenuUndoFilter {
 	std::string dialogPath;
 	// No settings.json here: each module keeps Color-blind mode in the patch
 	bool colorBlind = false;
-	bool colorBlindOn() const {
+	bool colorBlindOn() const override {
 		return colorBlind;
 	}
 #else
-	bool colorBlindOn() const {
+	bool colorBlindOn() const override {
 		return mockingbirdColorBlind;
 	}
 #endif
@@ -810,7 +781,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 					pin.clock = shapes::ClockMode::Recorded;
 					// TEMPO scales the recorded durations against the take's reference
 					// tempo, so an untouched TEMPO plays the take at its recorded rate
-					pin.durationScale = referenceBpm(seq) / bpm;
+					pin.durationScale = mockingbirdReferenceBpm(seq) / bpm;
 					break;
 			}
 			shapes::StepPlayer::Out po = player.process(seq, pin);
@@ -855,16 +826,6 @@ struct Mockingbird : Module, MenuUndoFilter {
 				sincePublish = 0;
 			}
 		}
-	}
-
-	// The TEMPO at which a take plays at its recorded rate: its refBpm, else
-	// (0: a Detect take) its tempo, else 120. Rounded and clamped
-	// like TEMPO itself, so the scale is exactly 1 until TEMPO is turned.
-	static double referenceBpm(const shapes::StepSequence& seq) {
-		double r = std::isfinite(seq.refBpm) && seq.refBpm > 0.0 ? seq.refBpm
-		           : std::isfinite(seq.tempoBpm) && seq.tempoBpm > 0.0 ? seq.tempoBpm
-		                                                              : 120.0;
-		return shapeui::bpmOf((float) r);
 	}
 
 	void configureDetector() {
@@ -1037,7 +998,7 @@ struct Mockingbird : Module, MenuUndoFilter {
 		// playback starts at the recorded rate.
 		if (recSource == ClockSource::Detect) {
 			cur.seq.refBpm = 0.0;
-			params[TEMPO_PARAM].setValue((float) referenceBpm(cur.seq));
+			params[TEMPO_PARAM].setValue((float) mockingbirdReferenceBpm(cur.seq));
 		}
 		cur.seq.refBpm = shapeui::bpmOf(params[TEMPO_PARAM].getValue());
 		int swingPct = (int) std::lround(a.grid.swing * 100.0);
@@ -1551,7 +1512,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(dataJ, "keepSequence", json_true());
 	}
 
-	static json_t* floatArray(const float* v, int n) {
+	template <typename T>
+	static json_t* numberArray(const T* v, int n) {
 		json_t* a = json_array();
 		for (int i = 0; i < n; i++)
 			json_array_append_new(a, json_real(v[i]));
@@ -1560,24 +1522,22 @@ struct Mockingbird : Module, MenuUndoFilter {
 
 	// The sequence's own data, as patches and sequence files hold it
 	static void sequenceToJson(json_t* rootJ, const shapes::StepSequence& s) {
-		int n = clamp(s.count, 0, shapes::kMaxSteps);
-		json_object_set_new(rootJ, "values", floatArray(s.values, n));
-		json_object_set_new(rootJ, "durations", floatArray(s.durations, n));
-		json_object_set_new(rootJ, "set", floatArray(s.set, clamp(s.setCount, 0, shapes::kMaxSet)));
-		json_object_set_new(rootJ, "tempoBpm", json_real(s.tempoBpm));
-		json_object_set_new(rootJ, "refBpm", json_real(s.refBpm));
-		json_object_set_new(rootJ, "swing", json_real(s.swing));
-		json_object_set_new(rootJ, "grid", json_boolean(s.grid));
+		shapes::SequenceFields f = shapes::fieldsOf(s);
+		json_object_set_new(rootJ, "values", numberArray(f.values.data(), (int) f.values.size()));
+		json_object_set_new(rootJ, "durations", numberArray(f.durations.data(), (int) f.durations.size()));
+		json_object_set_new(rootJ, "set", numberArray(f.set.data(), (int) f.set.size()));
+		json_object_set_new(rootJ, "tempoBpm", json_real(f.tempoBpm));
+		json_object_set_new(rootJ, "refBpm", json_real(f.refBpm));
+		json_object_set_new(rootJ, "swing", json_real(f.swing));
+		json_object_set_new(rootJ, "grid", json_boolean(f.grid));
 		// STEP TRIG: the steps whose trigger is off, by index (none: no key)
-		json_t* offJ = json_array();
-		for (int i = 0; i < n; i++)
-			if (s.trigOff[i])
+		if (!f.trigOff.empty()) {
+			json_t* offJ = json_array();
+			for (long long i : f.trigOff)
 				json_array_append_new(offJ, json_integer(i));
-		if (json_array_size(offJ) > 0)
 			json_object_set_new(rootJ, "trigOff", offJ);
-		else
-			json_decref(offJ);
-		json_object_set_new(rootJ, "trigRow", json_boolean(s.trigRow));
+		}
+		json_object_set_new(rootJ, "trigRow", json_boolean(f.trigRow));
 	}
 
 	json_t* dataToJson() override {
@@ -1624,11 +1584,8 @@ struct Mockingbird : Module, MenuUndoFilter {
 		json_object_set_new(rootJ, "sequence", json_string(currentSeq.get().c_str()));
 		if (k && k->have) {
 			int c = clamp(k->log.count, 0, shapes::kMaxEvents);
-			json_t* timesJ = json_array();
-			for (int i = 0; i < c; i++)
-				json_array_append_new(timesJ, json_real(k->log.times[i]));
-			json_object_set_new(rootJ, "logTimes", timesJ);
-			json_object_set_new(rootJ, "logValues", floatArray(k->log.values, c));
+			json_object_set_new(rootJ, "logTimes", numberArray(k->log.times, c));
+			json_object_set_new(rootJ, "logValues", numberArray(k->log.values, c));
 			json_object_set_new(rootJ, "logEnd", json_real(k->logEnd));
 		}
 		return rootJ;
@@ -1643,27 +1600,27 @@ struct Mockingbird : Module, MenuUndoFilter {
 		return v >= lo && v <= hi ? v : fallback;
 	}
 
-	static double numberOf(json_t* rootJ, const char* key, double fallback) {
+	// Sets v only when the key holds a finite number
+	static void readNumber(json_t* rootJ, const char* key, double& v) {
 		json_t* j = json_object_get(rootJ, key);
-		if (!j || !json_is_number(j))
-			return fallback;
-		double v = json_number_value(j);
-		return std::isfinite(v) ? v : fallback;
+		if (j && json_is_number(j) && std::isfinite(json_number_value(j)))
+			v = json_number_value(j);
 	}
 
-	// The numbers in an array, up to max; anything else stops it there
-	static int readArray(json_t* rootJ, const char* key, double* out, int max) {
+	// The numbers in an array, up to max; anything else ends it there
+	static std::vector<double> readArray(json_t* rootJ, const char* key, int max) {
+		std::vector<double> out;
 		json_t* a = json_object_get(rootJ, key);
 		if (!a || !json_is_array(a))
-			return 0;
+			return out;
 		int n = std::min((int) json_array_size(a), max);
 		for (int i = 0; i < n; i++) {
 			json_t* j = json_array_get(a, i);
 			if (!j || !json_is_number(j) || !std::isfinite(json_number_value(j)))
-				return i;
-			out[i] = json_number_value(j);
+				break;
+			out.push_back(json_number_value(j));
 		}
-		return n;
+		return out;
 	}
 
 	// Params restored from a patch, a preset or an undo step aren't turns
@@ -1731,66 +1688,37 @@ struct Mockingbird : Module, MenuUndoFilter {
 		rereference.store(true);
 	}
 
-	// Missing or bad data gives an empty sequence; longer arrays are cut to fit
-	void parseSequence(json_t* rootJ, shapes::StepSequence& s) {
-		std::vector<double> buf(shapes::kMaxSet);
-		s = shapes::StepSequence();
-		s.tempoBpm = std::clamp(numberOf(rootJ, "tempoBpm", 120.0), 1.0, 1000.0);
-		// Missing or bad: 0, and playback falls back to tempoBpm
-		double ref = numberOf(rootJ, "refBpm", 0.0);
-		s.refBpm = ref > 0.0 ? shapeui::bpmOf((float) ref) : 0.0;
-		s.swing = clamp((float) numberOf(rootJ, "swing", 0.5), 0.5f, 0.75f);
-		json_t* gridJ = json_object_get(rootJ, "grid");
-		s.grid = !gridJ || !json_is_false(gridJ);
-		int n = readArray(rootJ, "values", buf.data(), shapes::kMaxSteps);
-		for (int i = 0; i < n; i++)
-			s.values[i] = clamp((float) buf[i], -10.f, 10.f);
-		s.count = n;
-		// A step at the stored tempo stands in for a missing duration
-		float step = (float) (60.0 / (4.0 * s.tempoBpm));
-		int d = readArray(rootJ, "durations", buf.data(), n);
-		for (int i = 0; i < n; i++)
-			s.durations[i] = i < d && buf[i] > 0.0 ? (float) std::min(buf[i], 3600.0) : step;
-		// Re-added one by one, so the set is sorted and spaced as edits expect
-		int m = readArray(rootJ, "set", buf.data(), shapes::kMaxSet);
-		if (m == 0)
-			shapes::resetMatchingSet(s);
-		for (int i = 0; i < m; i++)
-			shapes::addToSet(s, clamp((float) buf[i], -10.f, 10.f));
-		// Missing: every trigger on
+	// Missing or bad data gives an empty sequence; shapes::sequenceFrom()
+	// brings the rest into range
+	static void parseSequence(json_t* rootJ, shapes::StepSequence& s) {
+		shapes::SequenceFields f;
+		readNumber(rootJ, "tempoBpm", f.tempoBpm);
+		readNumber(rootJ, "refBpm", f.refBpm);
+		readNumber(rootJ, "swing", f.swing);
+		f.grid = !json_is_false(json_object_get(rootJ, "grid"));
+		f.values = readArray(rootJ, "values", shapes::kMaxSteps);
+		f.durations = readArray(rootJ, "durations", shapes::kMaxSteps);
+		f.set = readArray(rootJ, "set", shapes::kMaxSet);
 		json_t* offJ = json_object_get(rootJ, "trigOff");
 		size_t k;
 		json_t* iJ;
 		if (json_is_array(offJ))
 			json_array_foreach(offJ, k, iJ) {
-				if (json_is_integer(iJ) && json_integer_value(iJ) >= 0 && json_integer_value(iJ) < n)
-					s.trigOff[json_integer_value(iJ)] = true;
+				if (json_is_integer(iJ))
+					f.trigOff.push_back(json_integer_value(iJ));
 			}
-		json_t* rowJ = json_object_get(rootJ, "trigRow");
-		s.trigRow = json_is_true(rowJ);
+		f.trigRow = json_is_true(json_object_get(rootJ, "trigRow"));
+		s = shapes::sequenceFrom(f);
+		// TEMPO's own rounding and range
+		if (s.refBpm > 0.0)
+			s.refBpm = shapeui::bpmOf((float) s.refBpm);
 	}
 
-	// A log whose times run backward is dropped; times are capped at a day-ish
-	void parseLog(json_t* rootJ, Sources& t) {
-		std::vector<double> times(shapes::kMaxEvents), values(shapes::kMaxEvents);
-		int nt = readArray(rootJ, "logTimes", times.data(), shapes::kMaxEvents);
-		int nv = readArray(rootJ, "logValues", values.data(), shapes::kMaxEvents);
-		int n = std::min(nt, nv);
-		double end = numberOf(rootJ, "logEnd", n > 0 ? times[n - 1] : 0.0);
-		for (int i = 0; i < n; i++) {
-			if (times[i] < 0.0 || (i > 0 && times[i] < times[i - 1]))
-				return;
-			times[i] = std::min(times[i], kMaxLogSeconds);
-		}
-		end = std::min(end, kMaxLogSeconds);
-		if (n > 0 && end < times[n - 1])
-			end = times[n - 1];
-		for (int i = 0; i < n; i++) {
-			t.log.times[i] = times[i];
-			t.log.values[i] = clamp((float) values[i], -10.f, 10.f);
-		}
-		t.log.count = n;
-		t.logEnd = end;
+	static void parseLog(json_t* rootJ, Sources& t) {
+		double end = NAN;
+		readNumber(rootJ, "logEnd", end);
+		shapes::logFrom(readArray(rootJ, "logTimes", shapes::kMaxEvents), readArray(rootJ, "logValues", shapes::kMaxEvents),
+		                end, t.log, t.logEnd);
 	}
 
 	// Saved sequences, all on the UI thread
@@ -2180,663 +2108,6 @@ struct SequenceChangeAction : history::ModuleAction {
 #endif
 
 
-// Columns logged while recording, as Lyrebird's record colour
-static NVGcolor recColor() {
-	return nvgRGB(0xff, 0x5f, 0x95);
-}
-
-// A loop found while recording: a brighter pink, near white
-static NVGcolor flashColor() {
-	return nvgRGB(0xff, 0xe4, 0xee);
-}
-
-// How long a found loop shows, and the fade back at its end
-static constexpr double kFlashSeconds = 1.0;
-static constexpr double kFlashFadeSeconds = 0.3;
-// How long the screen flashes when ADD is refused
-static constexpr double kAlertSeconds = 0.6;
-// How long a Chick channel's edit holds the readout
-static constexpr double kChickReadoutSeconds = 2.0;
-
-// The sequence as columns, a page at a time, with the selected step's value
-struct MockingbirdDisplay : shapeui::Screen {
-	Mockingbird* module = nullptr;
-	// The last snapshot read whole (kept when a read meets a write)
-	MockingbirdSnapshot snap;
-	bool havePreview = false;
-	static constexpr float kText = shapeui::kTextScale;
-	// The playback scale shown, kept between frames (see stickyRange)
-	shapes::ViewRange shownRange;
-	bool haveShownRange = false;
-	// The flash: the serial last seen (the first read only takes it, so a
-	// display made later doesn't flash an old loop) and when it changed
-	uint32_t seenFlash = 0;
-	bool flashSeeded = false;
-	double flashAt = -1e9;
-	uint32_t seenChickEdit = 0;
-	bool chickSeeded = false;
-	double chickEditAt = -1e9;
-	// ADD refused: the screen flashes red (seeded like the loop flash)
-	uint32_t seenAlert = 0;
-	bool alertSeeded = false;
-	double alertAt = -1e9;
-
-	// The module browser's picture: a 16-step minor riff, step 5 selected
-	void makePreview() {
-		static const int semis[16] = {0, 3, 7, 10, 12, 7, 3, 5, 0, -2, 3, 7, 14, 10, 7, 5};
-		snap = MockingbirdSnapshot();
-		shapes::StepSequence& s = snap.seq;
-		s.count = 16;
-		for (int i = 0; i < 16; i++) {
-			s.values[i] = semis[i] / 12.f;
-			s.durations[i] = 0.125f;
-		}
-		shapes::resetMatchingSet(s);
-		snap.length = 16;
-		snap.selection = 4;
-		snap.playhead = 9;
-		havePreview = true;
-	}
-
-	// Spelled out where the header has room (VCV), short otherwise (MetaModule)
-	static const char* clockName(ClockSource c, bool full) {
-		switch (c) {
-			case ClockSource::Trigger: return full ? "TRIGGER" : "TRIG";
-			case ClockSource::Detect: return "DETECT";
-			default: return "CLOCK";
-		}
-	}
-
-	static const char* modeName(shapes::EditMode m, bool full) {
-		switch (m) {
-			case shapes::EditMode::Continuous: return full ? "CONTINUOUS" : "CONT";
-			case shapes::EditMode::Matching: return full ? "MATCHING" : "MATCH";
-			default: return full ? "CHROMATIC" : "CHROM";
-		}
-	}
-
-	static const char* directionName(int d, bool full) {
-		switch (d) {
-			case 1: return full ? "PING-PONG" : "PING";
-			case 2: return full ? "RANDOM" : "RAND";
-			case 3: return full ? "REVERSE" : "REV";
-			default: return full ? "FORWARD" : "FWD";
-		}
-	}
-
-	// Volts in Continuous, a note and cents otherwise
-	static std::string valueText(float v, shapes::EditMode mode) {
-		if (!std::isfinite(v))
-			v = 0.f;
-		if (mode == shapes::EditMode::Continuous)
-			return string::f("%+.3fV", v);
-		char buf[24];
-		shapes::noteName(v, buf, sizeof(buf));
-		return buf;
-	}
-
-	void drawScreen(NVGcontext* vg) override {
-		if (module)
-			module->snapshot.read(snap);
-		else if (!havePreview)
-			makePreview();
-		const MockingbirdSnapshot& s = snap;
-		double now = system::getTime();
-
-		// A loop found while recording shows in place of the plot, then fades back
-		if (!flashSeeded) {
-			seenFlash = s.flashSerial;
-			flashSeeded = true;
-		}
-		else if (s.flashSerial != seenFlash) {
-			seenFlash = s.flashSerial;
-			flashAt = now;
-		}
-		float flash = 0.f;
-		double flashAge = now - flashAt;
-		if (s.flashCount > 0 && flashAge >= 0.0 && flashAge < kFlashSeconds)
-			flash = (float) std::min(1.0, (kFlashSeconds - flashAge) / kFlashFadeSeconds);
-
-		const float pad = mm2px(2.f);
-		const float headerY = mm2px(4.6f), readoutY = mm2px(4.6f + 3.4f * kText);
-		// The plot starts 2.8 mm under the readout, leaving a band for SELECT's tick
-		const float gx = pad, gy = readoutY + mm2px(2.8f), gw = box.size.x - 2 * pad;
-		float gh = box.size.y - mm2px(8.f) - gy;
-
-		// While recording, the newest events and their own range; else the sequence, a page at a time
-		bool rec = s.recording;
-		int count, first, shown, sel = -1;
-		const float* vals;
-		shapes::ViewRange r;
-		if (rec) {
-			count = std::max(s.logCount, 0);
-			first = s.recFirst;
-			shown = clamp(s.recShown, 0, shapes::kViewSteps);
-			vals = s.recValues;
-			r = shapes::viewRange(vals, shown);
-			haveShownRange = false;
-		}
-		else {
-			count = clamp(s.seq.count, 0, shapes::kMaxSteps);
-			sel = clamp(s.selection, 0, std::max(count - 1, 0));
-			first = shapes::viewStart(count, sel);
-			shown = std::min(count - first, shapes::kViewSteps);
-			vals = s.seq.values + first;
-			if (module && !module->rescaleDisplay) {
-				// Fixed: the Range setting, which EDIT can't leave
-				r.lo = (float) module->editLo();
-				r.hi = (float) module->editHi();
-				haveShownRange = false;
-			}
-			else {
-				// The whole sequence's range, so pages share a scale; it sticks
-				// while edits stay inside it
-				r = shapes::stickyRange(shownRange, haveShownRange, shapes::viewRange(s.seq.values, count), kScaleSlack);
-				shownRange = r;
-				haveShownRange = true;
-			}
-		}
-		// The Chick cursor that edits each step shown (cursorSteps holds only
-		// the steps a cursor owns, so there's one at most)
-		int chicks = rec ? 0 : clamp(s.chickCount, 0, chick::kMaxChicks);
-		int ownedBy[shapes::kViewSteps];
-		std::fill(ownedBy, ownedBy + shapes::kViewSteps, -1);
-		for (int i = 0; i < chicks * chick::kChannels; i++) {
-			int j = s.cursorSteps[i] - first;
-			if (j >= 0 && j < shown)
-				ownedBy[j] = i;
-		}
-		// A Chick channel on the selected step edits it, so only its color shows there
-		bool selOwnedByChick = !rec && sel >= first && sel < first + shown && ownedBy[sel - first] >= 0;
-		// With more than one Chick, which one edits a step: a run of kRunSteps or
-		// more steps edited by one Chick gets a bracket under the plot with its
-		// number; any other step it edits, its number by the column
-		struct Run {
-			int chick, from, to;
-		};
-		Run runs[shapes::kViewSteps / kRunSteps];
-		int runCount = 0;
-		bool inRun[shapes::kViewSteps] = {};
-		for (int j = 0; chicks > 1 && j < shown;) {
-			if (ownedBy[j] < 0) {
-				j++;
-				continue;
-			}
-			int k = ownedBy[j] / chick::kChannels, end = j;
-			while (end + 1 < shown && ownedBy[end + 1] >= 0 && ownedBy[end + 1] / chick::kChannels == k)
-				end++;
-			if (end - j + 1 >= kRunSteps && runCount < (int) (sizeof(runs) / sizeof(runs[0]))) {
-				runs[runCount++] = {k, j, end};
-				std::fill(inRun + j, inRun + end + 1, true);
-			}
-			j = end + 1;
-		}
-		// The brackets take a row from the plot's foot, and once STEP TRIG has
-		// been used the trigger dots take one above them
-		const float bracketPx = mm2px(2.8f * kText);
-		if (runCount > 0)
-			gh -= bracketPx + mm2px(0.6f);
-		const bool dots = !rec && count > 0 && s.seq.trigRow;
-		const float dotRowPx = mm2px(1.6f), dotsFoot = dots ? dotRowPx + mm2px(0.6f) : 0.f;
-		gh -= dotsFoot;
-		const float dotY = gy + gh + mm2px(0.3f) + 0.5f * dotRowPx;
-		const float bracketY = gy + gh + dotsFoot + mm2px(0.3f) + 0.5f * bracketPx;
-		float span = r.hi - r.lo;
-		auto yOf = [&](float v) {
-			if (!std::isfinite(v))
-				v = 0.f;
-			return gy + gh * (r.hi - clamp(v, r.lo, r.hi)) / span;
-		};
-
-		nvgSave(vg);
-		bool plot = true;
-		// Once a loop is confirmed while recording, its steps stay lit: the first
-		// n of the recording, or the newest n once those have scrolled off the view
-		int flashN = rec ? clamp(s.liveLoop, 0, count) : 0;
-		int flashFrom = first < flashN ? 0 : count - flashN;
-		auto flashing = [&](int i) {
-			int k = first + i;
-			return k >= flashFrom && k < flashFrom + flashN;
-		};
-
-		// Matching mode: the values edits snap to
-		if (plot && !rec && count > 0 && s.editMode == shapes::EditMode::Matching) {
-			nvgBeginPath(vg);
-			for (int i = 0; i < clamp(s.seq.setCount, 0, shapes::kMaxSet); i++) {
-				float v = s.seq.set[i];
-				if (v < r.lo || v > r.hi)
-					continue;
-				nvgMoveTo(vg, gx, yOf(v));
-				nvgLineTo(vg, gx + gw, yOf(v));
-			}
-			nvgStrokeWidth(vg, mm2px(0.15f));
-			nvgStrokeColor(vg, shapeui::screenColor(shapeui::gridColor()));
-			nvgStroke(vg);
-		}
-		// 0 V, where it falls inside the range
-		if (plot && shown > 0 && r.lo < 0.f && r.hi > 0.f) {
-			nvgBeginPath(vg);
-			nvgMoveTo(vg, gx, yOf(0.f));
-			nvgLineTo(vg, gx + gw, yOf(0.f));
-			nvgStrokeWidth(vg, mm2px(0.15f));
-			nvgStrokeColor(vg, shapeui::screenColor(shapeui::dividerColor()));
-			nvgStroke(vg);
-		}
-
-		// Columns from 0 V (or the edge nearest it); a value at the base still
-		// shows as a thin bar. Short sequences sit close together, centred.
-		int slots = std::max(std::min(count, shapes::kViewSteps), 1);
-		float slotW = std::min(gw / slots, mm2px(7.f));
-		float x0 = gx + 0.5f * (gw - slotW * slots);
-		float colW = std::min(slotW * 0.7f, mm2px(5.f));
-		float baseY = yOf(r.base()), minH = mm2px(0.35f);
-		auto columnSpan = [&](int i, float& top, float& bottom) {
-			float y = yOf(vals[i]);
-			top = std::min(y, baseY);
-			bottom = std::max(y, baseY);
-			if (bottom - top < minH) {
-				top = y - 0.5f * minH;
-				bottom = top + minH;
-			}
-		};
-		auto column = [&](int i) {
-			float top, bottom;
-			columnSpan(i, top, bottom);
-			nvgRect(vg, x0 + slotW * (i + 0.5f) - 0.5f * colW, top, colW, bottom - top);
-		};
-		// Playback in blue: the steps played, then the rest dimmed; recording in pink
-		const NVGcolor white = nvgRGB(0xff, 0xff, 0xff);
-		const NVGcolor blue = nvgRGB(0x5f, 0xb4, 0xff);
-		int length = (s.length > 0) ? std::min(s.length, count) : count;
-		if (plot && rec) {
-			for (int pass = 0; pass < 2; pass++) {
-				nvgBeginPath(vg);
-				for (int i = 0; i < shown; i++)
-					if (flashing(i) == (pass == 1))
-						column(i);
-				NVGcolor c = pass == 0 ? recColor() : flashColor();
-				nvgFillColor(vg, shapeui::screenColor(c));
-				nvgFill(vg);
-			}
-		}
-		else if (plot) {
-			for (int pass = 0; pass < 2; pass++) {
-				nvgBeginPath(vg);
-				for (int i = 0; i < shown; i++)
-					if (first + i != sel && ownedBy[i] < 0 && (first + i < length) == (pass == 0))
-						column(i);
-				nvgFillColor(vg, shapeui::screenColor(pass == 0 ? blue : nvgTransRGBAf(blue, 0.3f)));
-				nvgFill(vg);
-			}
-
-			if (!selOwnedByChick && sel >= first && sel < first + shown) {
-				nvgBeginPath(vg);
-				column(sel - first);
-				// Dimmed past LENGTH, like the other steps there
-				nvgFillColor(vg, shapeui::screenColor(sel < length ? white : nvgTransRGBAf(white, 0.45f)));
-				nvgFill(vg);
-			}
-
-			// Chick cursors: the whole column in the channel's color
-			for (int j = 0; j < shown; j++) {
-				if (ownedBy[j] < 0)
-					continue;
-				NVGcolor c = chick::color(ownedBy[j] % chick::kChannels);
-				nvgBeginPath(vg);
-				column(j);
-				nvgFillColor(vg, shapeui::screenColor(first + j < length ? c : nvgTransRGBAf(c, 0.45f)));
-				nvgFill(vg);
-			}
-		}
-
-		// Empty: no text, just 16 faint column outlines on the baseline
-		if (plot && !rec && count == 0) {
-			float w = gw / 16.f, cw = std::min(w * 0.7f, mm2px(5.f)), ch = gh * 0.5f;
-			nvgBeginPath(vg);
-			for (int i = 0; i < 16; i++)
-				nvgRect(vg, gx + w * (i + 0.5f) - 0.5f * cw, gy + gh - ch, cw, ch);
-			nvgStrokeWidth(vg, mm2px(0.15f));
-			nvgStrokeColor(vg, shapeui::screenColor(nvgTransRGBAf(shapeui::inkColor(), 0.12f)));
-			nvgStroke(vg);
-		}
-
-		// SELECT's step: a white tick in the band above the plot, also when a
-		// Chick holds the step (STEP TRIG and the readout act on SELECT's step)
-		if (plot && !rec && count > 0 && sel >= first && sel < first + shown) {
-			nvgBeginPath(vg);
-			nvgRect(vg, x0 + slotW * (sel - first + 0.5f) - 0.5f * colW, gy - mm2px(1.2f), colW, mm2px(0.5f));
-			nvgFillColor(vg, shapeui::screenColor(white));
-			nvgFill(vg);
-		}
-
-		// Trigger dots under the columns: filled where the step sends TRIG OUT,
-		// hollow where STEP TRIG turned it off; SELECT's step's in white
-		if (plot && dots) {
-			float rad = 0.5f * std::min(colW * 0.6f, dotRowPx), stroke = mm2px(0.2f);
-			for (int i = 0; i < shown; i++) {
-				int step = first + i;
-				bool selected = step == sel;
-				NVGcolor c = selected ? white : blue;
-				if (step >= length)
-					c = nvgTransRGBAf(c, selected ? 0.45f : 0.3f);
-				float cx = x0 + slotW * (i + 0.5f);
-				nvgBeginPath(vg);
-				if (s.seq.trigOff[step]) {
-					nvgCircle(vg, cx, dotY, std::max(rad - 0.5f * stroke, 0.5f));
-					nvgStrokeWidth(vg, stroke);
-					nvgStrokeColor(vg, shapeui::screenColor(c));
-					nvgStroke(vg);
-				}
-				else {
-					nvgCircle(vg, cx, dotY, rad);
-					nvgFillColor(vg, shapeui::screenColor(c));
-					nvgFill(vg);
-				}
-			}
-		}
-
-		// Playhead: a small marker under the playing column
-		int play = s.playhead - first;
-		if (plot && !rec && count > 0 && play >= 0 && play < shown) {
-			// Under the brackets or the dots when there are any
-			float cx = x0 + slotW * (play + 0.5f), w = mm2px(0.9f);
-			float ty = runCount > 0 ? bracketY + 0.5f * bracketPx + mm2px(0.4f)
-			           : dots      ? dotY + 0.5f * dotRowPx + mm2px(0.4f)
-			                       : gy + gh + mm2px(0.6f);
-			nvgBeginPath(vg);
-			nvgMoveTo(vg, cx, ty);
-			nvgLineTo(vg, cx + w, ty + mm2px(1.2f));
-			nvgLineTo(vg, cx - w, ty + mm2px(1.2f));
-			nvgClosePath(vg);
-			nvgFillColor(vg, shapeui::screenColor(nvgRGB(0xff, 0xff, 0xff)));
-			nvgFill(vg);
-		}
-		nvgRestore(vg);
-
-		std::shared_ptr<window::Font> font = shapeui::loadFont();
-		if (!font)
-			return;
-		nvgFontFaceId(vg, font->handle);
-
-		// Who edits each column, as text by the 0 line on the side away from the
-		// column, in its color: with more than one Chick, the Chick's number
-		// where no bracket says it; in color-blind mode also E for EDIT's step
-		// and the channel number for a Chick's (the Chick's number then
-		// underlined, to tell the two apart). More than one stacks away from the line.
-		// With no room there (the line at the plot's edge) they go inside the
-		// column in the screen's color, or past its end if it's too short.
-		bool colorBlind = module && module->colorBlindOn();
-		if ((colorBlind || chicks > 1) && plot && !rec && count > 0) {
-			const float labelPx = mm2px(2.2f * kText), lh = labelPx, gap = mm2px(0.4f);
-			shapeui::fontSize(vg, labelPx);
-			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-			for (int j = 0; j < shown; j++) {
-				int step = first + j;
-				struct Label {
-					std::string text;
-					NVGcolor color;
-					bool underline;
-				};
-				Label labels[3];
-				int n = 0;
-				if (colorBlind && step == sel && !selOwnedByChick)
-					labels[n++] = {"E", white, false};
-				if (int i = ownedBy[j]; i >= 0) {
-					NVGcolor c = chick::color(i % chick::kChannels);
-					if (colorBlind)
-						labels[n++] = {string::f("%d", i % chick::kChannels + 1), c, false};
-					if (chicks > 1 && !inRun[j])
-						labels[n++] = {string::f("%d", i / chick::kChannels + 1), c, colorBlind};
-				}
-				if (n == 0)
-					continue;
-				float top, bottom;
-				columnSpan(j, top, bottom);
-				bool up = vals[j] >= r.base();
-				float need = gap + n * lh;
-				// dir: +1 stacks downward from start, -1 upward
-				float start = up ? bottom + gap : top - gap;
-				float dir = up ? 1.f : -1.f;
-				bool inside = false;
-				if (up ? start + n * lh > gy + gh : start - n * lh < gy) {
-					if (bottom - top >= need) {
-						inside = true;
-						start = up ? bottom - gap : top + gap;
-						dir = -dir;
-					}
-					else {
-						start = up ? top - gap : bottom + gap;
-						dir = -dir;
-					}
-				}
-				float cx = x0 + slotW * (j + 0.5f);
-				for (int k = 0; k < n; k++) {
-					NVGcolor c = inside ? shapeui::backgroundColor() : labels[k].color;
-					if (step >= length)
-						c = nvgTransRGBAf(c, 0.45f);
-					nvgFillColor(vg, shapeui::screenColor(c));
-					float cy = start + dir * lh * (k + 0.5f);
-					nvgText(vg, cx, cy, labels[k].text.c_str(), nullptr);
-					if (labels[k].underline) {
-						float b[4];
-						nvgTextBounds(vg, cx, cy, labels[k].text.c_str(), nullptr, b);
-						float uy = cy + 0.42f * labelPx;
-						nvgBeginPath(vg);
-						nvgMoveTo(vg, b[0], uy);
-						nvgLineTo(vg, b[2], uy);
-						nvgStrokeWidth(vg, mm2px(0.2f));
-						nvgStrokeColor(vg, shapeui::screenColor(c));
-						nvgStroke(vg);
-					}
-				}
-			}
-		}
-
-		// The brackets: a line under the run's columns, ends turned up, with
-		// the Chick's number in a gap in the middle
-		if (runCount > 0 && plot) {
-			shapeui::fontSize(vg, bracketPx);
-			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-			float inset = 0.5f * (slotW - colW), tick = mm2px(0.6f);
-			for (int k = 0; k < runCount; k++) {
-				const Run& run = runs[k];
-				float a = x0 + slotW * run.from + inset, z = x0 + slotW * (run.to + 1) - inset, m = 0.5f * (a + z);
-				std::string num = string::f("%d", run.chick + 1);
-				float b[4];
-				nvgTextBounds(vg, m, bracketY, num.c_str(), nullptr, b);
-				float g = 0.5f * (b[2] - b[0]) + mm2px(0.6f);
-				float alpha = first + run.from < length ? 1.f : 0.45f;
-				nvgBeginPath(vg);
-				nvgMoveTo(vg, a, bracketY - tick);
-				nvgLineTo(vg, a, bracketY);
-				nvgLineTo(vg, m - g, bracketY);
-				nvgMoveTo(vg, m + g, bracketY);
-				nvgLineTo(vg, z, bracketY);
-				nvgLineTo(vg, z, bracketY - tick);
-				nvgStrokeWidth(vg, mm2px(0.2f));
-				nvgStrokeColor(vg, shapeui::screenColor(nvgTransRGBAf(shapeui::mutedColor(), alpha)));
-				nvgStroke(vg);
-				nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(shapeui::inkColor(), alpha)));
-				nvgText(vg, m, bracketY, num.c_str(), nullptr);
-			}
-		}
-
-		const float headerPx = mm2px(2.2f * kText), readoutPx = mm2px(2.6f * kText), footerPx = mm2px(2.2f * kText);
-
-
-		// Header: steps (played/all), clock, edit mode, direction; the tempo at the right:
-		// TEMPO on the internal clock, the triggers' rate with TRIGGER patched, and in Detect
-		// the take's tempo and swing, or with no grid found, TEMPO as a speed
-		// Spelled out when it all fits, else short names, then less tempo, then no direction
-		float bpmShown = 0.f;
-		int speedPct = 0;
-		int swing = 50;
-		if (s.clockSource == ClockSource::Clock)
-			bpmShown = s.playBpm;
-		else if (s.clockSource == ClockSource::Trigger)
-			bpmShown = s.trigBpm;
-		else if (!rec && count > 0) {
-			if (s.seq.grid)
-				bpmShown = s.playBpm;
-			else
-				speedPct = (int) std::lround(100.0 * s.playBpm / Mockingbird::referenceBpm(s.seq));
-			swing = (int) std::lround(s.seq.swing * 100.0);
-		}
-		std::string steps = (!rec && length < count) ? string::f("%d/%d STEPS", length, count) : string::f("%d %s", count, rec ? "EVENTS" : "STEPS");
-		auto headFor = [&](bool full, bool withDir) {
-			return withDir ? string::f("%s  %s  %s  %s", steps.c_str(), clockName(s.clockSource, full), modeName(s.editMode, full), directionName(s.direction, full))
-			               : string::f("%s  %s  %s", steps.c_str(), clockName(s.clockSource, full), modeName(s.editMode, full));
-		};
-		auto tempoFor = [&](bool full, bool withBpm) {
-			std::string bpm = !withBpm ? ""
-			                : bpmShown > 0.f ? string::f("%d BPM", (int) std::lround(bpmShown))
-			                : speedPct > 0 ? string::f(full ? "SPEED %d%%" : "SPD %d%%", speedPct)
-			                : "";
-			std::string sw = swing != 50 ? string::f(full ? "SWING %d%%" : "SW %d%%", swing) : "";
-			return bpm.empty() ? sw : (sw.empty() ? bpm : bpm + " " + sw);
-		};
-		auto fits = [&](const std::string& hd, const std::string& tx) {
-			return shapeui::textWidth(headerPx, hd.size() + 2 + tx.size()) <= gw;
-		};
-		std::string head = headFor(true, true);
-		std::string tempo = tempoFor(true, true);
-		if (!fits(head, tempo)) {
-			head = headFor(false, true);
-			tempo = tempoFor(false, true);
-		}
-		if (!fits(head, tempo))
-			tempo = tempoFor(false, false);
-		if (!fits(head, tempo))
-			tempo.clear();
-		if (!fits(head, tempo))
-			head = headFor(false, false);
-		shapeui::fontSize(vg, headerPx);
-		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
-		nvgFillColor(vg, shapeui::screenColor(shapeui::playTextColor()));
-		nvgText(vg, gx, headerY, head.c_str(), nullptr);
-		if (!tempo.empty()) {
-			nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
-			nvgFillColor(vg, shapeui::screenColor(shapeui::timeTextColor()));
-			nvgText(vg, gx + gw, headerY, tempo.c_str(), nullptr);
-		}
-
-		// Readout: the selected step and its value; recording, the newest event's
-		shapeui::fontSize(vg, readoutPx);
-		// A Chick channel's edit takes the readout, in its color, for a while
-		if (!chickSeeded) {
-			seenChickEdit = s.chickEditSerial;
-			chickSeeded = true;
-		}
-		else if (s.chickEditSerial != seenChickEdit) {
-			seenChickEdit = s.chickEditSerial;
-			chickEditAt = now;
-		}
-		int shownStep = sel;
-		bool chickReadout = false;
-		NVGcolor readoutInk = shapeui::inkColor();
-		int ci = s.chickEditCursor;
-		if (now - chickEditAt < kChickReadoutSeconds && ci >= 0 && ci < chick::kCursors && ci < s.chickCount * chick::kChannels) {
-			int step = s.cursorSteps[ci];
-			if (step >= 0 && step < count) {
-				shownStep = step;
-				chickReadout = true;
-				readoutInk = chick::color(ci % chick::kChannels);
-			}
-		}
-		if (!rec && count > 0) {
-			std::string step = string::f("STEP %d", shownStep + 1);
-			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
-			nvgFillColor(vg, shapeui::screenColor(chickReadout ? readoutInk : shapeui::mutedColor()));
-			nvgText(vg, gx, readoutY, step.c_str(), nullptr);
-			// The value beside it, at a fixed place (the widest step, STEP 256, and
-			// two spaces) so it doesn't jump as SELECT turns
-			std::string value = valueText(s.seq.values[shownStep], s.editMode);
-			nvgFillColor(vg, shapeui::screenColor(readoutInk));
-			nvgText(vg, gx + shapeui::textWidth(readoutPx, 10), readoutY, value.c_str(), nullptr);
-		}
-		else if (rec && shown > 0) {
-			std::string value = valueText(vals[shown - 1], s.editMode);
-			nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
-			nvgFillColor(vg, shapeui::screenColor(recColor()));
-			nvgText(vg, gx, readoutY, value.c_str(), nullptr);
-		}
-
-		// Footer: REC, else a message; the page's steps on the right when the sequence has more than one page
-		float fy = box.size.y - mm2px(2.f);
-		shapeui::fontSize(vg, footerPx);
-		char text[kMessageChars + 1] = {};
-		const char* status = nullptr;
-		NVGcolor statusColor = shapeui::inkColor();
-		std::string recText;
-		if (rec) {
-			// Once a loop is confirmed its length stays up for the rest of the recording
-			recText = s.liveLoop > 0 ? string::f("REC  LOOP: %d", s.liveLoop) : "REC";
-			status = recText.c_str();
-			statusColor = recColor();
-		}
-		else if (module && module->message.get(text, now))
-			status = text;
-		// The flash's LOOP n takes the status's place, and fades back to it.
-		// Once recording has stopped, a message (the final analysis's own
-		// result) keeps the place, so two labels never overlap.
-		bool flashLabel = flash > 0.f && !rec && !status;
-		float labelAlpha = flashLabel ? flash : 0.f;
-		nvgTextAlign(vg, NVG_ALIGN_LEFT | NVG_ALIGN_BASELINE);
-		if (status && labelAlpha < 1.f) {
-			nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(statusColor, 1.f - labelAlpha)));
-			nvgText(vg, gx, fy, status, nullptr);
-		}
-		// With nothing else to say: the saved sequence these steps match, cut to fit
-		if (!rec && !status && labelAlpha < 1.f && module) {
-			std::string name = module->seqTitle.get();
-			size_t room = (size_t) std::max(0.f, (gw * 0.75f) / std::max(1.f, shapeui::textWidth(footerPx, 1)));
-			if (name.size() > room)
-				name = room > 3 ? name.substr(0, room - 3) + "..." : "";
-			if (!name.empty()) {
-				nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(shapeui::mutedColor(), 1.f - labelAlpha)));
-				nvgText(vg, gx, fy, name.c_str(), nullptr);
-			}
-		}
-		if (flashLabel) {
-			std::string loop = string::f("LOOP: %d", s.flashLoop);
-			nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(flashColor(), flash)));
-			nvgText(vg, gx, fy, loop.c_str(), nullptr);
-		}
-		if (!rec && count > shapes::kViewSteps && shown > 0) {
-			std::string page = string::f("%d-%d", first + 1, first + shown);
-			nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_BASELINE);
-			nvgFillColor(vg, shapeui::screenColor(shapeui::timeTextColor()));
-			nvgText(vg, gx + gw, fy, page.c_str(), nullptr);
-		}
-
-		// ADD refused: two quick red pulses over the whole screen
-		if (module) {
-			uint32_t alert = module->alertSerial.load(std::memory_order_relaxed);
-			if (!alertSeeded) {
-				seenAlert = alert;
-				alertSeeded = true;
-			}
-			else if (alert != seenAlert) {
-				seenAlert = alert;
-				alertAt = now;
-			}
-			double age = now - alertAt;
-			if (age >= 0.0 && age < kAlertSeconds) {
-				// |sin| gives two pulses across the alert, fading toward its end
-				float a = (float) (std::fabs(std::sin(age / kAlertSeconds * 2.0 * M_PI)) * (1.0 - 0.5 * age / kAlertSeconds));
-				NVGcolor red = nvgRGB(0xff, 0x3b, 0x3b);
-				nvgBeginPath(vg);
-				nvgRect(vg, 0, 0, box.size.x, box.size.y);
-				nvgFillColor(vg, shapeui::screenColor(nvgTransRGBAf(red, 0.28f * a)));
-				nvgFill(vg);
-				nvgStrokeWidth(vg, mm2px(0.6f));
-				nvgStrokeColor(vg, shapeui::screenColor(nvgTransRGBAf(red, a)));
-				nvgStroke(vg);
-			}
-		}
-	}
-};
-
 // DELETE: Weaver's small red button
 struct SequenceDeleteButton : app::SvgSwitch {
 	SequenceDeleteButton() {
@@ -2879,8 +2150,7 @@ struct MockingbirdWidget : ModuleWidget {
 		// (panel-specs/mockingbird-mm.yaml). Everything from the PLAY row down is shared.
 		using M = Mockingbird;
 		const float rRec = 70.392f;
-		MockingbirdDisplay* display = createWidget<MockingbirdDisplay>(mm2px(Vec(1.5, 17.0)));
-		display->module = module;
+		widget::Widget* display = createMockingbirdDisplay(mm2px(Vec(1.5, 17.0)), module);
 #ifdef METAMODULE
 		display->box.size = mm2px(Vec(78.0, 39.0));
 		addChild(display);

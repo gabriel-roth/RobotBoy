@@ -1,9 +1,11 @@
 #pragma once
+#include "StepDetector.hpp"
 #include "StepSequence.hpp"
 #include "WeaverPresetFiles.hpp"
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -11,6 +13,90 @@
 
 // Mockingbird's saved sequences: naming, what a file holds, and matching.
 namespace shapes {
+
+// Longest recording a patch may claim, in seconds
+constexpr double kMaxLogSeconds = 1e5;
+
+// A sequence's fields as a patch or sequence file holds them. A key that's
+// missing or not a number keeps its default here; arrays end at the first
+// entry that isn't a finite number.
+struct SequenceFields {
+	std::vector<double> values, durations, set;
+	std::vector<long long> trigOff;  // step indices; only integer entries
+	double tempoBpm = 120.0, refBpm = 0.0, swing = 0.5;
+	bool grid = true, trigRow = false;
+};
+
+// What a patch or file stores for s
+inline SequenceFields fieldsOf(const StepSequence& s) {
+	SequenceFields f;
+	int n = std::clamp(s.count, 0, kMaxSteps);
+	f.values.assign(s.values, s.values + n);
+	f.durations.assign(s.durations, s.durations + n);
+	f.set.assign(s.set, s.set + std::clamp(s.setCount, 0, kMaxSet));
+	for (int i = 0; i < n; i++)
+		if (s.trigOff[i])
+			f.trigOff.push_back(i);
+	f.tempoBpm = s.tempoBpm;
+	f.refBpm = s.refBpm;
+	f.swing = s.swing;
+	f.grid = s.grid;
+	f.trigRow = s.trigRow;
+	return f;
+}
+
+// The sequence the fields describe, with anything out of range brought in:
+// longer arrays are cut to fit, a missing duration is a sixteenth at the
+// stored tempo, and a refBpm that isn't positive is 0 (unknown)
+inline StepSequence sequenceFrom(const SequenceFields& f) {
+	StepSequence s;
+	s.tempoBpm = std::clamp(std::isfinite(f.tempoBpm) ? f.tempoBpm : 120.0, 1.0, 1000.0);
+	s.refBpm = std::isfinite(f.refBpm) && f.refBpm > 0.0 ? f.refBpm : 0.0;
+	s.swing = std::clamp(std::isfinite(f.swing) ? (float) f.swing : 0.5f, 0.5f, 0.75f);
+	s.grid = f.grid;
+	int n = std::min((int) f.values.size(), kMaxSteps);
+	for (int i = 0; i < n; i++)
+		s.values[i] = std::clamp((float) f.values[i], -10.f, 10.f);
+	s.count = n;
+	float step = (float) (60.0 / (4.0 * s.tempoBpm));
+	int d = (int) f.durations.size();
+	for (int i = 0; i < n; i++)
+		s.durations[i] = i < d && f.durations[i] > 0.0 ? (float) std::min(f.durations[i], 3600.0) : step;
+	// Re-added one by one, so the set is sorted and spaced as edits expect
+	int m = std::min((int) f.set.size(), kMaxSet);
+	if (m == 0)
+		resetMatchingSet(s);
+	for (int i = 0; i < m; i++)
+		addToSet(s, std::clamp((float) f.set[i], -10.f, 10.f));
+	for (long long i : f.trigOff)
+		if (i >= 0 && i < n)
+			s.trigOff[i] = true;
+	s.trigRow = f.trigRow;
+	return s;
+}
+
+// The recording's log from a patch: times and values pair up to the shorter
+// array, a missing end (NaN) is the last event's time, and times are capped
+// at kMaxLogSeconds. False, and an empty log, if the times run backward.
+inline bool logFrom(const std::vector<double>& times, const std::vector<double>& values, double end,
+                    EventLog& log, double& logEnd) {
+	log.count = 0;
+	logEnd = 0.0;
+	int n = std::min({(int) times.size(), (int) values.size(), kMaxEvents});
+	for (int i = 0; i < n; i++)
+		if (times[i] < 0.0 || (i > 0 && times[i] < times[i - 1]))
+			return false;
+	if (!std::isfinite(end))
+		end = n > 0 ? times[n - 1] : 0.0;
+	for (int i = 0; i < n; i++) {
+		log.times[i] = std::min(times[i], kMaxLogSeconds);
+		log.values[i] = std::clamp((float) values[i], -10.f, 10.f);
+	}
+	end = std::min(end, kMaxLogSeconds);
+	logEnd = n > 0 ? std::max(end, log.times[n - 1]) : end;
+	log.count = n;
+	return true;
+}
 
 // N from "Sequence N.json", or -1
 inline int sequenceNumber(const std::string& name) {

@@ -37,6 +37,7 @@ target_sources(RobotBoy PRIVATE
     ${SRC}/src/Weaver.cpp
     ${SRC}/src/Lyrebird.cpp
     ${SRC}/src/Mockingbird.cpp
+    ${SRC}/src/MockingbirdDisplay.cpp
     ${SRC}/src/MockingbirdChick.cpp
     ${SRC}/src/shapes/Recipes.cpp
     ${SRC}/src/shapes/SkylarkEngine.cpp
