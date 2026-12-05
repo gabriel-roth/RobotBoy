@@ -31,6 +31,31 @@
 
 ---
 
+## The display
+
+The display shows the sequence as a row of columns, one per step, plus a few lines of text about how it's playing. Here it is with almost everything switched on: a 128-step sequence with LENGTH at 48, two Chicks attached, and a few triggers turned off.
+
+<img src="screenshots/MockingbirdDisplay.png" alt="Mockingbird's display, with numbered callouts" width="815">
+
+1. **How it's playing:** steps played out of the total (just the total when LENGTH plays them all), then the clock source, Edit mode and direction.
+2. **Tempo:** with Detect, the tempo the sequence is playing at, plus its swing if it has any.
+3. **The selected step** and its value, as a note and cents (volts in Continuous mode). When you turn a Chick's EDIT, its step takes over this line for a couple of seconds, in the channel's color.
+4. **SELECT's tick** marks the step SELECT has picked. Its column is white.
+5. **Columns** rise or fall from 0 V, so their heights show the shape of the line. The scale follows the sequence's values.
+6. **Steps past LENGTH** are dimmed: they're kept, but don't play.
+7. **The 0 V line,** whenever the sequence crosses it.
+8. **Chick channels:** a step a Chick is editing takes that channel's color.
+9. **Which Chick:** with more than one Chick, a run of four or more steps edited by the same Chick gets a bracket with that Chick's number...
+10. ...and any other Chick-edited step gets the number next to its column.
+11. **Trigger dots** appear once you've used STEP TRIG: filled where the step sends a trigger, hollow where it doesn't.
+12. **The playhead** sits under the step that's playing.
+13. **The sequence's name,** when it matches a saved file. Messages, such as SAVED, show here for a moment.
+14. **The page:** the display shows 64 steps at a time. In longer sequences, it shows the page that holds the selected step, and this tells you which page that is.
+
+While recording, the columns turn pink and show the incoming steps, and the bottom line reads REC. Once Mockingbird finds a loop, the line also shows the loop's length.
+
+---
+
 ## Controls
 
 ### RECORD
