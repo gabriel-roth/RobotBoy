@@ -52,8 +52,9 @@ The two cutoffs have independent knobs. To sweep them together the way the MS-20
 
 - **LP Cutoff CV** and **HP Cutoff CV** — modulate each cutoff independently.
 - **Total Cutoff CV** — sweeps **both** cutoffs together — the input to use for sweeps that keep the band or notch intact.
+- **Drive CV** — adds to the Drive knob, scaled by the attenuverter beside it; 5 V at full sweeps the whole range. It reads only the first channel of a polyphonic cable.
 
-Peak and Drive have no CV inputs: the MS-20 had no resonance modulation.
+Peak has no CV input: the MS-20 had no resonance modulation.
 
 ### Context menu
 

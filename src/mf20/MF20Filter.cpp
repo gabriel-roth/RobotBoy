@@ -16,6 +16,7 @@ struct MF20Filter : Module {
 		HP_CUTOFF_CV_PARAM,      // attenuverter for HP cutoff CV
 		TOTAL_CUTOFF_CV_PARAM,   // attenuverter for Total cutoff CV (both filters)
 		TOTAL_PARAM,             // Total: octave offset added to both cutoffs (appended: old patches keep indices)
+		DRIVE_CV_PARAM,          // attenuverter for Drive CV (appended: old patches keep indices)
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -24,6 +25,7 @@ struct MF20Filter : Module {
 		LP_CUTOFF_INPUT,
 		HP_CUTOFF_INPUT,
 		TOTAL_CUTOFF_INPUT,      // sweeps both LP and HP cutoff (MS-20 "Total")
+		DRIVE_INPUT,             // Drive CV (appended: old patches keep indices)
 		INPUTS_LEN
 	};
 	enum OutputId {
@@ -102,12 +104,14 @@ struct MF20Filter : Module {
 		configParam(HP_CUTOFF_CV_PARAM, -1.f, 1.f, 1.f, "HP cutoff CV", "x");
 		configParam(TOTAL_CUTOFF_CV_PARAM, -1.f, 1.f, 1.f, "Total cutoff CV (both filters)", "x");
 		configParam(TOTAL_PARAM, -5.f, 5.f, 0.f, "Total", " oct");
+		configParam(DRIVE_CV_PARAM, -1.f, 1.f, 1.f, "Drive CV", "x");
 
 		configInput(AUDIO_L_INPUT, "Audio L");
 		configInput(AUDIO_R_INPUT, "Audio R");
 		configInput(LP_CUTOFF_INPUT, "LP cutoff CV");
 		configInput(HP_CUTOFF_INPUT, "HP cutoff CV");
 		configInput(TOTAL_CUTOFF_INPUT, "Total cutoff CV (sweeps both filters)");
+		configInput(DRIVE_INPUT, "Drive CV");
 
 		configOutput(AUDIO_L_OUTPUT, "Audio L");
 		configOutput(AUDIO_R_OUTPUT, "Audio R");
@@ -156,7 +160,12 @@ struct MF20Filter : Module {
 	// Reads params and CVs and updates the smoother targets for each active
 	// voice. Per-voice CV inputs use getPolyVoltage(c).
 	void modulate() {
+		// Drive is shared by every voice, so its CV reads the first channel.
+		// 5 V at full attenuverter sweeps the whole 1x..8x range.
 		float drive = params[DRIVE_PARAM].getValue();
+		if (inputs[DRIVE_INPUT].isConnected())
+			drive += params[DRIVE_CV_PARAM].getValue() * inputs[DRIVE_INPUT].getVoltage() * (7.f / 5.f);
+		drive = clamp(drive, 1.f, 8.f);
 		driveSqrtTarget = std::sqrt(drive);
 		// Resonance retention takes a mode-appropriate path so each mode keeps
 		// its Drive character while regaining resonance:
@@ -338,15 +347,17 @@ struct MF20FilterWidget : ModuleWidget {
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.80, 39.320)), module, MF20Filter::CUTOFF_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(39.00, 39.320)), module, MF20Filter::HP_CUTOFF_PARAM));
 		addParam(createParamCentered<RoundBigBlackKnob>(mm2px(Vec(25.40, 32.320)), module, MF20Filter::TOTAL_PARAM));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(11.80, 52.317)), module, MF20Filter::LP_CUTOFF_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.80, 64.667)), module, MF20Filter::LP_CUTOFF_INPUT));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(25.40, 52.317)), module, MF20Filter::TOTAL_CUTOFF_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.40, 64.667)), module, MF20Filter::TOTAL_CUTOFF_INPUT));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(39.00, 52.317)), module, MF20Filter::HP_CUTOFF_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(39.00, 64.667)), module, MF20Filter::HP_CUTOFF_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.80, 79.759)), module, MF20Filter::RES_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(39.00, 79.759)), module, MF20Filter::HP_RES_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(25.40, 92.861)), module, MF20Filter::DRIVE_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(11.80, 50.800)), module, MF20Filter::LP_CUTOFF_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.80, 61.600)), module, MF20Filter::LP_CUTOFF_INPUT));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(25.40, 50.800)), module, MF20Filter::TOTAL_CUTOFF_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.40, 61.600)), module, MF20Filter::TOTAL_CUTOFF_INPUT));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(39.00, 50.800)), module, MF20Filter::HP_CUTOFF_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(39.00, 61.600)), module, MF20Filter::HP_CUTOFF_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.80, 75.200)), module, MF20Filter::RES_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(39.00, 75.200)), module, MF20Filter::HP_RES_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.80, 93.200)), module, MF20Filter::DRIVE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.40, 93.200)), module, MF20Filter::DRIVE_INPUT));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(39.00, 93.200)), module, MF20Filter::DRIVE_CV_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.35, 113.69)), module, MF20Filter::AUDIO_L_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(19.05, 113.69)), module, MF20Filter::AUDIO_R_INPUT));
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(31.75, 113.69)), module, MF20Filter::AUDIO_L_OUTPUT));
