@@ -51,7 +51,7 @@ constexpr int kSelectSteps = 64;
 // (the MetaModule simulator) std::isfinite(NaN) is true.
 constexpr float kNoTyped = 1e9f;
 // Edit knob range: +- volts, 0 following Mockingbird's Range
-constexpr double kEditSpans[] = {0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0};
+constexpr double kEditSpans[] = {0.0, 0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0};
 constexpr int kNumEditSpans = sizeof(kEditSpans) / sizeof(kEditSpans[0]);
 inline bool isTyped(float v) {
 	return v > -1e8f && v < 1e8f;
