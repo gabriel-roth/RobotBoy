@@ -2,17 +2,14 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
-## Unreleased
+## [2.6.0] — 2026-12-06
 
-- MF-20 has new OTA and Korg35 filter models.
-- The original MF-20 models are now called OTA classic and Korg35 classic; existing patches keep using them.
-- New MF-20 instances start on OTA.
-- MF-20 has a Limit resonance option for the new models.
-- MF-20 has a Quality option for the new models.
-- MF-20 has a Total knob that moves both cutoffs together, and a rearranged panel.
-- Vespid has new British and German voicings; existing patches keep the old ones, now called classic.
-- Onbetap has an Amp drive control after the filter, and a new panel layout.
-- Onbetap has a new voicing, selectable in the menu; existing patches keep the old one, now called Classic.
+On MetaModule, firmware 2.4.2 or later is recommended.
+
+- New modules: Mockingbird, a step recorder that turns a stepped CV source into an editable sequence, and Chick, an expander for Mockingbird that adds knob and CV control for multiple steps.
+- All three filters have received major sonic improvements, clearer panel layouts, and more characterful default settings. (The inferior old sounds are preserved in classic modes so existing patches sound the same.)
+- MF-20 has a new Total knob that moves both cutoffs together and a new Drive CV input.
+- Onbetap has a new Amp drive control after the filter.
 - Skylark and Weaver have a One-shot on Reset option.
 
 ## [2.5.1] — 2026-11-19
