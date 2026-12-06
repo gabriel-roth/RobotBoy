@@ -41,12 +41,12 @@ The two cutoffs have independent knobs. To sweep them together the way the MS-20
 
 ### Controls
 
-- **HP Cutoff** — high-pass cutoff, default 120 Hz.
-- **HP Peak** — high-pass resonance. Self-oscillates at 100% with Limit resonance off.
-- **LP Cutoff** — low-pass cutoff, default 750 Hz.
+- **HP Cutoff** — high-pass cutoff, default 200 Hz.
+- **HP Peak** — high-pass resonance, default 60%. Self-oscillates at 100% with Limit resonance off.
+- **LP Cutoff** — low-pass cutoff, default 1 kHz.
 - **Total** — shifts both cutoffs together, ±5 octaves, default 0.
-- **LP Peak** — low-pass resonance. Self-oscillates at 100% with Limit resonance off.
-- **Drive** — 1× to 8×. 1× is clean; raising it drives the input into hard clipping, up to 36 dB of gain.
+- **LP Peak** — low-pass resonance, default 85%. Self-oscillates at 100% with Limit resonance off.
+- **Drive** — 1× to 8×, default 3×. 1× is clean; raising it drives the input into hard clipping, up to 36 dB of gain.
 
 ### I/O
 
@@ -61,8 +61,8 @@ Peak has no CV input: the MS-20 had no resonance modulation.
 - **Filter revision**:
   - **OTA** (default) — the later LM13600 design. Clean, with the resonance rolling off as the level rises.
   - **Korg35** — the early chip. Dirtier, with strong even harmonics and resonance that collapses quickly with level.
-- **Limit resonance** — on by default. Keeps the filters below self-oscillation; turn it off and they self-oscillate at the top of the knob, starting by themselves.
-- **Quality** — higher settings reduce aliasing at hot levels and use more CPU.
+- **Limit resonance** — off by default. Keeps the filters below self-oscillation; turn it off and they self-oscillate at the top of the knob, starting by themselves.
+- **Quality** — higher settings reduce aliasing at hot levels and use more CPU. Default High.
 
 MF-20 delays the signal slightly.
 

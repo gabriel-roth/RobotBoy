@@ -10,7 +10,9 @@ namespace mf20 {
 enum class Revision { OTAClassic = 0, K35Classic = 1, OTA = 2, K35 = 3 };
 
 inline constexpr Revision kDefaultRevision = Revision::OTA;
-inline constexpr bool kDefaultLimit = true;
+// New instances: Limit off (2026-12-06, the "throaty" defaults). Patches
+// saved before the setting existed still load with it on; see below.
+inline constexpr bool kDefaultLimit = false;
 
 inline constexpr bool isSoftRevision(Revision r) { return r == Revision::OTA || r == Revision::K35; }
 
@@ -27,8 +29,9 @@ inline Revision revisionFromJsonOptional(const int* v) {
 	return v ? revisionFromJson(*v) : Revision::OTAClassic;
 }
 
-// `_limit`: absent means on.
-inline bool limitFromJsonOptional(const int* v) { return v ? *v != 0 : kDefaultLimit; }
+// `_limit`: absent means on (the setting's original default), whatever
+// kDefaultLimit is now, so old patches sound as they did.
+inline bool limitFromJsonOptional(const int* v) { return v ? *v != 0 : true; }
 
 // Menu order: OTA, Korg35, OTA classic, Korg35 classic.
 inline Revision revisionFromMenuIndex(int i) {
@@ -54,12 +57,13 @@ inline int revisionToMenuIndex(Revision r) {
 // loads as Standard.
 enum class Quality { Standard = 0, High = 1, Ultra = 2 };
 
-inline constexpr Quality kDefaultQuality = Quality::Standard;
+// New instances: High (2026-12-06). Absent or unknown still loads as Standard.
+inline constexpr Quality kDefaultQuality = Quality::High;
 
 inline int qualityToJson(Quality q) { return (int)q; }
 
 inline Quality qualityFromJsonOptional(const int* v) {
-	return (v && *v >= 0 && *v <= 2) ? (Quality)*v : kDefaultQuality;
+	return (v && *v >= 0 && *v <= 2) ? (Quality)*v : Quality::Standard;
 }
 
 inline int qualityOversample(Quality q) {

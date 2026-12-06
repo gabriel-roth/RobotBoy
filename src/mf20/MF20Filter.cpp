@@ -93,13 +93,13 @@ struct MF20Filter : Module {
 	MF20Filter() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-		configParam(CUTOFF_PARAM, std::log2(20.f), std::log2(20000.f), std::log2(750.f),
+		configParam(CUTOFF_PARAM, std::log2(20.f), std::log2(20000.f), std::log2(1000.f),
 		            "LP cutoff", " Hz", 2.f);
-		configParam(RES_PARAM, 0.f, 1.f, 0.25f, "LP resonance", "%", 0.f, 100.f);
-		configParam(HP_CUTOFF_PARAM, std::log2(20.f), std::log2(20000.f), std::log2(120.f),
+		configParam(RES_PARAM, 0.f, 1.f, 0.85f, "LP resonance", "%", 0.f, 100.f);
+		configParam(HP_CUTOFF_PARAM, std::log2(20.f), std::log2(20000.f), std::log2(200.f),
 		            "HP cutoff", " Hz", 2.f);
-		configParam(HP_RES_PARAM, 0.f, 1.f, 0.25f, "HP resonance", "%", 0.f, 100.f);
-		configParam(DRIVE_PARAM, 1.f, 8.f, 1.f, "Drive", "x");
+		configParam(HP_RES_PARAM, 0.f, 1.f, 0.6f, "HP resonance", "%", 0.f, 100.f);
+		configParam(DRIVE_PARAM, 1.f, 8.f, 3.f, "Drive", "x");
 		configParam(LP_CUTOFF_CV_PARAM, -1.f, 1.f, 1.f, "LP cutoff CV", "x");
 		configParam(HP_CUTOFF_CV_PARAM, -1.f, 1.f, 1.f, "HP cutoff CV", "x");
 		configParam(TOTAL_CUTOFF_CV_PARAM, -1.f, 1.f, 1.f, "Total cutoff CV (both filters)", "x");
