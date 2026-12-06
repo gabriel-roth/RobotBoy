@@ -834,7 +834,11 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			}
 		}
 		outputs[MAIN_OUTPUT].setVoltage(out);
-		outputs[TRIG_OUTPUT].setVoltage(trigOut.process(args.sampleTime));
+		float trigOutV = trigOut.process(args.sampleTime);
+		// With no sequence and while recording, TRIGGER out follows TRIGGER in, as OUT follows IN
+		if ((busy || seq.empty()) && trigConnected)
+			trigOutV = clamp(cv(TRIG_INPUT), -10.f, 10.f);
+		outputs[TRIG_OUTPUT].setVoltage(trigOutV);
 
 		if (++controlCount >= kControlBlock) {
 			controlCount = 0;

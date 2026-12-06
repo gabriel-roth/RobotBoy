@@ -86,7 +86,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 
 ### OUT
 
-- **TRIGGER:** outputs a trigger at each step, except steps whose trigger is off (see **STEP TRIG**).
+- **TRIGGER:** outputs a trigger at each step, except steps whose trigger is off (see **STEP TRIG**). With no sequence, and while recording, it follows the TRIGGER input.
 - **OUT:** the current step’s value.
 
 ---
