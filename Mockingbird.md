@@ -119,25 +119,42 @@ Chick's context menu has one setting, **Edit knob range**: the span of its EDIT 
 <a id="settings"> </a>
 ## Settings
 
-- **Steps per bar:** steps per bar of TEMPO with **Use internal clock**, and how the display turns triggers at TRIGGER into a tempo: 1, 2, 3, 4, 6, 8, 12 or 16 (default 16).
-- **Detect threshold:** the smallest jump recorded as a new step: 10 mV, 1/4, 1/2, 1 (default) or 2 semitones.
-- **Slew tolerance:** how long a slewed input may take to settle: Short (2 ms, default), Medium (10 ms) or Long (40 ms).
-- **When Trigger unpatched:** **Detect steps automatically** (default) or **Use internal clock** (see [**Clocking**](#clocking)).
-- **STEP CV waits for clock:** on by default. See **STEP CV**.
-- **One-shot on Reset:** off by default. When on, RESET plays one pass through the sequence (the LENGTH steps once; in Ping-pong, there and back to step 1), then playback stops until the next RESET. With TRIGGER patched, the pass starts on the first trigger after RESET. Turning it on returns to step 1 and waits for RESET; turning it off restarts playback.
-- **Idle output:** what OUT holds after a one-shot pass: **0 V** (default), **Last value**, or **First value**.
-- **Quantize output:** moves OUT to the nearest note of a scale: Chromatic, the seven modes, Harmonic and Melodic minor, three pentatonics, Blues or Whole tone (default Off). A note exactly between two scale notes goes up. The sequence keeps its own values, so the display doesn't change.
-- **Quantizer root:** the scale's root note, C to B (default C).
-- **Lock steps once triggered:** OUT holds each step at the value it had when the step began, even while an EDIT knob or CV changes it (default off). The change takes effect the next time the step plays.
-- **Record mode:** **Latch** (starts recording when the button is pressed or the CV input receives a trigger, stops with the next press or trigger; the default), **Press** (records while the button is held down, or while the CV input receives a high gate). 
-- **Detect loops:** trims a recording to one cycle when it repeats (default on). 
-- **Stop at loop:** stops recording when the first loop is found (default off).
-- **Edit mode:** **Continuous** (any value), **Chromatic** (semitones, default) or **Matching** (only values already in the sequence).
-- **Range:** the span of the EDIT knob, and of the Edit knobs of any Chick set to **Follow Mockingbird**, in Continuous and Chromatic: ±5 V, ±10 V (default), 0–5 V or 0–10 V.
-- **Shift only notes up to Length:** SHIFT rotates only the steps LENGTH plays, leaving the rest in place (default on). Off, it rotates the whole sequence.
-- **Color-blind mode:** labels the edited columns on the display: E for the step selected on Mockingbird, the channel number for a step selected by a Chick. A Chick number by a column is then underlined, to tell it from the channel number. Applies to every Mockingbird and is saved between patches (default off).
-- **Rescale display on note changes:** on (default), the display’s scale follows the sequence’s values, changing only when an edit leaves it or the values shrink well inside it. Off, the scale is fixed to the Range setting. 
-- **Undo loop trim:** rebuilds the sequence from the whole recording. Edits since the recording are lost.
-- **Rebuild without grid:** rebuilds the sequence as one step per detected change, without the inferred clock. Edits since the recording are lost.
+The context menu starts with actions on the sequence, then settings grouped by the panel section they affect.
+
 - **Undo:** swaps back to the sequence before the last recording, rebuild or file load; select again to redo.
 - **Save sequence as…:** file dialog.
+- **Undo loop trim:** rebuilds the sequence from the whole recording. Edits since the recording are lost.
+- **Rebuild without grid:** rebuilds the sequence as one step per detected change, without the inferred clock. Edits since the recording are lost.
+
+**RECORD**
+
+- **Record mode:** **Latch** (starts recording when the button is pressed or the CV input receives a trigger, stops with the next press or trigger; the default), **Press** (records while the button is held down, or while the CV input receives a high gate).
+- **Detect loops:** trims a recording to one cycle when it repeats (default on).
+- **Stop at loop:** stops recording when the first loop is found (default off).
+- **Detect threshold:** the smallest jump recorded as a new step: 10 mV, 1/4, 1/2, 1 (default) or 2 semitones.
+- **Slew tolerance:** how long a slewed input may take to settle: Short (2 ms, default), Medium (10 ms) or Long (40 ms).
+
+**PLAY**
+
+- **When Trigger unpatched:** **Detect steps automatically** (default) or **Use internal clock** (see [**Clocking**](#clocking)).
+- **Steps per bar:** steps per bar of TEMPO with **Use internal clock**, and how the display turns triggers at TRIGGER into a tempo: 1, 2, 3, 4, 6, 8, 12 or 16 (default 16).
+- **STEP CV waits for clock:** on by default. See **STEP CV**.
+- **One-shot on Reset:** off by default. When on, RESET plays one pass through the sequence (the LENGTH steps once; in Ping-pong, there and back to step 1), then playback stops until the next RESET. With TRIGGER patched, the pass starts on the first trigger after RESET. Turning it on returns to step 1 and waits for RESET; turning it off restarts playback.
+- **Shift only notes up to Length:** SHIFT rotates only the steps LENGTH plays, leaving the rest in place (default on). Off, it rotates the whole sequence.
+
+**EDIT**
+
+- **Edit mode:** **Continuous** (any value), **Chromatic** (semitones, default) or **Matching** (only values already in the sequence).
+- **Range:** the span of the EDIT knob, and of the Edit knobs of any Chick set to **Follow Mockingbird**, in Continuous and Chromatic: ±5 V, ±10 V (default), 0–5 V or 0–10 V.
+- **Lock steps once triggered:** OUT holds each step at the value it had when the step began, even while an EDIT knob or CV changes it (default off). The change takes effect the next time the step plays.
+
+**OUT**
+
+- **Quantize output:** moves OUT to the nearest note of a scale: Chromatic, the seven modes, Harmonic and Melodic minor, three pentatonics, Blues or Whole tone (default Off). A note exactly between two scale notes goes up. The sequence keeps its own values, so the display doesn't change.
+- **Quantizer root:** the scale's root note, C to B (default C).
+- **Idle output:** what OUT holds after a one-shot pass: **0 V** (default), **Last value**, or **First value**.
+
+**DISPLAY**
+
+- **Rescale display on note changes:** on (default), the display’s scale follows the sequence’s values, changing only when an edit leaves it or the values shrink well inside it. Off, the scale is fixed to the Range setting.
+- **Color-blind mode:** labels the edited columns on the display: E for the step selected on Mockingbird, the channel number for a step selected by a Chick. A Chick number by a column is then underlined, to tell it from the channel number. Applies to every Mockingbird and is saved between patches (default off).

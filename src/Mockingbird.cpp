@@ -2343,68 +2343,25 @@ struct MockingbirdWidget : ModuleWidget {
 		using M = Mockingbird;
 
 		menu->addChild(new MenuSeparator);
-		std::vector<std::string> spbNames;
-		for (int c : kStepsPerBarChoices)
-			spbNames.push_back(string::f("%d", c));
-		menu->addChild(createIndexSubmenuItem("Steps per bar", spbNames,
-			[=]() {
-				for (int i = 0; i < (int) LENGTHOF(kStepsPerBarChoices); i++)
-					if (kStepsPerBarChoices[i] == module->stepsPerBar)
-						return i;
-				return 0;
-			},
-			[=](int i) {
-				withMenuUndo(module, "set steps per bar", [=]() { module->stepsPerBar = kStepsPerBarChoices[i]; });
-			}));
-		menu->addChild(createIndexSubmenuItem("Detect threshold", {"10 mV", "1/4 semitone", "1/2 semitone", "1 semitone", "2 semitones"},
-			[=]() { return module->thresholdIndex; },
-			[=](int i) {
-				withMenuUndo(module, "set detect threshold", [=]() { module->thresholdIndex = i; });
-			}));
-		menu->addChild(createIndexSubmenuItem("Slew tolerance", {"Short (2 ms)", "Medium (10 ms)", "Long (40 ms)"},
-			[=]() { return (int) module->slew; },
-			[=](int i) {
-				withMenuUndo(module, "set slew tolerance", [=]() { module->slew = (shapes::SlewTolerance) i; });
-			}));
+		MockingbirdSnapshot& snap = module->uiSnapshot;
+		bool known = module->snapshot.read(snap);
+		// A recording's result is on its way: it replaces the sequence
+		bool idle = known && !snap.recording && !snap.analysing;
+		menu->addChild(createMenuItem("Undo", "", [=]() { module->undoRequest.store(true); },
+			!(idle && snap.haveUndo)));
+#ifdef METAMODULE
+		// The file thread lists the folder, then opens the browser
+		menu->addChild(createMenuItem("Save sequence as...", "", [=]() { module->saveAsRequest.store(true); }, !(idle && snap.seq.count > 0)));
+#else
+		menu->addChild(createMenuItem("Save sequence as...", "", [=]() { module->saveAs(); }, !(idle && snap.seq.count > 0)));
+#endif
+		// The sequence changes as history steps of their own (see the widget's step())
+		menu->addChild(createMenuItem("Undo loop trim", "", [=]() { module->rebuildRequest.store(1); },
+			!(idle && snap.haveSources)));
+		menu->addChild(createMenuItem("Rebuild without grid", "", [=]() { module->rebuildRequest.store(2); },
+			!(idle && snap.haveSources)));
 		menu->addChild(new MenuSeparator);
-		menu->addChild(createIndexSubmenuItem("When Trigger unpatched", {"Detect steps automatically", "Use internal clock"},
-			[=]() { return module->detectSetting ? 0 : 1; },
-			[=](int i) {
-				withMenuUndo(module, "set when Trigger unpatched", [=]() { module->detectSetting = i == 0; });
-			}));
-		menu->addChild(createBoolMenuItem("STEP CV waits for clock", "",
-			[=]() { return module->stepWaits; },
-			[=](bool on) {
-				withMenuUndo(module, "set STEP CV waits for clock", [=]() { module->stepWaits = on; });
-			}));
-		menu->addChild(createBoolMenuItem("One-shot on Reset", "",
-			[=]() { return module->oneShot; },
-			[=](bool on) {
-				withMenuUndo(module, "set one-shot on reset", [=]() { module->oneShot = on; });
-			}));
-		menu->addChild(createIndexSubmenuItem("Idle output", {"Last value", "First value", "0 V"},
-			[=]() { return (int) module->idleOutput; },
-			[=](int i) {
-				withMenuUndo(module, "set idle output", [=]() { module->idleOutput = (shapes::IdleOutput) i; });
-			}));
-		std::vector<std::string> scaleNames;
-		for (const shapes::QuantizeScale& sc : shapes::kScales)
-			scaleNames.push_back(sc.name);
-		menu->addChild(createIndexSubmenuItem("Quantize output", scaleNames,
-			[=]() { return module->quantizeScale; },
-			[=](int i) {
-				withMenuUndo(module, "set quantize output", [=]() { module->quantizeScale = i; });
-			}));
-		menu->addChild(createIndexSubmenuItem("Quantizer root", std::vector<std::string>(shapes::kRootNames, shapes::kRootNames + 12),
-			[=]() { return module->quantizeRoot; },
-			[=](int i) {
-				withMenuUndo(module, "set quantizer root", [=]() { module->quantizeRoot = i; });
-			}));
-		menu->addChild(createBoolMenuItem("Lock steps once triggered", "",
-			[=]() { return module->lockSteps; },
-			[=](bool b) {
-				withMenuUndo(module, "set lock steps once triggered", [=]() { module->lockSteps = b; });
-			}));
+		menu->addChild(createMenuLabel("RECORD"));
 		menu->addChild(createIndexSubmenuItem("Record mode", {"Latch", "Press"},
 			[=]() { return (int) module->recordButtons; },
 			[=](int i) {
@@ -2422,6 +2379,53 @@ struct MockingbirdWidget : ModuleWidget {
 			[=](bool b) {
 				withMenuUndo(module, "set stop at loop", [=]() { module->stopAtLoop = b; });
 			}));
+		menu->addChild(createIndexSubmenuItem("Detect threshold", {"10 mV", "1/4 semitone", "1/2 semitone", "1 semitone", "2 semitones"},
+			[=]() { return module->thresholdIndex; },
+			[=](int i) {
+				withMenuUndo(module, "set detect threshold", [=]() { module->thresholdIndex = i; });
+			}));
+		menu->addChild(createIndexSubmenuItem("Slew tolerance", {"Short (2 ms)", "Medium (10 ms)", "Long (40 ms)"},
+			[=]() { return (int) module->slew; },
+			[=](int i) {
+				withMenuUndo(module, "set slew tolerance", [=]() { module->slew = (shapes::SlewTolerance) i; });
+			}));
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("PLAY"));
+		menu->addChild(createIndexSubmenuItem("When Trigger unpatched", {"Detect steps automatically", "Use internal clock"},
+			[=]() { return module->detectSetting ? 0 : 1; },
+			[=](int i) {
+				withMenuUndo(module, "set when Trigger unpatched", [=]() { module->detectSetting = i == 0; });
+			}));
+		std::vector<std::string> spbNames;
+		for (int c : kStepsPerBarChoices)
+			spbNames.push_back(string::f("%d", c));
+		menu->addChild(createIndexSubmenuItem("Steps per bar", spbNames,
+			[=]() {
+				for (int i = 0; i < (int) LENGTHOF(kStepsPerBarChoices); i++)
+					if (kStepsPerBarChoices[i] == module->stepsPerBar)
+						return i;
+				return 0;
+			},
+			[=](int i) {
+				withMenuUndo(module, "set steps per bar", [=]() { module->stepsPerBar = kStepsPerBarChoices[i]; });
+			}));
+		menu->addChild(createBoolMenuItem("STEP CV waits for clock", "",
+			[=]() { return module->stepWaits; },
+			[=](bool on) {
+				withMenuUndo(module, "set STEP CV waits for clock", [=]() { module->stepWaits = on; });
+			}));
+		menu->addChild(createBoolMenuItem("One-shot on Reset", "",
+			[=]() { return module->oneShot; },
+			[=](bool on) {
+				withMenuUndo(module, "set one-shot on reset", [=]() { module->oneShot = on; });
+			}));
+		menu->addChild(createBoolMenuItem("Shift only notes up to Length", "",
+			[=]() { return module->shiftWithinLength; },
+			[=](bool b) {
+				withMenuUndo(module, "set shift only notes up to length", [=]() { module->shiftWithinLength = b; });
+			}));
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("EDIT"));
 		menu->addChild(createIndexSubmenuItem("Edit mode", {"Continuous", "Chromatic", "Matching"},
 			[=]() { return (int) module->editModeSetting; },
 			[=](int i) {
@@ -2439,12 +2443,39 @@ struct MockingbirdWidget : ModuleWidget {
 			[=](int i) {
 				withMenuUndo(module, "set range", [=]() { module->editRange = kEditRanges[i]; });
 			}));
-		menu->addChild(createBoolMenuItem("Shift only notes up to Length", "",
-			[=]() { return module->shiftWithinLength; },
+		menu->addChild(createBoolMenuItem("Lock steps once triggered", "",
+			[=]() { return module->lockSteps; },
 			[=](bool b) {
-				withMenuUndo(module, "set shift only notes up to length", [=]() { module->shiftWithinLength = b; });
+				withMenuUndo(module, "set lock steps once triggered", [=]() { module->lockSteps = b; });
 			}));
 		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("OUT"));
+		std::vector<std::string> scaleNames;
+		for (const shapes::QuantizeScale& sc : shapes::kScales)
+			scaleNames.push_back(sc.name);
+		menu->addChild(createIndexSubmenuItem("Quantize output", scaleNames,
+			[=]() { return module->quantizeScale; },
+			[=](int i) {
+				withMenuUndo(module, "set quantize output", [=]() { module->quantizeScale = i; });
+			}));
+		menu->addChild(createIndexSubmenuItem("Quantizer root", std::vector<std::string>(shapes::kRootNames, shapes::kRootNames + 12),
+			[=]() { return module->quantizeRoot; },
+			[=](int i) {
+				withMenuUndo(module, "set quantizer root", [=]() { module->quantizeRoot = i; });
+			}));
+		menu->addChild(createIndexSubmenuItem("Idle output", {"Last value", "First value", "0 V"},
+			[=]() { return (int) module->idleOutput; },
+			[=](int i) {
+				withMenuUndo(module, "set idle output", [=]() { module->idleOutput = (shapes::IdleOutput) i; });
+			}));
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuLabel("DISPLAY"));
+		// Off: the display's scale is the Range setting, fixed
+		menu->addChild(createBoolMenuItem("Rescale display on note changes", "",
+			[=]() { return module->rescaleDisplay; },
+			[=](bool b) {
+				withMenuUndo(module, "set rescale display", [=]() { module->rescaleDisplay = b; });
+			}));
 #ifdef METAMODULE
 		// Kept in the patch: MetaModule has no settings.json
 		menu->addChild(createBoolMenuItem("Color-blind mode", "",
@@ -2453,31 +2484,6 @@ struct MockingbirdWidget : ModuleWidget {
 #else
 		// For every Mockingbird, kept in Rack's settings rather than the patch
 		menu->addChild(createBoolPtrMenuItem("Color-blind mode", "", &mockingbirdColorBlind));
-#endif
-		// Off: the display's scale is the Range setting, fixed
-		menu->addChild(createBoolMenuItem("Rescale display on note changes", "",
-			[=]() { return module->rescaleDisplay; },
-			[=](bool b) {
-				withMenuUndo(module, "set rescale display", [=]() { module->rescaleDisplay = b; });
-			}));
-
-		MockingbirdSnapshot& snap = module->uiSnapshot;
-		bool known = module->snapshot.read(snap);
-		// A recording's result is on its way: it replaces the sequence
-		bool idle = known && !snap.recording && !snap.analysing;
-		menu->addChild(new MenuSeparator);
-		// The sequence changes as history steps of their own (see the widget's step())
-		menu->addChild(createMenuItem("Undo loop trim", "", [=]() { module->rebuildRequest.store(1); },
-			!(idle && snap.haveSources)));
-		menu->addChild(createMenuItem("Rebuild without grid", "", [=]() { module->rebuildRequest.store(2); },
-			!(idle && snap.haveSources)));
-		menu->addChild(createMenuItem("Undo", "", [=]() { module->undoRequest.store(true); },
-			!(idle && snap.haveUndo)));
-#ifdef METAMODULE
-		// The file thread lists the folder, then opens the browser
-		menu->addChild(createMenuItem("Save sequence as...", "", [=]() { module->saveAsRequest.store(true); }, !(idle && snap.seq.count > 0)));
-#else
-		menu->addChild(createMenuItem("Save sequence as...", "", [=]() { module->saveAs(); }, !(idle && snap.seq.count > 0)));
 #endif
 	}
 };
