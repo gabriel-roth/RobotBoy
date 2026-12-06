@@ -491,7 +491,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		}
 		std::string getDisplayValueString() override {
 			std::string out;
-			if (mockingbirdEditText(module, getValue(), out))
+			if (mockingbirdEditText(module, getValue(), 0.0, out))
 				return out;
 			return ParamQuantity::getDisplayValueString();
 		}
@@ -500,7 +500,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			double knob;
 			char* end = nullptr;
 			float v = std::strtof(text.c_str(), &end);
-			if (end != text.c_str() && mockingbirdKnobForVolts(module, v, knob)) {
+			if (end != text.c_str() && mockingbirdKnobForVolts(module, v, 0.0, knob)) {
 				setValue((float) knob);
 				if (Mockingbird* m = dynamic_cast<Mockingbird*>(module))
 					m->typedVolts.store(clamp(v, -10.f, 10.f));
@@ -1135,12 +1135,29 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// A value typed into a cursor's EDIT: the step takes it as the knob would
 	// (in the Range setting, on a semitone in Chromatic, the nearest set value in
 	// Matching). The knob was moved there too, so it picks up from here.
+	// A cursor's EDIT travel: the Range setting, or a Chick's own Edit knob range
+	void cursorRange(const EditCursor& c, double& lo, double& hi) {
+		lo = editLo();
+		hi = editHi();
+		if (&c < chickCursors || &c >= chickCursors + chick::kCursors)
+			return;
+		if (MockingbirdChick* ch = chicks[(&c - chickCursors) / chick::kChannels]) {
+			double span = ch->editSpan();
+			if (span > 0.0) {
+				lo = -span;
+				hi = span;
+			}
+		}
+	}
+
 	bool typeCursor(EditCursor& c, int step, float volts, shapes::EditMode mode) {
 		shapes::StepSequence& s = cur.seq;
 		if (step < 0 || step >= s.count || !std::isfinite(volts))
 			return false;
 		endHold(c, step, c.pos);
-		float v = shapes::valueForKnob(s, shapes::knobForValue(s, volts, mode, editLo(), editHi()), mode, editLo(), editHi());
+		double lo, hi;
+		cursorRange(c, lo, hi);
+		float v = shapes::valueForKnob(s, shapes::knobForValue(s, volts, mode, lo, hi), mode, lo, hi);
 		shapes::setStep(s, step, v, mode);
 		bump();
 		return true;
@@ -1206,7 +1223,9 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		c.lastPos = c.pos;
 		c.still = 0.0;
 		c.holdMode = mode;
-		float v = shapes::valueForKnob(s, c.pos, mode, editLo(), editHi());
+		double lo, hi;
+		cursorRange(c, lo, hi);
+		float v = shapes::valueForKnob(s, c.pos, mode, lo, hi);
 		if (v == s.values[step])
 			return false;
 		c.holding = true;
@@ -1230,7 +1249,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			return;
 		const shapes::StepSequence& s = cur.seq;
 		float value = s.values[c.step];
-		double lo = editLo(), hi = editHi();
+		double lo, hi;
+		cursorRange(c, lo, hi);
 		Param& p = ch->params[MockingbirdChick::editParam(i % chick::kChannels)];
 		double knob = p.getValue();
 		// Already pointing at the value (Chromatic and Matching map a range of
@@ -2436,17 +2456,25 @@ struct MockingbirdWidget : ModuleWidget {
 	}
 };
 
-bool mockingbirdEditText(Module* host, double knob, std::string& out) {
+// A Chick's Edit travel: its own range, else Mockingbird's
+static void chickRange(Mockingbird* m, double span, double& lo, double& hi) {
+	lo = span > 0.0 ? -span : m->editLo();
+	hi = span > 0.0 ? span : m->editHi();
+}
+
+bool mockingbirdEditText(Module* host, double knob, double span, std::string& out) {
 	Mockingbird* m = dynamic_cast<Mockingbird*>(host);
 	if (!m)
 		return false;
 	shapes::EditMode mode = m->editMode();
-	float v = shapes::valueForKnob(m->uiSequence(), knob, mode, m->editLo(), m->editHi());
+	double lo, hi;
+	chickRange(m, span, lo, hi);
+	float v = shapes::valueForKnob(m->uiSequence(), knob, mode, lo, hi);
 	out = string::f("%+.3f V", v);
 	return true;
 }
 
-bool mockingbirdKnobForVolts(Module* host, float volts, double& knob) {
+bool mockingbirdKnobForVolts(Module* host, float volts, double span, double& knob) {
 	Mockingbird* m = dynamic_cast<Mockingbird*>(host);
 	if (!m || !std::isfinite(volts))
 		return false;
@@ -2454,7 +2482,8 @@ bool mockingbirdKnobForVolts(Module* host, float volts, double& knob) {
 	// sits where it picks up
 	const shapes::StepSequence& s = m->uiSequence();
 	shapes::EditMode mode = m->editMode();
-	double lo = m->editLo(), hi = m->editHi();
+	double lo, hi;
+	chickRange(m, span, lo, hi);
 	float v = shapes::valueForKnob(s, shapes::knobForValue(s, volts, mode, lo, hi), mode, lo, hi);
 	knob = shapes::knobForValue(s, v, mode, lo, hi);
 	return true;

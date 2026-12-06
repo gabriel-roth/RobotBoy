@@ -141,6 +141,20 @@ struct MockingbirdChickWidget : ModuleWidget {
 			addParam(createParamCentered<Trimpot>(mm2px(Vec(72.16, y)), module, M::attenParam(i)));
 		}
 	}
+
+	void appendContextMenu(Menu* menu) override {
+		MockingbirdChick* module = dynamic_cast<MockingbirdChick*>(this->module);
+		if (!module)
+			return;
+		menu->addChild(new MenuSeparator);
+		// ASCII only: MetaModule's menu font has no plus-minus sign
+		std::vector<std::string> labels = {"Follow Mockingbird"};
+		for (int i = 1; i < chick::kNumEditSpans; i++)
+			labels.push_back(string::f("+-%g V", chick::kEditSpans[i]));
+		menu->addChild(createIndexSubmenuItem("Edit knob range", labels,
+			[=]() { return module->editSpanIndex.load(); },
+			[=](int i) { module->editSpanIndex.store(i); }));
+	}
 };
 
 Model* modelMockingbirdChick = createModel<MockingbirdChick, MockingbirdChickWidget>("MockingbirdChick");

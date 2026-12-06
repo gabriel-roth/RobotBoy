@@ -104,7 +104,7 @@ Each of Chick's eight rows is one channel:
 - **ON:** turns the channel's edit cursor on or off; lit in the channel's color.
 - **Readout:** the step the channel's SELECT picks, in the channel's color; dimmed while the channel is off, the step is past the end of the sequence, or the Chick isn't connected. While Mockingbird plays that step, the readout lights up in the channel's color.
 - **SELECT:** pick a step for editing. Each Chick's range starts 8 steps after the one before it: the first Chick picks steps 1 to 64, the second 9 to 72, and so on. By default, they pick 1-8, 9-16 and so on, so with enough Chicks you can ignore the SELECT knobs. Right-click to type a step number.
-- **EDIT:** sets the channel’s step to wherever the knob points, using Mockingbird’s **Edit mode** and **Range**. Unlike Mockingbird’s EDIT, it doesn’t wait to pass through the step’s value: the knob moves by itself to show its step’s value whenever the step changes in any other way (a new SELECT, the 8 buttons, Mockingbird’s EDIT, a recording, SHIFT, Undo). With CV patched, the knob stays where you put it. When it changes its step, by the knob, CV or typing, Mockingbird's display shows that step and its value in the channel's color, until 2 seconds after the last change. On MetaModule the knob never moves by itself. As on Mockingbird, the tooltip shows the value in volts and you can type one in.
+- **EDIT:** sets the channel’s step to wherever the knob points, using Mockingbird’s **Edit mode** and Chick's **Edit knob range**. Unlike Mockingbird’s EDIT, it doesn’t wait to pass through the step’s value: the knob moves by itself to show its step’s value whenever the step changes in any other way (a new SELECT, the 8 buttons, Mockingbird’s EDIT, a recording, SHIFT, Undo). With CV patched, the knob stays where you put it. When it changes its step, by the knob, CV or typing, Mockingbird's display shows that step and its value in the channel's color, until 2 seconds after the last change. On MetaModule the knob never moves by itself. As on Mockingbird, the tooltip shows the value in volts and you can type one in.
 - **CV:** Edit CV, as on Mockingbird, scaled by the knob beside the jack (0–100%, default 100%).
 
 Each channel has a color, and each channel’s selected step shows on Mockingbird’s display in that color. With more than one Chick, the display also shows which Chick edits each step: a run of four or more steps edited by the same Chick gets a bracket under the plot with the Chick's number, and any other step shows the Chick's number by its column.
@@ -112,6 +112,8 @@ Each channel has a color, and each channel’s selected step shows on Mockingbir
 Note that only one edit channel can control a step. If two or more cursors have the same step selected, the first one gets precedence: the first Chick, starting with channel 1 and moving down to channel 8, then the second Chick in the same order, and so on, then the EDIT knob on Mockingbird. Only the channel color for the channel that's actively editing the step is displayed on the step. 
 
 Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#settings)).
+
+Chick's context menu has one setting, **Edit knob range**: the span of its EDIT knobs in Continuous and Chromatic, **Follow Mockingbird** (Mockingbird's **Range**, the default) or ±0.5 V to ±10 V. ±0.5 V covers one octave.
 
 ---
 <a id="settings"> </a>
@@ -130,7 +132,7 @@ Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#s
 - **Detect loops:** trims a recording to one cycle when it repeats (default on). 
 - **Stop at loop:** stops recording when the first loop is found (default off).
 - **Edit mode:** **Continuous** (any value), **Chromatic** (semitones, default) or **Matching** (only values already in the sequence).
-- **Range:** the span of the EDIT knob, and of every Chick's Edit knobs, in Continuous and Chromatic: ±5 V, ±10 V (default), 0–5 V or 0–10 V.
+- **Range:** the span of the EDIT knob, and of the Edit knobs of any Chick set to **Follow Mockingbird**, in Continuous and Chromatic: ±5 V, ±10 V (default), 0–5 V or 0–10 V.
 - **Shift only notes up to Length:** SHIFT rotates only the steps LENGTH plays, leaving the rest in place (default on). Off, it rotates the whole sequence.
 - **Color-blind mode:** labels the edited columns on the display: E for the step selected on Mockingbird, the channel number for a step selected by a Chick. A Chick number by a column is then underlined, to tell it from the channel number. Applies to every Mockingbird and is saved between patches (default off).
 - **Rescale display on note changes:** on (default), the display’s scale follows the sequence’s values, changing only when an edit leaves it or the values shrink well inside it. Off, the scale is fixed to the Range setting. 

@@ -50,6 +50,9 @@ constexpr int kSelectSteps = 64;
 // "No typed value" for the typedVolts slots. Not NaN: under -ffast-math
 // (the MetaModule simulator) std::isfinite(NaN) is true.
 constexpr float kNoTyped = 1e9f;
+// Edit knob range: +- volts, 0 following Mockingbird's Range
+constexpr double kEditSpans[] = {0.0, 0.5, 1.0, 2.0, 3.0, 4.0, 5.0, 6.0, 8.0, 10.0};
+constexpr int kNumEditSpans = sizeof(kEditSpans) / sizeof(kEditSpans[0]);
 inline bool isTyped(float v) {
 	return v > -1e8f && v < 1e8f;
 }
@@ -76,8 +79,9 @@ inline NVGcolor color(int channel) {
 // EDIT's tooltip in volts, from the Mockingbird host (Mockingbird.cpp): the
 // value knob points at, and the knob position for typed volts. False when
 // host isn't a Mockingbird.
-bool mockingbirdEditText(Module* host, double knob, std::string& out);
-bool mockingbirdKnobForVolts(Module* host, float volts, double& knob);
+// span: the Chick's Edit knob range in +- volts (0: Mockingbird's Range)
+bool mockingbirdEditText(Module* host, double knob, double span, std::string& out);
+bool mockingbirdKnobForVolts(Module* host, float volts, double span, double& knob);
 
 struct MockingbirdChick : Module {
 	// In panel order, which is also MetaModule's menu order: the buttons beside
@@ -177,10 +181,14 @@ struct MockingbirdChick : Module {
 				m = m->leftExpander.module;
 			return m;
 		}
+		double chickSpan() {
+			MockingbirdChick* m = dynamic_cast<MockingbirdChick*>(module);
+			return m ? m->editSpan() : 0.0;
+		}
 		// In volts while attached
 		std::string getDisplayValueString() override {
 			std::string out;
-			if (mockingbirdEditText(host(), getValue(), out))
+			if (mockingbirdEditText(host(), getValue(), chickSpan(), out))
 				return out;
 			return ParamQuantity::getDisplayValueString();
 		}
@@ -189,7 +197,7 @@ struct MockingbirdChick : Module {
 			double knob;
 			char* end = nullptr;
 			float v = std::strtof(text.c_str(), &end);
-			if (end != text.c_str() && mockingbirdKnobForVolts(host(), v, knob)) {
+			if (end != text.c_str() && mockingbirdKnobForVolts(host(), v, chickSpan(), knob)) {
 				setValue((float) knob);
 				if (MockingbirdChick* m = dynamic_cast<MockingbirdChick*>(module))
 					m->typedVolts[channelOf(paramId)].store(clamp(v, -10.f, 10.f));
@@ -256,7 +264,25 @@ struct MockingbirdChick : Module {
 	void onReset(const ResetEvent& e) override {
 		flagAll();
 		Module::onReset(e);
+		editSpanIndex.store(0);
 		flagAll();
+	}
+
+	// Edit knob range: an index into chick::kEditSpans (0 Follow Mockingbird)
+	std::atomic<int> editSpanIndex{0};
+	double editSpan() const {
+		return chick::kEditSpans[clamp(editSpanIndex.load(std::memory_order_relaxed), 0, chick::kNumEditSpans - 1)];
+	}
+
+	json_t* dataToJson() override {
+		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "editRange", json_integer(editSpanIndex.load()));
+		return rootJ;
+	}
+	void dataFromJson(json_t* rootJ) override {
+		json_t* j = json_object_get(rootJ, "editRange");
+		int i = j && json_is_integer(j) ? (int) json_integer_value(j) : 0;
+		editSpanIndex.store(i >= 0 && i < chick::kNumEditSpans ? i : 0);
 	}
 
 	void fromJson(json_t* rootJ) override {
