@@ -74,16 +74,16 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 
 - **RESET:** the button or a trigger sets the sequencer back to step 1. With TRIGGER patched, resets wait for the next trigger.
 - **DIRECTION** (the two-headed arrow)**:** steps through Forward (green), Ping-pong (yellow), Random (white) and Reverse (blue). 
-- **STEP CV:** 0–5 V picks the step each clock plays, from step 1 to the last step LENGTH plays. With **STEP CV waits for clock** on (the default), clocks still set the timing, and each clock starts a step, even the same one again; turned off, a step starts whenever the CV moves to a new one, and clocks are ignored. While STEP CV is patched, DIRECTION, RESET and **One-shot on Reset** are ignored.
-- **LENGTH:** plays only the first part of the sequence, from 1 step to all of them. 
-- **SHIFT ‹ ›:** rotates the sequence one step left or right. Use it to set step 1 to the point where you hear the loop begin. By default it rotates only the steps LENGTH plays (see **Shift only notes up to Length**).
-- **ADD:** duplicates the steps up to LENGTH, so the sequence becomes twice as long, then sets LENGTH to full. 
-- **TEMPO:** 20–300 BPM, default 120. With **Use internal clock**, the clock rate (see **Steps per bar**). With **Detect steps automatically**, scales the recorded rhythm: a detected recording sets TEMPO to its own tempo, so it first plays at the recorded rate; if the recording has no steady beat, the display shows the speed instead (SPEED 100% is the recorded rate). No effect with TRIGGER patched: the display shows the tempo of the incoming triggers.
+- **STEP CV:** 0–5 V picks the step each clock plays. With **STEP CV waits for clock** on (the default), clocks still set the timing, and each clock starts a step, even the same one again; turned off, a step starts whenever the CV moves to a new one, and clocks are ignored. While STEP CV is patched, DIRECTION, RESET and **One-shot on Reset** are ignored.
+- **LENGTH:** plays only the first part of the sequence, from one step to all of them. 
+- **SHIFT ‹ ›:** rotates the sequence one step left or right. Use it to set step 1 to the point where you hear the loop begin. By default it rotates only the steps before the LENGTH cutoff (see **Shift only notes up to Length**).
+- **ADD:** duplicates the steps up to LENGTH and discards the steps after. 
+- **TEMPO:** 20–300 BPM, default 120. With **Use internal clock**, the clock rate (see **Steps per bar**). With **Detect steps automatically**, scales the recorded rhythm: a detected recording sets TEMPO to its own tempo, so it first plays at the recorded rate; if the recording has no steady beat, the display shows the speed instead (SPEED 100% is the recorded rate). TEMPO has no effect with TRIGGER patched: the display shows the tempo of the incoming triggers.
 
 ### EDIT
 
-- **SELECT:** picks the step to edit, across the whole sequence. The display marks it with a white line under the plot, even when a Chick is editing that step. Right-click it to type a step number.
-- **EDIT:** sets the selected step’s value, according to the Edit mode set in the context menu (see [**Settings**](#settings)). EDIT takes over a step only once it passes through the step’s current value, so a step never jumps to where the knob happens to be; after a new SELECT, a recording or any other change to the step, turn EDIT through the value again. Its tooltip shows the step's value in volts; right-click it to type a new value.
+- **SELECT:** picks the step to edit with EDIT. The display marks it with a white line under the plot.
+- **EDIT:** sets the selected step’s value, according to the Edit mode set in the context menu (see [**Settings**](#settings)). EDIT takes over a step only once it passes through the step’s current value, so a step never jumps to where the knob happens to be; after a new SELECT, a recording or any other change to the step, turn EDIT through the value again.
 - **STEP TRIG:** turns the selected step's trigger off, or back on. A step with its trigger off sends no pulse from TRIGGER out, but OUT still changes to its value. After the first press, the display shows a dot under each step, filled where the trigger is on and empty where it's off, until the next recording.
 
 ### OUT

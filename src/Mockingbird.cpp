@@ -1430,7 +1430,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		// knob): moves under kMoveThreshold are jitter
 		if (rereference.exchange(false))
 			mainCursor.rereferenceLeft = kRereferenceSeconds;
-		bool notTurned = mainCursor.rereferenceLeft > 0.0;
+		// During the load settle, a mapped knob landing on its hardware position isn't a turn
+		bool notTurned = mainCursor.rereferenceLeft > 0.0 || settleTime > 0.0;
 		mainCursor.rereferenceLeft -= dt;
 		bool left = leftButton.process(button(SHIFT_LEFT_PARAM));
 		bool right = rightButton.process(button(SHIFT_RIGHT_PARAM));
@@ -1485,9 +1486,18 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		if (chick::isTyped(typed))
 			typeCursor(mainCursor, selection, typed, mode);
 
-		// EDIT, once it has passed through the step's value; a Chick on the step takes it instead
-		if (owner[selection] == 0 && !notTurned && !cvChanged)
+		// EDIT, once it has passed through the step's value; a Chick on the step takes it instead.
+		// On MetaModule any move sets the step to where the knob points, as Chick's EDIT
+		// does: the hardware knob can't show the step's value, so a pickup would mean
+		// hunting for it after every SELECT (and MetaModule's own knob catchup would
+		// stack a second one on top after a knob-set change).
+		if (owner[selection] == 0 && !notTurned && !cvChanged) {
+#ifdef METAMODULE
+			jumpCursor(mainCursor, selection, mode, dt);
+#else
 			turnCursor(mainCursor, selection, mode, dt);
+#endif
+		}
 		else
 			endHold(editKnobPos);
 		editChicks(mode, dt);
