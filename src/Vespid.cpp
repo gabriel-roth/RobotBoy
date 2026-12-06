@@ -419,31 +419,32 @@ struct VespidWidget : ModuleWidget {
 		addParam(createParamCentered<RoundBigBlackKnob>(mm2px(Vec(25.400, 29.200)), module, Vespid::FREQ_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(40.333, 32.000)), module, Vespid::DRIVE_PARAM));
 
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(10.467, 45.000)), module, Vespid::RES_CV_PARAM));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(25.400, 45.000)), module, Vespid::FREQ_CV_PARAM));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(40.333, 45.000)), module, Vespid::DRIVE_CV_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(10.467, 43.600)), module, Vespid::RES_CV_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(25.400, 43.600)), module, Vespid::FREQ_CV_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(40.333, 43.600)), module, Vespid::DRIVE_CV_PARAM));
 
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(10.467, 56.250)), module, Vespid::RES_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.400, 56.250)), module, Vespid::FREQ_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(40.333, 56.250)), module, Vespid::DRIVE_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(10.467, 53.450)), module, Vespid::RES_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.400, 53.450)), module, Vespid::FREQ_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(40.333, 53.450)), module, Vespid::DRIVE_INPUT));
 
-		// Audio input, centered in the gap between the two zones.
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(20.550, 69.550)), module, Vespid::AUDIO_L_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(30.250, 69.550)), module, Vespid::AUDIO_R_INPUT));
+		// Between the zones: stereo audio input at left, Blend CV at right.
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(8.650, 66.750)), module, Vespid::AUDIO_L_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.350, 66.750)), module, Vespid::AUDIO_R_INPUT));
 
-		// Lower zone. Left column: Blend CV / Blend knob / Mix. Right column: HP / BP / LP.
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(13.480, 86.750)), module, Vespid::BLEND_INPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(32.450, 86.750)), module, Vespid::HP_L_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(42.150, 86.750)), module, Vespid::HP_R_OUTPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(37.300, 66.750)), module, Vespid::BLEND_INPUT));
 
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(13.497, 101.950)), module, Vespid::BLEND_PARAM));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(32.447, 101.950)), module, Vespid::BP_L_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(42.147, 101.950)), module, Vespid::BP_R_OUTPUT));
+		// Lower zone. Left column: HP / BP / LP outputs. Right: Blend hero knob, Mix outputs.
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(8.650, 83.950)), module, Vespid::HP_L_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(18.350, 83.950)), module, Vespid::HP_R_OUTPUT));
 
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(8.650, 117.150)), module, Vespid::MIX_L_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(18.350, 117.150)), module, Vespid::MIX_R_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(32.450, 117.150)), module, Vespid::LP_L_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(42.150, 117.150)), module, Vespid::LP_R_OUTPUT));
+		addParam(createParamCentered<RoundBigBlackKnob>(mm2px(Vec(37.300, 92.200)), module, Vespid::BLEND_PARAM));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(8.650, 99.150)), module, Vespid::BP_L_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(18.350, 99.150)), module, Vespid::BP_R_OUTPUT));
+
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(32.450, 114.350)), module, Vespid::MIX_L_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(42.150, 114.350)), module, Vespid::MIX_R_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(8.650, 114.350)), module, Vespid::LP_L_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(18.350, 114.350)), module, Vespid::LP_R_OUTPUT));
 	}
 
 	void appendContextMenu(Menu* menu) override {

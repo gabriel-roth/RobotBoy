@@ -17,9 +17,10 @@
 # Wasp-style control zone holds the compressed knob cluster — three columns
 # (Res | Freq hero | Drive), each knob -> attenuverter (Trimpot) -> CV jack,
 # stacked directly beneath. Below the zone, on the bare panel: In (stereo
-# audio input) beside a second amber zone holding Blend (regular knob, with
-# its LP/N/HP ring) and Mix on the left, HP/BP/LP stereo outputs on the
-# right, each L/R pair under one label.
+# audio input) at left and Blend's CV input at right. Below that, a second
+# amber zone holding HP/BP/LP stereo outputs on the left and Blend (hero
+# knob, with its LP/N/HP ring) and Mix on the right, each L/R pair under one
+# label (rearranged 2026-12-06, so Mix sits bottom right).
 #
 # LAYOUT MUST STAY IN SYNC with panel-specs/vespid.yaml (the default
 # charcoal theme) — every grid, element position, and connector below is
@@ -59,17 +60,17 @@ grids:
     rows:
       hero:    29.2   # Freq hero knob (RoundBigBlackKnob), center column only
       flank:   32.0   # Res / Drive knobs (RoundBlackKnob), outer columns
-      atten:   45.0   # Res/Freq/Drive CV attenuverters (Trimpot)
-      cv_jack: 56.25  # CV input jacks, stacked below the attenuverters
+      atten:   43.6   # Res/Freq/Drive CV attenuverters (Trimpot)
+      cv_jack: 53.45  # CV input jacks, stacked below the attenuverters
 
 elements:
   # Row 1 — Freq hero (center) flanked by Res and Drive (outer columns).
   - {name: RES_PARAM, grid: main, col: 1, row: flank}
   - {name: FREQ_PARAM, widget: RoundBigBlackKnob, grid: main, col: 2, row: hero}
   - {name: DRIVE_PARAM, grid: main, col: 3, row: flank}
-  - {text: Res, grid: main, col: 1, y: 22.0}
+  - {text: Res, grid: main, col: 1, y: 22}
   - {text: Freq, grid: main, col: 2, y: 19.2}
-  - {text: Drive, grid: main, col: 3, y: 22.0}
+  - {text: Drive, grid: main, col: 3, y: 22}
 
   # Row 2 — attenuverters (Trimpot), one per column, unlabelled.
   - {name: RES_CV_PARAM, widget: Trimpot, grid: main, col: 1, row: atten}
@@ -83,40 +84,45 @@ elements:
   - {name: DRIVE_INPUT, grid: main, col: 3, row: cv_jack}
 
   # --- Below the amber cluster, on the bare panel ---
-  # Two columns of three: In / Blend / Mix (left), HP / BP / LP (right).
+  # Two columns of three: HP / BP / LP (left), Blend CV / Blend / Mix (right).
 
-  # Row 1 — In (stereo audio input, sharing one centered label) | HP
-  # (stereo output). Blend's CV input sits alone in the gap to the left.
+  # Between the plates: In (stereo audio input, sharing one label) at left,
+  # Blend's CV input in line with it at right, off the plate, joined to the
+  # Blend knob below by a bar (2026-12-06).
+  # Row 1 — HP (stereo output).
   # "In" is black here (color override) rather than the theme's white —
   # the one label that doesn't follow text_color on this variant.
-  - {name: BLEND_INPUT, x: 13.48, y: 86.75}
-  - {name: AUDIO_INPUT, x: 20.55, y: 69.55}
-  - {name: AUDIO_INPUT_R, kind: input, x: 30.25, y: 69.55}
-  - {text: In, x: 25.4, y: 77.9, color: "#000000"}
-  - {name: HP_OUTPUT, x: 32.45, y: 86.75}
-  - {name: HP_OUTPUT_R, kind: output, x: 42.15, y: 86.75}
-  - {text: HP, x: 37.3, y: 95.1}
+  - {name: BLEND_INPUT, x: 37.3, y: 66.75}
+  - {text: Mix CV, x: 37.3, y: 75.1, color: "#000000"}   # on the bare gold panel, like In
+  - {name: AUDIO_INPUT, x: 8.65, y: 66.75}
+  - {name: AUDIO_INPUT_R, kind: input, x: 18.35, y: 66.75}
+  - {text: In, x: 13.5, y: 75.1, color: "#000000"}
+  - {name: HP_OUTPUT, x: 8.65, y: 83.95}
+  - {name: HP_OUTPUT_R, kind: output, x: 18.35, y: 83.95}
+  - {text: HP Out, x: 13.5, y: 92.3}
 
-  # Row 2 — Blend knob (regular size, LP/N/HP ring) | BP (stereo output).
-  - {name: BLEND_PARAM, x: 13.496666666666664, y: 101.95}
+  # Row 2 — BP (stereo output). The Blend knob (hero size, LP/N/HP ring)
+  # sits at right, a little above center between the plate top and the Mix
+  # jacks (2026-12-06, picked from a range).
+  - {name: BLEND_PARAM, widget: RoundBigBlackKnob, x: 37.3, y: 92.2}
+  - {text: Mix, x: 37.3, y: 107.5}   # on the BP Out baseline
   - {ring: [LP, N, HP], around: BLEND_PARAM, size: 2.4}   # Onbetap's Mode ring size
-  - {name: BP_OUTPUT, x: 32.44666666666666, y: 101.95}
-  - {name: BP_OUTPUT_R, kind: output, x: 42.14666666666666, y: 101.95}
-  - {text: BP, x: 37.29666666666666, y: 110.3}
+  - {name: BP_OUTPUT, x: 8.65, y: 99.15}
+  - {name: BP_OUTPUT_R, kind: output, x: 18.35, y: 99.15}
+  - {text: BP Out, x: 13.5, y: 107.5}
 
-  # Row 3 — Mix (stereo output) | LP (stereo output).
-  - {name: MIX_OUTPUT, x: 8.65, y: 117.15}
-  - {name: MIX_OUTPUT_R, kind: output, x: 18.35, y: 117.15}
-  - {text: Mix, x: 13.5, y: 125.5}
-  - {name: LP_OUTPUT, x: 32.45, y: 117.15}
-  - {name: LP_OUTPUT_R, kind: output, x: 42.15, y: 117.15}
-  - {text: LP, x: 37.3, y: 125.5}
+  # Row 3 — LP (stereo output) | Mix (stereo output).
+  - {name: MIX_OUTPUT, x: 32.45, y: 114.35}
+  - {name: MIX_OUTPUT_R, kind: output, x: 42.15, y: 114.35}
+  - {text: Mix Out, x: 37.3, y: 122.7}
+  - {name: LP_OUTPUT, x: 8.65, y: 114.35}
+  - {name: LP_OUTPUT_R, kind: output, x: 18.35, y: 114.35}
+  - {text: LP Out, x: 13.5, y: 122.7}
 
 # Vertical bars: each cluster column's knob -> attenuverter -> CV jack, plus
 # Blend's lone CV input -> knob. Every #808080 bar in the reference SVG is an
 # explicit pair here (connectors are always explicit). BLEND_INPUT and
-# BLEND_PARAM sit 0.0167mm apart on x (both exact per the shipped panel) —
-# within the connector resolver's 0.1mm same-column tolerance; the bar itself
+# BLEND_PARAM share x 37.3; the bar itself
 # stops short of the Blend ring's "N" label rather than running through it
 # (the resolver's ring-avoidance clamp, ported from the panel's original
 # design).
@@ -127,14 +133,18 @@ connectors:
   - [FREQ_CV_PARAM, FREQ_INPUT]
   - [DRIVE_PARAM, DRIVE_CV_PARAM]
   - [DRIVE_CV_PARAM, DRIVE_INPUT]
-  - [BLEND_INPUT, BLEND_PARAM]
 
 # Charcoal control zones (reversed from the default theme's amber): one
 # behind the compressed knob cluster (stops just below the CV jacks), one
-# behind the Blend/Mix/HP/BP/LP output group (In sits in the gap above it).
+# behind the Blend/Mix/HP/BP/LP output group (In and Blend's CV input sit in the gap above it).
 # The second zone extends past the panel bottom (128.5) so the visible
 # bottom edge is square (rounded top corners only) — looks like it runs off
 # the panel.
 zones:
-  - {x: 1.5, y: 15, w: 47.8, h: 48.1, fill: "#2e2e2e", opacity: 0.89}
-  - {x: 1.5, y: 80, w: 47.8, h: 50.5, fill: "#2e2e2e", opacity: 0.89}
+  - {x: 1.5, y: 15, w: 47.8, h: 45.3, fill: "#2e2e2e", opacity: 0.89}
+  - {x: 1.5, y: 77.2, w: 47.8, h: 53.3, fill: "#2e2e2e", opacity: 0.89}
+  # Bar from under the Mix CV label down to the Blend knob, drawn as a zone
+  # rather than a connector so it can start below the label and stop 1.2 mm
+  # above the ring's "N" label (the connector clamp leaves only 0.6 mm). Same color and width as the connectors. Listed last so it
+  # draws over the amber plate.
+  - {x: 37.15, y: 76.3, w: 0.3, h: 4.6, fill: "#808080", opacity: 1}
