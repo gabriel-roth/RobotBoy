@@ -237,7 +237,14 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	bool recording = false;
 	// The clock source at the RECORD press, for the whole take
 	ClockSource recSource = ClockSource::Clock;
-	bool recPrev = false, resetPrev = false;
+	// Held from the start, so a level already high when the patch loads isn't a press
+	bool recPrev = true, resetPrev = true;
+	// Seconds after the module starts during which every button reads as held.
+	// A knob mapped to a button (MetaModule), or a RECORD gate, that is high
+	// as a patch loads then can't start a recording or delete a sequence: a
+	// press counts only once its level has been low. MetaModule applies a
+	// mapped knob just after the saved values, hence a window, not one sample.
+	double settleTime = 0.25;
 	bool recFull = false;
 	double recTime = 0.0;  // seconds since recording started
 	// Recording has stopped and its analysis isn't back yet
@@ -606,7 +613,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	}
 
 	bool button(int param) {
-		return params[param].getValue() > 0.5f;
+		return settleTime > 0.0 || params[param].getValue() > 0.5f;
 	}
 
 	shapes::EditMode editMode() {
@@ -670,6 +677,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		takeLive();
 		takeMenuRequests();
 
+		if (settleTime > 0.0)
+			settleTime -= args.sampleTime;
 		float in = clamp(cv(CV_INPUT), -10.f, 10.f);
 		bool trigConnected = inputs[TRIG_INPUT].isConnected();
 		bool trigHigh = trigSchmitt.process(cv(TRIG_INPUT));
