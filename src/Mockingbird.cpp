@@ -1470,9 +1470,10 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			mainCursor.pickup.disarm();
 		}
 
-		// Who edits each step: the first cursor on it, in order the first Chick's
-		// channels 1-8, the second Chick's and so on, then Mockingbird's own (so a Chick's
-		// channel 1 still works at its default step 1, where SELECT starts)
+		// Each step's owner, for the display's colors and for the Chick channels: the
+		// first cursor on it, in order the first Chick's channels 1-8, the second
+		// Chick's and so on, then Mockingbird's own. Only one Chick channel edits a
+		// step; Mockingbird's EDIT edits the selected step whoever owns it.
 		std::fill(owner, owner + s.count, (int8_t) -1);
 		for (int i = 0; i < chick::kCursors; i++) {
 			int step = chickStep(i);
@@ -1483,23 +1484,28 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			owner[selection] = 0;
 
 		float typed = typedVolts.exchange(chick::kNoTyped);
-		if (chick::isTyped(typed))
-			typeCursor(mainCursor, selection, typed, mode);
+		bool mainEdited = chick::isTyped(typed) && typeCursor(mainCursor, selection, typed, mode);
 
-		// EDIT, once it has passed through the step's value; a Chick on the step takes it instead.
+		// EDIT, once it has passed through the step's value. It edits the selected
+		// step even when a Chick channel is on it too: the last knob turned sets it.
 		// On MetaModule any move sets the step to where the knob points, as Chick's EDIT
 		// does: the hardware knob can't show the step's value, so a pickup would mean
 		// hunting for it after every SELECT (and MetaModule's own knob catchup would
 		// stack a second one on top after a knob-set change).
-		if (owner[selection] == 0 && !notTurned && !cvChanged) {
+		if (!notTurned && !cvChanged) {
 #ifdef METAMODULE
-			jumpCursor(mainCursor, selection, mode, dt);
+			mainEdited |= jumpCursor(mainCursor, selection, mode, dt);
 #else
-			turnCursor(mainCursor, selection, mode, dt);
+			mainEdited |= turnCursor(mainCursor, selection, mode, dt);
 #endif
 		}
 		else
 			endHold(editKnobPos);
+		// The readout goes back to the selected step from a Chick channel's edit
+		if (mainEdited) {
+			chickEditCursor = -1;
+			chickEditSerial++;
+		}
 		editChicks(mode, dt);
 
 		if (left || right) {
