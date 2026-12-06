@@ -255,6 +255,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// as a patch loads then can't start a recording or delete a sequence: a
 	// press counts only once its level has been low. MetaModule applies a
 	// mapped knob just after the saved values, hence a window, not one sample.
+	// Chick EDIT knobs don't count as turned in it either.
 	double settleTime = 0.25;
 	bool recFull = false;
 	double recTime = 0.0;  // seconds since recording started
@@ -1345,7 +1346,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		c.cvConnected = connected;
 		if (ch->rereference[n].exchange(false))
 			c.rereferenceLeft = kRereferenceSeconds;
-		bool notTurned = c.rereferenceLeft > 0.0;
+		// During the load settle, a mapped knob landing on its hardware position isn't a turn
+		bool notTurned = c.rereferenceLeft > 0.0 || settleTime > 0.0;
 		c.rereferenceLeft -= dt;
 		return !notTurned && !cvChanged;
 	}
