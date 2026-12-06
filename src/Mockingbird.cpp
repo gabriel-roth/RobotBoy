@@ -1813,6 +1813,15 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	}
 
 	// The saved folder if it's still there, else the default
+	// Deletes a sequence file. MetaModule can't delete files, so there it's
+	// emptied instead, which drops it from the list (as Weaver's presets).
+	static bool removeSequenceFile(const std::string& path) {
+		if (system::remove(path))
+			return true;
+		FILE* f = std::fopen(path.c_str(), "wb");
+		return f && std::fclose(f) == 0;
+	}
+
 	std::string sequenceFolder() {
 		std::string f = seqFolder.get();
 		return !f.empty() && isFolder(f) ? f : defaultSeqFolder();
@@ -1984,7 +1993,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			return;
 		}
 		if (!replaced.empty())
-			system::remove(replaced);
+			removeSequenceFile(replaced);
 		std::string stem = system::getStem(path);
 		currentSeq.set(stem);
 		showMessage("SAVED " + stem);
@@ -2078,7 +2087,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		}
 		seqDeleteArmed.clear();
 		std::string name = e.name;
-		if (!system::remove(system::join(seqDir, e.file))) {
+		if (!removeSequenceFile(system::join(seqDir, e.file))) {
 			showMessage("DELETE FAILED");
 			return;
 		}

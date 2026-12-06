@@ -66,7 +66,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 - **SEQUENCE:**
     - **SAVE** (the center button)**:** saves the steps up to LENGTH, with their timing and trigger settings, to the current folder. Direction, TEMPO, and settings are not saved. If a file already holds the same steps, nothing is written.
     - **‹ ›:** load the previous or next file in the current folder.
-    - **Red button:** Two presses delete the saved file that matches the current sequence. The sequence itself stays in the live sequencer.
+    - **Red button:** Two presses delete the saved file that matches the current sequence. The sequence itself stays in the live sequencer. On MetaModule, which can't delete files, the file is emptied instead: it leaves the list but stays on the card until you delete it from a computer.
 
 ### PLAY
 
