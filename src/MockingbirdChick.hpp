@@ -87,26 +87,34 @@ struct MockingbirdChick : Module {
 	// In panel order, which is also MetaModule's menu order: the buttons beside
 	// the title, then each channel's row (ON, SELECT, EDIT, CV amount)
 	enum ParamId {
+		// MetaModule's automap gives the first 12 to knobs A-F, u-z: Edit 1-8, then Select 1-4
+		ENUMS(EDIT_PARAMS, chick::kChannels),
+		ENUMS(SELECT_PARAMS, chick::kChannels),
 		SELECT_RESET_PARAM,
 		PAGE_DOWN_PARAM,
 		PAGE_UP_PARAM,
-		ENUMS(CHANNEL_PARAMS, chick::kChannels * 4),
+		ENUMS(ON_PARAMS, chick::kChannels),
+		ENUMS(ATTEN_PARAMS, chick::kChannels),
 		PARAMS_LEN
 	};
 	static constexpr int onParam(int channel) {
-		return CHANNEL_PARAMS + 4 * channel;
+		return ON_PARAMS + channel;
 	}
 	static constexpr int selectParam(int channel) {
-		return CHANNEL_PARAMS + 4 * channel + 1;
+		return SELECT_PARAMS + channel;
 	}
 	static constexpr int editParam(int channel) {
-		return CHANNEL_PARAMS + 4 * channel + 2;
+		return EDIT_PARAMS + channel;
 	}
 	static constexpr int attenParam(int channel) {
-		return CHANNEL_PARAMS + 4 * channel + 3;
+		return ATTEN_PARAMS + channel;
 	}
+	// The channel of a per-channel param
 	static constexpr int channelOf(int paramId) {
-		return (paramId - CHANNEL_PARAMS) / 4;
+		for (int block : {EDIT_PARAMS, SELECT_PARAMS, ON_PARAMS, ATTEN_PARAMS})
+			if (paramId >= block && paramId < block + chick::kChannels)
+				return paramId - block;
+		return 0;
 	}
 	enum InputId {
 		ENUMS(EDIT_INPUT, chick::kChannels),

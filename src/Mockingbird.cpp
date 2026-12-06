@@ -156,21 +156,22 @@ enum class StatusCode { None, NotStepped, Full, Capped, NoClock, Loop, Grid, Too
 
 struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	enum ParamId {
-		TEMPO_PARAM,
-		RECORD_PARAM,
-		RESET_PARAM,
-		DIR_PARAM,
+		// MetaModule's automap gives the first 12 to knobs A-F, u-z, in this order
 		LENGTH_PARAM,
 		SELECT_PARAM,
 		EDIT_PARAM,
-		STEP_TRIG_PARAM,
-		SHIFT_LEFT_PARAM,
+		TEMPO_PARAM,
 		SHIFT_RIGHT_PARAM,
-		SEQ_PREV_PARAM,
-		SEQ_SAVE_PARAM,
-		SEQ_NEXT_PARAM,
-		SEQ_DELETE_PARAM,
+		RECORD_PARAM,
+		DIR_PARAM,
+		RESET_PARAM,
+		STEP_TRIG_PARAM,
 		DOUBLE_PARAM,
+		SEQ_NEXT_PARAM,
+		SEQ_SAVE_PARAM,
+		SEQ_PREV_PARAM,
+		SHIFT_LEFT_PARAM,
+		SEQ_DELETE_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
