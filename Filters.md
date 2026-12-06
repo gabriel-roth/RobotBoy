@@ -134,7 +134,7 @@ Its filter is famous for *how* it was built: to save money, EDP used cheap digit
 
 ### How it works
 
-Vespid is a multimode state-variable filter, giving you **low-pass, band-pass, and high-pass** as a stereo pair each, plus a **Mix** output whose **Blend** knob crossfades from low-pass, through a notch at center, to high-pass. So you can pull three responses at once, or morph between low and high on one control (with CV).
+Vespid is a multimode state-variable filter, giving you **low-pass, band-pass, and high-pass** as a stereo pair each, plus a **Mix** output that crossfades from low-pass, through a notch at center, to high-pass, set by the **Mix** knob. So you can pull three responses at once, or morph between low and high on one control (with CV).
 
 The original Wasp sits right at the verge of self-oscillation — enough to whistle and chirp, with only a quiet oscillation at the very top of Res. Doepfer's clone added a mod that pushes it over. Vespid models both, switchable in the context menu.
 
@@ -143,11 +143,11 @@ The original Wasp sits right at the verge of self-oscillation — enough to whis
 - **Freq** — cutoff, default 750 Hz.
 - **Res** — resonance, default 0.
 - **Drive** — a 30 dB gain sweep into the filter, level-staged per Character mode to match the hardware each models. At drive 0, **German** is a hot Eurorack signal into a Doepfer-style circuit — clean, with clipping just up the knob; **British** reproduces the original Wasp's own oscillator level into its +5 V circuit — already lightly overdriven, the classic "dirty Wasp" rasp. Pushing either further shifts the clipping from ragged and asymmetric toward a harder, odd-harmonic squareness.
-- **Blend** — crossfades the **Mix** output: fully counter-clockwise is low-pass, center (default) is a notch, fully clockwise is high-pass. It affects only the Mix output; the dedicated LP/BP/HP outputs are always available unblended.
+- **Mix** — crossfades the **Mix** output: fully counter-clockwise is low-pass, center (default) is a notch, fully clockwise is high-pass. It affects only the Mix output; the dedicated LP/BP/HP outputs are always available unblended.
 
 ### I/O
 
-Alone among the three filters, Vespid has four outputs, each a stereo pair and all live at once: **HP**, **BP**, and **LP** carry the three filter responses unblended, and **Mix** carries the LP–notch–HP crossfade set by the Blend knob. **Freq**, **Res**, **Drive**, and **Blend** each have a CV input.
+Alone among the three filters, Vespid has four outputs, each a stereo pair and all live at once: **HP**, **BP**, and **LP** carry the three filter responses unblended, and **Mix** carries the LP–notch–HP crossfade set by the Mix knob. **Freq**, **Res**, **Drive**, and **Mix** each have a CV input.
 
 ### Context menu
 

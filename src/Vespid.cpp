@@ -97,7 +97,7 @@ struct Vespid : Module {
 		            "Frequency", " Hz", 2.f);
 		configParam(RES_PARAM, 0.f, 1.f, 0.f, "Resonance", "%", 0.f, 100.f);
 		configParam(DRIVE_PARAM, 0.f, 1.f, 0.f, "Drive", "%", 0.f, 100.f);
-		configParam(BLEND_PARAM, 0.f, 1.f, 0.5f, "Blend: LP/notch/HP");
+		configParam(BLEND_PARAM, 0.f, 1.f, 0.5f, "Mix: LP/notch/HP");
 		configParam(FREQ_CV_PARAM,  -1.f, 1.f, 1.f, "Frequency CV", "x");
 		configParam(RES_CV_PARAM,   -1.f, 1.f, 1.f, "Resonance CV", "x");
 		configParam(DRIVE_CV_PARAM, -1.f, 1.f, 1.f, "Drive CV", "x");
@@ -107,7 +107,7 @@ struct Vespid : Module {
 		configInput(FREQ_INPUT, "Frequency CV");
 		configInput(RES_INPUT, "Resonance CV");
 		configInput(DRIVE_INPUT, "Drive CV");
-		configInput(BLEND_INPUT, "Blend CV");
+		configInput(BLEND_INPUT, "Mix CV");
 
 		configOutput(LP_L_OUTPUT, "Lowpass L");
 		configOutput(LP_R_OUTPUT, "Lowpass R");
@@ -427,13 +427,13 @@ struct VespidWidget : ModuleWidget {
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.400, 53.450)), module, Vespid::FREQ_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(40.333, 53.450)), module, Vespid::DRIVE_INPUT));
 
-		// Between the zones: stereo audio input at left, Blend CV at right.
+		// Between the zones: stereo audio input at left, Mix CV (BLEND_INPUT) at right.
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(8.650, 66.750)), module, Vespid::AUDIO_L_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.350, 66.750)), module, Vespid::AUDIO_R_INPUT));
 
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(37.300, 66.750)), module, Vespid::BLEND_INPUT));
 
-		// Lower zone. Left column: HP / BP / LP outputs. Right: Blend hero knob, Mix outputs.
+		// Lower zone. Left column: HP / BP / LP outputs. Right: Mix hero knob (BLEND_PARAM), Mix outputs.
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(8.650, 83.950)), module, Vespid::HP_L_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(18.350, 83.950)), module, Vespid::HP_R_OUTPUT));
 
