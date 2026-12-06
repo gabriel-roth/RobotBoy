@@ -354,23 +354,23 @@ struct OnbetapWidget : ModuleWidget {
 		// Positions mirror res/Onbetap.svg (panel-specs/onbetap.yaml): one
 		// row per control, knob -> attenuverter -> CV jack.
 		// Filter plate: Cutoff, Q.
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 25.200)), module, Onbetap::CUTOFF_PARAM));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 25.200)), module, Onbetap::CUTOFF_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 25.200)), module, Onbetap::CUTOFF_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 37.700)), module, Onbetap::RES_PARAM));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 37.700)), module, Onbetap::RES_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 37.700)), module, Onbetap::RES_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 23.700)), module, Onbetap::CUTOFF_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 23.700)), module, Onbetap::CUTOFF_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 23.700)), module, Onbetap::CUTOFF_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 36.200)), module, Onbetap::RES_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 36.200)), module, Onbetap::RES_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 36.200)), module, Onbetap::RES_INPUT));
 
 		// Drive plate: Drive, Amp drive.
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 53.700)), module, Onbetap::DRIVE_PARAM));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 53.700)), module, Onbetap::DRIVE_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 53.700)), module, Onbetap::DRIVE_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 66.200)), module, Onbetap::AMP_DRIVE_PARAM));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 66.200)), module, Onbetap::AMP_DRIVE_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 66.200)), module, Onbetap::AMP_DRIVE_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 56.050)), module, Onbetap::DRIVE_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 56.050)), module, Onbetap::DRIVE_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 56.050)), module, Onbetap::DRIVE_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 68.550)), module, Onbetap::AMP_DRIVE_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 68.550)), module, Onbetap::AMP_DRIVE_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 68.550)), module, Onbetap::AMP_DRIVE_INPUT));
 
 		// Mode hero (snapping, via configSwitch).
-		addParam(createParamCentered<RoundBigBlackKnob>(mm2px(Vec(30.00, 88.000)), module, Onbetap::MODE_PARAM));
+		addParam(createParamCentered<RoundBigBlackKnob>(mm2px(Vec(30.00, 93.400)), module, Onbetap::MODE_PARAM));
 
 		// Stereo audio I/O.
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.35, 114.017)), module, Onbetap::AUDIO_L_INPUT));
