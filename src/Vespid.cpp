@@ -93,11 +93,11 @@ struct Vespid : Module {
 	Vespid() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-		configParam(FREQ_PARAM, std::log2(20.f), std::log2(20000.f), std::log2(750.f),
+		configParam(FREQ_PARAM, std::log2(20.f), std::log2(20000.f), std::log2(1500.f),
 		            "Frequency", " Hz", 2.f);
-		configParam(RES_PARAM, 0.f, 1.f, 0.f, "Resonance", "%", 0.f, 100.f);
-		configParam(DRIVE_PARAM, 0.f, 1.f, 0.f, "Drive", "%", 0.f, 100.f);
-		configParam(BLEND_PARAM, 0.f, 1.f, 0.5f, "Mix: LP/notch/HP");
+		configParam(RES_PARAM, 0.f, 1.f, 0.4f, "Resonance", "%", 0.f, 100.f);
+		configParam(DRIVE_PARAM, 0.f, 1.f, 0.5f, "Drive", "%", 0.f, 100.f);
+		configParam(BLEND_PARAM, 0.f, 1.f, 0.f, "Mix: LP/notch/HP");
 		configParam(FREQ_CV_PARAM,  -1.f, 1.f, 1.f, "Frequency CV", "x");
 		configParam(RES_CV_PARAM,   -1.f, 1.f, 1.f, "Resonance CV", "x");
 		configParam(DRIVE_CV_PARAM, -1.f, 1.f, 1.f, "Drive CV", "x");

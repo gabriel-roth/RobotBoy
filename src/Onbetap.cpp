@@ -69,8 +69,9 @@ struct Onbetap : Module {
 	};
 
 	// Character: false = Tamed (stable, playable), true = Vintage (drifty,
-	// untuned self-oscillation).
-	bool vintageDrift = false;
+	// untuned self-oscillation). New modules start Vintage; patches saved
+	// without the key (before the key existed) stay Tamed.
+	bool vintageDrift = true;
 
 	// Voicing: true = new, false = classic (JSON "voicing", voicing.hpp).
 	bool voicingNew = onbetap::kDefaultVoicingNew;
@@ -97,14 +98,14 @@ struct Onbetap : Module {
 	Onbetap() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-		configParam(CUTOFF_PARAM, std::log2(20.f), std::log2(20000.f), std::log2(750.f),
+		configParam(CUTOFF_PARAM, std::log2(20.f), std::log2(20000.f), std::log2(1000.f),
 		            "Cutoff", " Hz", 2.f);
 		configParam(CUTOFF_CV_PARAM, -1.f, 1.f, 1.f, "Cutoff CV", "x");
-		configParam(RES_PARAM, 0.f, 1.f, 0.f, "Resonance", "%", 0.f, 100.f);
+		configParam(RES_PARAM, 0.f, 1.f, 0.85f, "Resonance", "%", 0.f, 100.f);
 		configParam(RES_CV_PARAM, -1.f, 1.f, 1.f, "Resonance CV", "x");
 		configParam(DRIVE_PARAM, 0.f, 1.f, 0.f, "Drive", "%", 0.f, 100.f);
 		configParam(DRIVE_CV_PARAM, -1.f, 1.f, 1.f, "Drive CV", "x");
-		configParam(AMP_DRIVE_PARAM, 0.f, 1.f, 0.f, "Amp drive", "%", 0.f, 100.f);
+		configParam(AMP_DRIVE_PARAM, 0.f, 1.f, 0.6f, "Amp drive", "%", 0.f, 100.f);
 		configParam(AMP_DRIVE_CV_PARAM, -1.f, 1.f, 1.f, "Amp drive CV", "x");
 		configSwitch(MODE_PARAM, 0.f, 4.f, 0.f, "Mode",
 		             {"Lowpass", "Bandpass", "Highpass", "Notch", "Peak"});
@@ -325,8 +326,7 @@ struct Onbetap : Module {
 
 	void dataFromJson(json_t* rootJ) override {
 		json_t* vintageJ = json_object_get(rootJ, "vintageDrift");
-		if (vintageJ)
-			vintageDrift = json_boolean_value(vintageJ);
+		vintageDrift = vintageJ ? json_boolean_value(vintageJ) : false;
 		// Older patches may say 1x, which is no longer offered; they get 2x.
 		json_t* oversampleJ = json_object_get(rootJ, "oversample");
 		if (oversampleJ) {

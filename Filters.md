@@ -99,15 +99,15 @@ These behaviors run counter to what most filters do, and they are the heart of t
 
 Cutoff, Q, Drive and Amp drive each have an attenuverter and a CV input beside them, laid out in rows, with Mode on its own row below.
 
-- **Cutoff** — default 750 Hz.
-- **Q** (resonance) — self-oscillation only at the very top of the knob. Its CV input covers the full range from a 0–5 V envelope at full attenuverter.
+- **Cutoff** — default 1 kHz.
+- **Q** (resonance) — default 85%; self-oscillation only at the very top of the knob. Its CV input covers the full range from a 0–5 V envelope at full attenuverter.
 - **Drive** — 0–100% into the filter core. Adds asymmetric-clipping grit and ducks the resonance as you push it.
-- **Amp drive** — 0–100%, a gain stage after the filter, and the main source of grit. At 0 it is transparent.
+- **Amp drive** — 0–100%, default 60%, a gain stage after the filter, and the main source of grit. At 0 it is transparent.
 - **Mode** — a five-position knob: **Lowpass** (12 dB/oct), **Bandpass** (6 dB/oct — the circuit's two native outputs), **Highpass**, **Notch**, and **Peak**. Lowpass and Bandpass match the original hardware; the other three are new, from the same core. Mode changes crossfade over 5 ms to avoid clicks (except in Vintage — see below), and Mode has no CV input.
 
 ### Context menu
 
-- **Character** — **Tamed** (default), a calibrated, stable version of the circuit; or **Vintage**, which layers in the imperfections of a real, aging unit: a slow drift of cutoff (independent per channel), a fixed mismatch between the two filter stages, a per-unit DC offset that produces a thump on fast cutoff sweeps, and a hard (unfaded) mode switch.
+- **Character** — **Tamed,** a calibrated, stable version of the circuit; or **Vintage** (default), which layers in the imperfections of a real, aging unit: a slow drift of cutoff (independent per channel), a fixed mismatch between the two filter stages, a per-unit DC offset that produces a thump on fast cutoff sweeps, and a hard (unfaded) mode switch.
 - **Oversampling** — **CPU efficient** (2×, default) or **high quality** (4×). The Polivoks core's own distortion stage generates harmonics that can alias back into the audible range at high drive and resonance; 4× pushes that aliasing further down at the cost of more CPU.
 
 ### Under the hood
@@ -141,10 +141,10 @@ The original Wasp sits right at the verge of self-oscillation — enough to whis
 
 ### Controls
 
-- **Freq** — cutoff, default 750 Hz.
-- **Res** — resonance, default 0.
-- **Drive** — a 30 dB gain sweep into the filter, level-staged per Character mode to match the hardware each models. At drive 0, **German** is a hot Eurorack signal into a Doepfer-style circuit — clean, with clipping just up the knob; **British** reproduces the original Wasp's own oscillator level into its +5 V circuit — already lightly overdriven, the classic "dirty Wasp" rasp. Pushing either further shifts the clipping from ragged and asymmetric toward a harder, odd-harmonic squareness.
-- **Mix** — crossfades the **Mix** output: fully counter-clockwise is low-pass, center (default) is a notch, fully clockwise is high-pass. It affects only the Mix output; the dedicated LP/BP/HP outputs are always available unblended.
+- **Freq** — cutoff, default 1.5 kHz.
+- **Res** — resonance, default 40%.
+- **Drive** — a 30 dB gain sweep into the filter, default 50%, level-staged per Character mode to match the hardware each models. At drive 0, **German** is a hot Eurorack signal into a Doepfer-style circuit — clean, with clipping just up the knob; **British** reproduces the original Wasp's own oscillator level into its +5 V circuit — already lightly overdriven, the classic "dirty Wasp" rasp. Pushing either further shifts the clipping from ragged and asymmetric toward a harder, odd-harmonic squareness.
+- **Mix** — crossfades the **Mix** output: fully counter-clockwise (default) is low-pass, center is a notch, fully clockwise is high-pass. It affects only the Mix output; the dedicated LP/BP/HP outputs are always available unblended.
 
 ### I/O
 
