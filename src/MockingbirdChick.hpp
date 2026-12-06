@@ -121,6 +121,8 @@ struct MockingbirdChick : Module {
 	// for a while the Chick is out of the chain.
 	std::atomic<int> place{-1};
 	std::atomic<int> hostCount{0};
+	// The step Mockingbird is playing, from 1 (0: none, as while recording)
+	std::atomic<int> playStep{0};
 	std::atomic<int> heartbeat{0};
 	// Raised when an Edit knob is set without a turn (Initialize, a double
 	// click, a typed value, a patch or preset load): Mockingbird takes it as

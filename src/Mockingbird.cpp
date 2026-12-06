@@ -1260,6 +1260,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			}
 			c->place.store(k, std::memory_order_relaxed);
 			c->hostCount.store(cur.seq.count, std::memory_order_relaxed);
+			// As the display's playhead: none while recording
+			c->playStep.store(recording || analysing || cur.seq.empty() ? 0 : player.step() + 1, std::memory_order_relaxed);
 			c->heartbeat.fetch_add(1, std::memory_order_relaxed);
 			chickCount = k + 1;
 			m = c->rightExpander.module;

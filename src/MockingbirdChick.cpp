@@ -35,7 +35,9 @@ struct ChickLight : ModuleLightWidget {
 
 // A channel's readout: the step its Select picks, in the channel's color.
 // Dimmed while it edits nothing: the channel off, the step past the end of
-// the sequence, or the Chick not attached to a Mockingbird.
+// the sequence, or the Chick not attached to a Mockingbird. Inverted (a
+// block of the color, the number in the screen's own) while Mockingbird
+// plays the step.
 struct ChickReadout : shapeui::Screen {
 	MockingbirdChick* module = nullptr;
 	int channel = 0;
@@ -47,10 +49,11 @@ struct ChickReadout : shapeui::Screen {
 
 	void drawScreen(NVGcontext* vg) override {
 		int step = channel + 1;
-		bool live = false;
+		bool live = false, playing = false;
 		if (module) {
 			step = module->selectedStep(channel);
 			live = module->active && module->on(channel) && step <= module->hostCount.load(std::memory_order_relaxed);
+			playing = module->active && step == module->playStep.load(std::memory_order_relaxed);
 		}
 		std::shared_ptr<window::Font> font = shapeui::loadFont();
 		if (!font)
@@ -62,6 +65,13 @@ struct ChickReadout : shapeui::Screen {
 		// The module browser shows them lit
 		if (module && !live)
 			c = nvgTransRGBAf(c, 0.35f);
+		if (playing) {
+			nvgBeginPath(vg);
+			nvgRect(vg, 0.f, 0.f, box.size.x, box.size.y);
+			nvgFillColor(vg, shapeui::screenColor(c));
+			nvgFill(vg);
+			c = shapeui::backgroundColor();
+		}
 		nvgFillColor(vg, shapeui::screenColor(c));
 		std::string text = std::to_string(step);
 		nvgText(vg, box.size.x / 2.f, box.size.y / 2.f, text.c_str(), nullptr);
