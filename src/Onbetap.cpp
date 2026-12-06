@@ -101,7 +101,7 @@ struct Onbetap : Module {
 		configParam(CUTOFF_PARAM, std::log2(20.f), std::log2(20000.f), std::log2(1000.f),
 		            "Cutoff", " Hz", 2.f);
 		configParam(CUTOFF_CV_PARAM, -1.f, 1.f, 1.f, "Cutoff CV", "x");
-		configParam(RES_PARAM, 0.f, 1.f, 0.85f, "Resonance", "%", 0.f, 100.f);
+		configParam(RES_PARAM, 0.f, 1.f, 0.65f, "Resonance", "%", 0.f, 100.f);
 		configParam(RES_CV_PARAM, -1.f, 1.f, 1.f, "Resonance CV", "x");
 		configParam(DRIVE_PARAM, 0.f, 1.f, 0.f, "Drive", "%", 0.f, 100.f);
 		configParam(DRIVE_CV_PARAM, -1.f, 1.f, 1.f, "Drive CV", "x");

@@ -100,7 +100,7 @@ These behaviors run counter to what most filters do, and they are the heart of t
 Cutoff, Q, Drive and Amp drive each have an attenuverter and a CV input beside them, laid out in rows, with Mode on its own row below.
 
 - **Cutoff** — default 1 kHz.
-- **Q** (resonance) — default 85%; self-oscillation only at the very top of the knob. Its CV input covers the full range from a 0–5 V envelope at full attenuverter.
+- **Q** (resonance) — default 65%; self-oscillation only at the very top of the knob. Its CV input covers the full range from a 0–5 V envelope at full attenuverter.
 - **Drive** — 0–100% into the filter core. Adds asymmetric-clipping grit and ducks the resonance as you push it.
 - **Amp drive** — 0–100%, default 60%, a gain stage after the filter, and the main source of grit. At 0 it is transparent.
 - **Mode** — a five-position knob: **Lowpass** (12 dB/oct), **Bandpass** (6 dB/oct — the circuit's two native outputs), **Highpass**, **Notch**, and **Peak**. Lowpass and Bandpass match the original hardware; the other three are new, from the same core. Mode changes crossfade over 5 ms to avoid clicks (except in Vintage — see below), and Mode has no CV input.
