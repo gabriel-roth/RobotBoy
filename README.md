@@ -4,7 +4,7 @@
 
 * [Mutable Instruments Beads](#beads), split into three modules plus a visualizer.
 * Three [complex modulators](#modulators).
-* A [step recorder](#mockingbird) that turns a recorded sequence into an editable sequencer.
+* A [step recorder](#mockingbird) that turns stepped CV into an editable sequence.
 * A [stereo looper](#loopers) with four independent playheads, and its smaller sibling.
 * Three characterful [filter emulations](#filters).
 * And a [tuner](#tune).
@@ -39,7 +39,7 @@ Three tempo-synced modulation sources.
 - **[Lyrebird](Lyrebird.md):** A gesture and CV recorder.
 
 <a id="mockingbird"></a>
-## Mockingbird
+## Mockingbird & Chick
 
 <img src="screenshots/Mockingbird.png" alt="Mockingbird module" height="300">
 <img src="screenshots/MockingbirdChick.png" alt="Chick module" height="300">
@@ -63,7 +63,7 @@ Capture a loop and play it back with four independent playheads, each with its o
 <img src="screenshots/Vespid-c.png" alt="Vespid module (charcoal)" height="300">
 <img src="screenshots/Vespid-y.png" alt="Vespid module (gold)" height="300">
 
-Three stereo filters, each modeled on original circuits. [**[Manual]**](Filters.md).
+Three stereo filters, each modeled on original circuits. [**[Manual]**](Filters.md)
 
 - **[MF-20](Filters.md#mf-20--the-korg-ms-20-filter):** The Korg MS-20 filter, switchable between the OTA and Korg35 revisions.
 - **[Onbetap](Filters.md#onbetap--the-formanta-polivoks-filter):** The Soviet Polivoks filter.
