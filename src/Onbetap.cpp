@@ -357,7 +357,7 @@ struct OnbetapWidget : ModuleWidget {
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 26.000)), module, Onbetap::CUTOFF_PARAM));
 		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 26.000)), module, Onbetap::CUTOFF_CV_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 26.000)), module, Onbetap::CUTOFF_INPUT));
-		addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(21.00, 38.500)), module, Onbetap::RES_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 38.500)), module, Onbetap::RES_PARAM));
 		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 38.500)), module, Onbetap::RES_CV_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 38.500)), module, Onbetap::RES_INPUT));
 

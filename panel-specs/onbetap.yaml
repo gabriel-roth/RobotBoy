@@ -8,7 +8,7 @@
 #
 # Layout (approved 2026-12-01, card "N. Rows, Mode as a row" in
 # local/panel-rounds/onbetap-approved-N.yaml): one row per control on two
-# red plates. Filter plate: Cutoff (regular knob) and Q (small knob). Drive
+# red plates. Filter plate: Cutoff and Q (regular knobs). Drive
 # plate: Drive and Amp (Amp drive, after the filter), both regular knobs.
 # Each row reads left to right: label (x 7.8), knob (x 21), attenuverter
 # (x 34), CV jack (x 44), joined by horizontal 0.3 mm grey bars. The bars
@@ -41,13 +41,12 @@ theme:
   title_color: "#e8e8e8"  # softer than the white labels (white at 88% over #3d3d3d)
 
 # One Soviet-red plate holding all three groups, then the row bars: knob ->
-# attenuverter and attenuverter -> CV jack, per row. Q's first bar starts
-# further left because its knob is the small one.
+# attenuverter and attenuverter -> CV jack, per row.
 zones:
   - {x: 1.5, y: 15, w: 47.8, h: 88, fill: "#9e2b25", opacity: 0.25}   # one plate: filter, drive, Mode (MF-20's box, 4 mm shorter)
   - {x: 25.8,  y: 25.85, w: 5.17, h: 0.3, fill: "#808080", opacity: 1}    # Cutoff knob -> atten
   - {x: 37.03, y: 25.85, w: 2.96, h: 0.3, fill: "#808080", opacity: 1}    # Cutoff atten -> jack
-  - {x: 24.84, y: 38.35, w: 6.13, h: 0.3, fill: "#808080", opacity: 1}    # Q knob -> atten
+  - {x: 25.8,  y: 38.35, w: 5.17, h: 0.3, fill: "#808080", opacity: 1}    # Q knob -> atten
   - {x: 37.03, y: 38.35, w: 2.96, h: 0.3, fill: "#808080", opacity: 1}    # Q atten -> jack
   - {x: 25.8,  y: 55.35, w: 5.17, h: 0.3, fill: "#808080", opacity: 1}    # Drive knob -> atten
   - {x: 37.03, y: 55.35, w: 2.96, h: 0.3, fill: "#808080", opacity: 1}    # Drive atten -> jack
@@ -62,7 +61,7 @@ elements:
   - {name: CUTOFF_INPUT, x: 44.0, y: 26.0}
 
   - {text: Q, x: 7.8, y: 39.45, size: 2.7}
-  - {name: RES_PARAM, widget: RoundSmallBlackKnob, x: 21.0, y: 38.5}
+  - {name: RES_PARAM, widget: RoundBlackKnob, x: 21.0, y: 38.5}
   - {name: RES_CV_PARAM, widget: Trimpot, x: 34.0, y: 38.5}
   - {name: RES_INPUT, x: 44.0, y: 38.5}
 

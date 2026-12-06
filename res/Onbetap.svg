@@ -5,7 +5,7 @@
     <rect class="zone" x="1.50" y="15.00" width="47.80" height="88.00" rx="2.00" fill="#9e2b25" fill-opacity="0.25"/>
     <rect class="zone" x="25.80" y="25.85" width="5.17" height="0.30" rx="2.00" fill="#808080" fill-opacity="1.0"/>
     <rect class="zone" x="37.03" y="25.85" width="2.96" height="0.30" rx="2.00" fill="#808080" fill-opacity="1.0"/>
-    <rect class="zone" x="24.84" y="38.35" width="6.13" height="0.30" rx="2.00" fill="#808080" fill-opacity="1.0"/>
+    <rect class="zone" x="25.80" y="38.35" width="5.17" height="0.30" rx="2.00" fill="#808080" fill-opacity="1.0"/>
     <rect class="zone" x="37.03" y="38.35" width="2.96" height="0.30" rx="2.00" fill="#808080" fill-opacity="1.0"/>
     <rect class="zone" x="25.80" y="55.35" width="5.17" height="0.30" rx="2.00" fill="#808080" fill-opacity="1.0"/>
     <rect class="zone" x="37.03" y="55.35" width="2.96" height="0.30" rx="2.00" fill="#808080" fill-opacity="1.0"/>
@@ -35,7 +35,7 @@
     <circle id="CUTOFF_PARAM#RoundBlackKnob" cx="21.0" cy="26.0" r="2" fill="#ff0000"/>
     <circle id="CUTOFF_CV_PARAM#Trimpot" cx="34.0" cy="26.0" r="2" fill="#ff0000"/>
     <circle id="CUTOFF_INPUT#PJ301MPort" cx="44.0" cy="26.0" r="2" fill="#00ff00"/>
-    <circle id="RES_PARAM#RoundSmallBlackKnob" cx="21.0" cy="38.5" r="2" fill="#ff0000"/>
+    <circle id="RES_PARAM#RoundBlackKnob" cx="21.0" cy="38.5" r="2" fill="#ff0000"/>
     <circle id="RES_CV_PARAM#Trimpot" cx="34.0" cy="38.5" r="2" fill="#ff0000"/>
     <circle id="RES_INPUT#PJ301MPort" cx="44.0" cy="38.5" r="2" fill="#00ff00"/>
     <circle id="DRIVE_PARAM#RoundBlackKnob" cx="21.0" cy="55.5" r="2" fill="#ff0000"/>
