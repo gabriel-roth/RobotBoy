@@ -742,6 +742,9 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			recSource = source;
 			configureDetector();
 			detector.start(log, in, recSource != ClockSource::Detect);
+			// Detect logs step 1 here
+			if (!trigConnected && log.count > 0)
+				trigOut.fire();
 			recording = true;
 			recFull = false;
 			recTime = 0.0;
@@ -753,13 +756,13 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			candidateLoop = 0;
 			candidateSteps = 0;
 			// Its first sample, so a trigger already high (or the first tick) is logged at 0
-			recordSample(in, trigHigh, tick);
+			recordSample(in, trigHigh, tick, trigConnected);
 			changed = true;
 		}
 		else if (recording) {
 			configureDetector();
 			recTime += args.sampleTime;
-			recordSample(in, trigHigh, tick);
+			recordSample(in, trigHigh, tick, trigConnected);
 			if (detector.full()) {
 				recFull = true;
 				stopRecording(recTime);
@@ -876,13 +879,17 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 
 	// One recording sample. Trigger: each trigger; Clock: the internal tick
 	// as a one-sample trigger; Detect: change detection.
-	void recordSample(float in, bool trigHigh, bool tick) {
+	// Without a TRIGGER cable, TRIGGER out fires as each step is logged (with one, it follows TRIGGER in)
+	void recordSample(float in, bool trigHigh, bool tick, bool trigConnected) {
 		double t = recTime;
+		int before = log.count;
 		switch (recSource) {
 			case ClockSource::Trigger: detector.process(log, t, in, true, trigHigh, tick); break;
 			case ClockSource::Clock: detector.process(log, t, in, true, tick, tick); break;
 			case ClockSource::Detect: detector.process(log, t, in, false, false, tick); break;
 		}
+		if (!trigConnected && log.count > before)
+			trigOut.fire();
 	}
 
 	// Forward green, Ping-pong yellow, Random white, Reverse blue
