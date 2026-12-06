@@ -124,6 +124,8 @@ Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#s
 - **STEP CV waits for clock:** on by default. See **STEP CV**.
 - **One-shot on Reset:** off by default. When on, RESET plays one pass through the sequence (the LENGTH steps once; in Ping-pong, there and back to step 1), then playback stops until the next RESET. With TRIGGER patched, the pass starts on the first trigger after RESET. Turning it on returns to step 1 and waits for RESET; turning it off restarts playback.
 - **Idle output:** what OUT holds after a one-shot pass: **0 V** (default), **Last value**, or **First value**.
+- **Quantize output:** moves OUT to the nearest note of a scale: Chromatic, the seven modes, Harmonic and Melodic minor, three pentatonics, Blues or Whole tone (default Off). A note exactly between two scale notes goes up. The sequence keeps its own values, so the display doesn't change.
+- **Quantizer root:** the scale's root note, C to B (default C).
 - **Record mode:** **Latch** (starts recording when the button is pressed or the CV input receives a trigger, stops with the next press or trigger; the default), **Press** (records while the button is held down, or while the CV input receives a high gate). 
 - **Detect loops:** trims a recording to one cycle when it repeats (default on). 
 - **Stop at loop:** stops recording when the first loop is found (default off).

@@ -2,6 +2,7 @@
 #include "FolderAccess.hpp"
 #include "MockingbirdChick.hpp"
 #include "MockingbirdDisplay.hpp"
+#include "shapes/ScaleQuantizer.hpp"
 #include "shapes/OneShot.hpp"
 #include "ShapeGenerator.hpp"
 #include "shapes/LyrebirdPaths.hpp"
@@ -203,6 +204,9 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	bool detectLoops = true;  // trim a recording to one loop when it repeats
 	bool stopAtLoop = false;  // the first loop found while recording stops it
 	bool shiftWithinLength = true;  // SHIFT turns only the steps LENGTH plays
+	// Quantize output: an index into shapes::kScales (0 Off) and its root (0 C)
+	int quantizeScale = 0;
+	int quantizeRoot = 0;
 	// One-shot on Reset: RESET plays one pass, then OUT holds idleOutput
 	bool oneShot = false;
 	// STEP CV: each clock plays the addressed step (on) or the step follows the CV at once (off)
@@ -598,6 +602,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		detectLoops = true;
 		stopAtLoop = false;
 		shiftWithinLength = true;
+		quantizeScale = 0;
+		quantizeRoot = 0;
 		oneShot = false;
 		stepWaits = true;
 		idleOutput = shapes::IdleOutput::Zero;
@@ -801,6 +807,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 				// A finished one-shot holds the pass's first (step 1) or last value, or 0 V
 				int held = po.stopped && idleOutput == shapes::IdleOutput::First ? 0 : step;
 				out = clamp((float) shapes::sanitize(seq.values[held], 0.0), -10.f, 10.f);
+				// The sequence keeps its values; only OUT moves to the scale
+				out = clamp(shapes::quantizeToScale(out, quantizeScale, quantizeRoot), -10.f, 10.f);
 				if (po.stopped && idleOutput == shapes::IdleOutput::Zero)
 					out = 0.f;
 				// A step with its trigger off still moves OUT
@@ -1562,6 +1570,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		json_object_set_new(rootJ, "editRange", json_integer((int) editRange));
 		json_object_set_new(rootJ, "stopAtLoop", json_boolean(stopAtLoop));
 		json_object_set_new(rootJ, "shiftWithinLength", json_boolean(shiftWithinLength));
+		json_object_set_new(rootJ, "quantizeScale", json_integer(quantizeScale));
+		json_object_set_new(rootJ, "quantizeRoot", json_integer(quantizeRoot));
 		json_object_set_new(rootJ, "oneShot", json_boolean(oneShot));
 		json_object_set_new(rootJ, "stepWaits", json_boolean(stepWaits));
 		json_object_set_new(rootJ, "idleOutput", json_integer((int) idleOutput));
@@ -1656,6 +1666,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		stopAtLoop = stopJ && json_is_true(stopJ);
 		json_t* shiftJ = json_object_get(rootJ, "shiftWithinLength");
 		shiftWithinLength = !shiftJ || json_is_true(shiftJ);
+		quantizeScale = intOf(rootJ, "quantizeScale", 0, shapes::kNumScales - 1, 0);
+		quantizeRoot = intOf(rootJ, "quantizeRoot", 0, 11, 0);
 		json_t* shotJ = json_object_get(rootJ, "oneShot");
 		oneShot = shotJ && json_is_true(shotJ);
 		json_t* waitsJ = json_object_get(rootJ, "stepWaits");
@@ -2333,6 +2345,19 @@ struct MockingbirdWidget : ModuleWidget {
 			[=]() { return (int) module->idleOutput; },
 			[=](int i) {
 				withMenuUndo(module, "set idle output", [=]() { module->idleOutput = (shapes::IdleOutput) i; });
+			}));
+		std::vector<std::string> scaleNames;
+		for (const shapes::QuantizeScale& sc : shapes::kScales)
+			scaleNames.push_back(sc.name);
+		menu->addChild(createIndexSubmenuItem("Quantize output", scaleNames,
+			[=]() { return module->quantizeScale; },
+			[=](int i) {
+				withMenuUndo(module, "set quantize output", [=]() { module->quantizeScale = i; });
+			}));
+		menu->addChild(createIndexSubmenuItem("Quantizer root", std::vector<std::string>(shapes::kRootNames, shapes::kRootNames + 12),
+			[=]() { return module->quantizeRoot; },
+			[=](int i) {
+				withMenuUndo(module, "set quantizer root", [=]() { module->quantizeRoot = i; });
 			}));
 		menu->addChild(createIndexSubmenuItem("Record mode", {"Latch", "Press"},
 			[=]() { return (int) module->recordButtons; },
