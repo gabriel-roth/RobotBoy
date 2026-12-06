@@ -207,6 +207,12 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// Quantize output: an index into shapes::kScales (0 Off) and its root (0 C)
 	int quantizeScale = 0;
 	int quantizeRoot = 0;
+	// Lock steps once triggered: OUT keeps the value a step had when it
+	// began; edits during it land in the sequence for its next turn
+	bool lockSteps = false;
+	// Audio thread: the step whose value OUT holds (-1: none yet) and that value
+	int lockedStep = -1;
+	float lockedValue = 0.f;
 	// One-shot on Reset: RESET plays one pass, then OUT holds idleOutput
 	bool oneShot = false;
 	// STEP CV: each clock plays the addressed step (on) or the step follows the CV at once (off)
@@ -604,6 +610,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		shiftWithinLength = true;
 		quantizeScale = 0;
 		quantizeRoot = 0;
+		lockSteps = false;
 		oneShot = false;
 		stepWaits = true;
 		idleOutput = shapes::IdleOutput::Zero;
@@ -806,7 +813,17 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 				int step = clamp(po.step, 0, seq.count - 1);
 				// A finished one-shot holds the pass's first (step 1) or last value, or 0 V
 				int held = po.stopped && idleOutput == shapes::IdleOutput::First ? 0 : step;
-				out = clamp((float) shapes::sanitize(seq.values[held], 0.0), -10.f, 10.f);
+				float value = seq.values[held];
+				if (lockSteps && !po.stopped) {
+					if (po.advanced || step != lockedStep) {
+						lockedStep = step;
+						lockedValue = seq.values[step];
+					}
+					value = lockedValue;
+				}
+				else
+					lockedStep = -1;
+				out = clamp((float) shapes::sanitize(value, 0.0), -10.f, 10.f);
 				// The sequence keeps its values; only OUT moves to the scale
 				out = clamp(shapes::quantizeToScale(out, quantizeScale, quantizeRoot), -10.f, 10.f);
 				if (po.stopped && idleOutput == shapes::IdleOutput::Zero)
@@ -1043,6 +1060,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// After the whole sequence changed: the player, selection and EDIT follow
 	void sequenceReplaced(bool sources) {
 		player.clampTo(cur.seq.count);
+		// A new sequence plays its own value at once
+		lockedStep = -1;
 		lastCount = -1;
 		referenceAll();
 		if (sources)
@@ -1592,6 +1611,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		json_object_set_new(rootJ, "shiftWithinLength", json_boolean(shiftWithinLength));
 		json_object_set_new(rootJ, "quantizeScale", json_integer(quantizeScale));
 		json_object_set_new(rootJ, "quantizeRoot", json_integer(quantizeRoot));
+		json_object_set_new(rootJ, "lockSteps", json_boolean(lockSteps));
 		json_object_set_new(rootJ, "oneShot", json_boolean(oneShot));
 		json_object_set_new(rootJ, "stepWaits", json_boolean(stepWaits));
 		json_object_set_new(rootJ, "idleOutput", json_integer((int) idleOutput));
@@ -1688,6 +1708,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		shiftWithinLength = !shiftJ || json_is_true(shiftJ);
 		quantizeScale = intOf(rootJ, "quantizeScale", 0, shapes::kNumScales - 1, 0);
 		quantizeRoot = intOf(rootJ, "quantizeRoot", 0, 11, 0);
+		lockSteps = json_is_true(json_object_get(rootJ, "lockSteps"));
 		json_t* shotJ = json_object_get(rootJ, "oneShot");
 		oneShot = shotJ && json_is_true(shotJ);
 		json_t* waitsJ = json_object_get(rootJ, "stepWaits");
@@ -2378,6 +2399,11 @@ struct MockingbirdWidget : ModuleWidget {
 			[=]() { return module->quantizeRoot; },
 			[=](int i) {
 				withMenuUndo(module, "set quantizer root", [=]() { module->quantizeRoot = i; });
+			}));
+		menu->addChild(createBoolMenuItem("Lock steps once triggered", "",
+			[=]() { return module->lockSteps; },
+			[=](bool b) {
+				withMenuUndo(module, "set lock steps once triggered", [=]() { module->lockSteps = b; });
 			}));
 		menu->addChild(createIndexSubmenuItem("Record mode", {"Latch", "Press"},
 			[=]() { return (int) module->recordButtons; },
