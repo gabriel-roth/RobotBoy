@@ -13,8 +13,11 @@
 # Each row reads left to right: label (x 7.8), knob (x 21), attenuverter
 # (x 34), CV jack (x 44), joined by horizontal 0.3 mm grey bars. The bars
 # are drawn as zones, since panelgen's connectors are vertical only. Mode is
-# a row too: label at left, the hero snap knob at x 30 with its five
-# filter responses ringed around it. Stereo In/Out below that.
+# a row too: the hero snap knob at x 17 with its five filter responses
+# ringed around it, then its attenuverter and CV jack in the row columns,
+# lowered 1.6 mm, with the Mode label centered above that pair (2026-12-06,
+# round 3 card 2 in local/panel-rounds/onbetap-modecv-round3.yaml). Stereo
+# In/Out below that.
 #
 # Vertical spacing (2026-12-06, respaced): all three groups share one plate
 # (y 15-107, the same box as MF-20), split by thin grey divider lines at
@@ -51,6 +54,7 @@ zones:
   - {x: 37.03, y: 55.9, w: 2.96, h: 0.3, fill: "#808080", opacity: 1}    # Drive atten -> jack
   - {x: 25.8,  y: 68.4, w: 5.17, h: 0.3, fill: "#808080", opacity: 1}    # Amp knob -> atten
   - {x: 37.03, y: 68.4, w: 2.96, h: 0.3, fill: "#808080", opacity: 1}    # Amp atten -> jack
+  - {x: 37.03, y: 94.85, w: 2.96, h: 0.3, fill: "#808080", opacity: 1}   # Mode atten -> jack
   # Divider lines between the three groups, inset 6.5 mm from the plate edges,
   # each midway between its neighbours (2026-12-06, card A).
   - {x: 8.0,   y: 45.95, w: 34.8, h: 0.3,  fill: "#808080", opacity: 1}    # filter | drive
@@ -80,10 +84,12 @@ elements:
   - {name: AMP_DRIVE_CV_PARAM, widget: Trimpot, x: 34.0, y: 68.55}
   - {name: AMP_DRIVE_INPUT, x: 44.0, y: 68.55}
 
-  # Mode row: label at left, hero snap knob right of it with room for its
-  # ring of five filter responses.
-  - {text: Mode, x: 7.8, y: 94.35, size: 2.7}
-  - {name: MODE_PARAM, widget: RoundBigBlackKnob, x: 30.0, y: 93.4}
+  # Mode row: hero snap knob with its ring of five filter responses, then
+  # its attenuverter and CV jack, labelled from above.
+  - {name: MODE_PARAM, widget: RoundBigBlackKnob, x: 17.0, y: 93.4}
+  - {text: Mode, x: 39.0, y: 87.4, size: 2.7}
+  - {name: MODE_CV_PARAM, widget: Trimpot, x: 34.0, y: 95.0}
+  - {name: MODE_INPUT, x: 44.0, y: 95.0}
   # Ring labels bigger and brighter than the 1.8 mm / #a8a8a8 default
   # (card C, 2026-12-02), still quieter than the 2.7 mm white control labels.
   - {ring: [LP, BP, HP, N, P], around: MODE_PARAM, size: 2.4, color: "#c8c8c8"}

@@ -9,7 +9,7 @@ On MetaModule, firmware 2.4.2 or later is recommended.
 - New modules: Mockingbird, a step recorder that turns a stepped CV source into an editable sequence, and Chick, an expander for Mockingbird that adds knob and CV control for multiple steps.
 - All three filters have received major sonic improvements, clearer panel layouts, and more characterful default settings. (The inferior old sounds are preserved in classic modes so existing patches sound the same.)
 - MF-20 has a new Total knob that moves both cutoffs together and a new Drive CV input.
-- Onbetap has a new Amp drive control after the filter.
+- Onbetap has a new Amp drive control after the filter, and a new Mode CV input.
 - Skylark and Weaver have a One-shot on Reset option.
 
 ## [2.5.1] — 2026-11-19
