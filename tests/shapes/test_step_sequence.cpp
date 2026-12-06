@@ -159,6 +159,34 @@ static void rotateBothWays() {
 	assert(s.values[0] == 3 && s.values[1] == 0);
 }
 
+// SHIFT within LENGTH: only the first span steps turn
+static void rotateWithinSpan() {
+	StepSequence s;
+	s.count = 6;
+	for (int i = 0; i < 6; i++) {
+		s.values[i] = (float) i;
+		s.durations[i] = 0.1f * (i + 1);
+	}
+	s.trigOff[0] = true;
+	rotate(s, -1, 4);
+	assert(s.values[0] == 1 && s.values[2] == 3 && s.values[3] == 0);
+	assert(near(s.durations[3], 0.1) && s.trigOff[3] && !s.trigOff[0]);
+	assert(s.values[4] == 4 && s.values[5] == 5);
+	rotate(s, 1, 4);
+	for (int i = 0; i < 6; i++)
+		assert(s.values[i] == (float) i);
+	assert(s.trigOff[0]);
+	rotate(s, 1, 4);
+	assert(s.values[0] == 3 && s.values[3] == 2 && s.values[4] == 4);
+	// A span of 1 turns nothing; 0 or past count turns them all
+	rotate(s, 1, 1);
+	assert(s.values[0] == 3 && s.values[1] == 0);
+	rotate(s, -1, 0);
+	assert(s.values[5] == 3 && s.values[0] == 0);
+	rotate(s, 1, 99);
+	assert(s.values[0] == 3);
+}
+
 static void truncate() {
 	StepSequence s;
 	s.count = 8;
@@ -290,6 +318,7 @@ int main() {
 	editAddsToSet();
 	setStaysSortedAndBounded();
 	rotateBothWays();
+	rotateWithinSpan();
 	truncate();
 	noteNames();
 	printf("test_step_sequence: ok\n");

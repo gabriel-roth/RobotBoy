@@ -50,8 +50,10 @@ float valueForKnob(const StepSequence& s, double knob, EditMode mode, double lo 
 double knobForValue(const StepSequence& s, float v, EditMode mode, double lo = -10.0, double hi = 10.0);
 // Writes step i; Continuous and Chromatic edits also grow the matching set
 void setStep(StepSequence& s, int i, float v, EditMode mode);
-// dir -1 moves step 2 to step 1, +1 the reverse; durations travel with values
-void rotate(StepSequence& s, int dir);
+// dir -1 moves step 2 to step 1, +1 the reverse; durations travel with values.
+// Only the first span steps turn when span is given (0 or less, or more than
+// count: all of them).
+void rotate(StepSequence& s, int dir, int span = 0);
 // STEP TRIG on step i: turns its trigger off or back on and shows the dots
 // row. Out of range: nothing.
 void toggleTrig(StepSequence& s, int i);

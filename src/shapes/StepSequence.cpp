@@ -132,8 +132,8 @@ void setStep(StepSequence& s, int i, float v, EditMode mode) {
 		addToSet(s, v);
 }
 
-void rotate(StepSequence& s, int dir) {
-	int n = s.count;
+void rotate(StepSequence& s, int dir, int span) {
+	int n = span > 0 && span < s.count ? span : s.count;
 	if (n < 2)
 		return;
 	if (dir < 0) {

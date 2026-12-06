@@ -202,6 +202,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	shapes::EditMode editModeSetting = shapes::EditMode::Chromatic;
 	bool detectLoops = true;  // trim a recording to one loop when it repeats
 	bool stopAtLoop = false;  // the first loop found while recording stops it
+	bool shiftWithinLength = true;  // SHIFT turns only the steps LENGTH plays
 	// One-shot on Reset: RESET plays one pass, then OUT holds idleOutput
 	bool oneShot = false;
 	// STEP CV: each clock plays the addressed step (on) or the step follows the CV at once (off)
@@ -596,6 +597,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		editModeSetting = shapes::EditMode::Chromatic;
 		detectLoops = true;
 		stopAtLoop = false;
+		shiftWithinLength = true;
 		oneShot = false;
 		stepWaits = true;
 		idleOutput = shapes::IdleOutput::Zero;
@@ -1423,7 +1425,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 
 		if (left || right) {
 			endHolds();
-			shapes::rotate(s, left ? -1 : 1);
+			shapes::rotate(s, left ? -1 : 1, shiftWithinLength ? playLength : 0);
 			bump();
 		}
 		// STEP TRIG: SELECT's step stops (or starts again) sending TRIG OUT
@@ -1557,6 +1559,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		json_object_set_new(rootJ, "rescaleDisplay", json_boolean(rescaleDisplay));
 		json_object_set_new(rootJ, "editRange", json_integer((int) editRange));
 		json_object_set_new(rootJ, "stopAtLoop", json_boolean(stopAtLoop));
+		json_object_set_new(rootJ, "shiftWithinLength", json_boolean(shiftWithinLength));
 		json_object_set_new(rootJ, "oneShot", json_boolean(oneShot));
 		json_object_set_new(rootJ, "stepWaits", json_boolean(stepWaits));
 		json_object_set_new(rootJ, "idleOutput", json_integer((int) idleOutput));
@@ -1649,6 +1652,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		editRange = (shapes::Range) intOf(rootJ, "editRange", 0, (int) shapes::Range::kNumRanges - 1, (int) shapes::Range::Bipolar10);
 		json_t* stopJ = json_object_get(rootJ, "stopAtLoop");
 		stopAtLoop = stopJ && json_is_true(stopJ);
+		json_t* shiftJ = json_object_get(rootJ, "shiftWithinLength");
+		shiftWithinLength = !shiftJ || json_is_true(shiftJ);
 		json_t* shotJ = json_object_get(rootJ, "oneShot");
 		oneShot = shotJ && json_is_true(shotJ);
 		json_t* waitsJ = json_object_get(rootJ, "stepWaits");
@@ -2360,6 +2365,11 @@ struct MockingbirdWidget : ModuleWidget {
 			},
 			[=](int i) {
 				withMenuUndo(module, "set range", [=]() { module->editRange = kEditRanges[i]; });
+			}));
+		menu->addChild(createBoolMenuItem("Shift only notes up to Length", "",
+			[=]() { return module->shiftWithinLength; },
+			[=](bool b) {
+				withMenuUndo(module, "set shift only notes up to length", [=]() { module->shiftWithinLength = b; });
 			}));
 		menu->addChild(new MenuSeparator);
 #ifdef METAMODULE

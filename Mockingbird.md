@@ -74,7 +74,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 - **DIRECTION** (the two-headed arrow)**:** steps through Forward (green), Ping-pong (yellow), Random (white) and Reverse (blue). 
 - **STEP CV:** 0–5 V picks the step each clock plays, from step 1 to the last step LENGTH plays. With **STEP CV waits for clock** on (the default), clocks still set the timing, and each clock starts a step, even the same one again; turned off, a step starts whenever the CV moves to a new one, and clocks are ignored. While STEP CV is patched, DIRECTION, RESET and **One-shot on Reset** are ignored.
 - **LENGTH:** plays only the first part of the sequence, from 1 step to all of them. 
-- **SHIFT ‹ ›:** rotates the sequence one step left or right. Use it to set step 1 to the point where you hear the loop begin.
+- **SHIFT ‹ ›:** rotates the sequence one step left or right. Use it to set step 1 to the point where you hear the loop begin. By default it rotates only the steps LENGTH plays (see **Shift only notes up to Length**).
 - **ADD:** duplicates the steps up to LENGTH, so the sequence becomes twice as long, then sets LENGTH to full. 
 - **TEMPO:** 20–300 BPM, default 120. With **Use internal clock**, the clock rate (see **Steps per bar**). With **Detect steps automatically**, scales the recorded rhythm: a detected recording sets TEMPO to its own tempo, so it first plays at the recorded rate; if the recording has no steady beat, the display shows the speed instead (SPEED 100% is the recorded rate). No effect with TRIGGER patched: the display shows the tempo of the incoming triggers.
 
@@ -129,6 +129,7 @@ Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#s
 - **Stop at loop:** stops recording when the first loop is found (default off).
 - **Edit mode:** **Continuous** (any value), **Chromatic** (semitones, default) or **Matching** (only values already in the sequence).
 - **Range:** the span of the EDIT knob, and of every Chick's Edit knobs, in Continuous and Chromatic: ±5 V, ±10 V (default), 0–5 V or 0–10 V.
+- **Shift only notes up to Length:** SHIFT rotates only the steps LENGTH plays, leaving the rest in place (default on). Off, it rotates the whole sequence.
 - **Color-blind mode:** labels the edited columns on the display: E for the step selected on Mockingbird, the channel number for a step selected by a Chick. A Chick number by a column is then underlined, to tell it from the channel number. Applies to every Mockingbird and is saved between patches (default off).
 - **Rescale display on note changes:** on (default), the display’s scale follows the sequence’s values, changing only when an edit leaves it or the values shrink well inside it. Off, the scale is fixed to the Range setting. 
 - **Undo loop trim:** rebuilds the sequence from the whole recording. Edits since the recording are lost.
