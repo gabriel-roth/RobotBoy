@@ -156,7 +156,13 @@ enum class StatusCode { None, NotStepped, Full, Capped, NoClock, Loop, Grid, Too
 
 struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	enum ParamId {
-		// MetaModule's automap gives the first 12 to knobs A-F, u-z, in this order
+		// Not in panel order on purpose. MetaModule's "Automap (new knob set)"
+		// maps params to its 12 knobs (A-F, then u-z) in ParamId order and drops
+		// the rest, so the first 12 are the controls most worth a knob, in the
+		// order chosen for the hardware. SEQ <, SHIFT < and SEQ DELETE come last
+		// to stay off the knobs. The on-screen list on MetaModule follows
+		// "order" in plugin-mm.json instead, and VCV never shows this order.
+		// Reordering moves saved patches' values and knob maps to other params.
 		LENGTH_PARAM,
 		SELECT_PARAM,
 		EDIT_PARAM,

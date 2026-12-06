@@ -87,7 +87,12 @@ struct MockingbirdChick : Module {
 	// In panel order, which is also MetaModule's menu order: the buttons beside
 	// the title, then each channel's row (ON, SELECT, EDIT, CV amount)
 	enum ParamId {
-		// MetaModule's automap gives the first 12 to knobs A-F, u-z: Edit 1-8, then Select 1-4
+		// Grouped by kind, not by channel, on purpose. MetaModule's "Automap
+		// (new knob set)" maps params to its 12 knobs (A-F, then u-z) in ParamId
+		// order and drops the rest, so Edit 1-8 come first, then Select (1-4
+		// land on knobs). The on-screen list on MetaModule follows the channel
+		// groups and "order" in plugin-mm.json instead. Use onParam() etc.,
+		// never offsets. Reordering moves saved patches' values and knob maps.
 		ENUMS(EDIT_PARAMS, chick::kChannels),
 		ENUMS(SELECT_PARAMS, chick::kChannels),
 		SELECT_RESET_PARAM,
