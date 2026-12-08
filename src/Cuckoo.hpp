@@ -1,30 +1,37 @@
 #pragma once
 #include "plugin.hpp"
+#include "shapes/ScaleQuantizer.hpp"
 
 #include <atomic>
 
 // Cuckoo: on Mockingbird's left, a button and trigger that give Mockingbird a
 // new random sequence of LENGTH steps. RANGE sets how far the values spread
-// inside Mockingbird's Range; BASE sets the lowest value. Mockingbird does the
-// work (Mockingbird.cpp): it looks for a new request every sample and tells
+// inside Mockingbird's Range; BASE sets the lowest value. SCALE and ROOT (with
+// CV) set Mockingbird's output quantizer while Cuckoo is attached, in place of
+// its menu settings. Mockingbird does the work (Mockingbird.cpp): it looks for
+// a new request every sample, reads the scale each control block, and tells
 // Cuckoo its Range and when it made a sequence (Cuckoo.cpp has the widget).
 struct Cuckoo : Module {
-	// In panel order
+	// In panel order (unreleased: no saved patches to keep)
 	enum ParamId {
-		NEW_PARAM,
+		RANDOM_PARAM,
 		RANGE_PARAM,
 		BASE_PARAM,
+		SCALE_PARAM,
+		ROOT_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
-		NEW_INPUT,
+		RANDOM_INPUT,
+		SCALE_INPUT,
+		ROOT_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId {
 		OUTPUTS_LEN
 	};
 	enum LightId {
-		NEW_LIGHT,
+		RANDOM_LIGHT,
 		LIGHTS_LEN
 	};
 
@@ -35,6 +42,10 @@ struct Cuckoo : Module {
 	std::atomic<float> hostLo{-10.f}, hostHi{10.f};
 	// Mockingbird to Cuckoo: one more for each sequence it made
 	std::atomic<uint32_t> made{0};
+	// Cuckoo to Mockingbird and the readout: SCALE and ROOT with their CV
+	// (a shapes::kScales index, 0 Off; a semitone above C)
+	std::atomic<int> scale{0};
+	std::atomic<int> root{0};
 
 	dsp::BooleanTrigger button;
 	dsp::SchmittTrigger trigger;
@@ -43,6 +54,7 @@ struct Cuckoo : Module {
 	int seenBeat = 0;
 	int staleSamples = 4096;
 	int lightCount = 0;
+	int scaleCount = 0;
 
 	// Attached while Mockingbird keeps refreshing the heartbeat
 	bool attached() const {
@@ -90,10 +102,34 @@ struct Cuckoo : Module {
 
 	Cuckoo() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
-		configButton(NEW_PARAM, "New sequence");
+		configButton(RANDOM_PARAM, "Random sequence");
 		configParam<WindowQuantity>(RANGE_PARAM, 0.f, 1.f, 0.25f, "Range");
 		configParam<WindowQuantity>(BASE_PARAM, 0.f, 1.f, 0.5f, "Base");
-		configInput(NEW_INPUT, "New sequence trigger");
+		std::vector<std::string> scales;
+		for (const shapes::QuantizeScale& sc : shapes::kScales)
+			scales.push_back(sc.name);
+		configSwitch(SCALE_PARAM, 0.f, shapes::kNumScales - 1, 0.f, "Scale", scales);
+		configSwitch(ROOT_PARAM, 0.f, 11.f, 0.f, "Root", std::vector<std::string>(shapes::kRootNames, shapes::kRootNames + 12));
+		configInput(RANDOM_INPUT, "Random sequence trigger");
+		configInput(SCALE_INPUT, "Scale CV (0-10 V spans the list)");
+		configInput(ROOT_INPUT, "Root CV (1 V/octave)");
+		updateScale();
+	}
+
+	// SCALE plus CV, 0-10 V across the whole list; ROOT plus CV at 1 V/octave,
+	// wrapping round the octave
+	void updateScale() {
+		int n = shapes::kNumScales;
+		int s = (int) std::lround(params[SCALE_PARAM].getValue());
+		if (inputs[SCALE_INPUT].isConnected())
+			s += (int) std::lround(inputs[SCALE_INPUT].getVoltage() * (n - 1) / 10.f);
+		int r = (int) std::lround(params[ROOT_PARAM].getValue());
+		if (inputs[ROOT_INPUT].isConnected()) {
+			float v = clamp(inputs[ROOT_INPUT].getVoltage(), -10.f, 10.f);
+			r += (int) std::lround(v * 12.f);
+		}
+		scale.store(clamp(s, 0, n - 1), std::memory_order_relaxed);
+		root.store(((r % 12) + 12) % 12, std::memory_order_relaxed);
 	}
 
 	void process(const ProcessArgs& args) override {
@@ -105,8 +141,8 @@ struct Cuckoo : Module {
 		else if (staleSamples < 4096)
 			staleSamples++;
 
-		bool pressed = button.process(params[NEW_PARAM].getValue() > 0.5f);
-		bool triggered = trigger.process(inputs[NEW_INPUT].getVoltage(), 0.1f, 1.f);
+		bool pressed = button.process(params[RANDOM_PARAM].getValue() > 0.5f);
+		bool triggered = trigger.process(inputs[RANDOM_INPUT].getVoltage(), 0.1f, 1.f);
 		if (pressed || triggered)
 			requests.fetch_add(1, std::memory_order_relaxed);
 
@@ -118,7 +154,12 @@ struct Cuckoo : Module {
 		bool lit = flash.process(args.sampleTime);
 		if (++lightCount >= 16) {
 			lightCount = 0;
-			lights[NEW_LIGHT].setBrightness(lit ? 1.f : 0.f);
+			lights[RANDOM_LIGHT].setBrightness(lit ? 1.f : 0.f);
+		}
+		// Mockingbird reads it each control block (32 samples)
+		if (++scaleCount >= 32) {
+			scaleCount = 0;
+			updateScale();
 		}
 	}
 };

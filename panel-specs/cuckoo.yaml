@@ -1,31 +1,39 @@
-# Cuckoo (left expander for Mockingbird: a new random sequence). 4 HP.
-# Layout from local/panel-rounds/cuckoo-round1..4 (round 4 card 02, 2026-12-08).
-#  - Title: CUCKOO in the title font (size 8.5, tracking 2.14; 7.66 in round 4), rotated to read upward, baked as a
-#    glyph (glyphs/cuckoo/make_title.py; panelgen can't rotate text). The glyph's viewBox is centred
-#    on its measured ink, so x 10.16 centres the ink on the panel; y 31.5 centres it between the
-#    screws' keep-out (5.0) and the plate top (58.0). The text title is hidden: a 0.3 mm title in
-#    the background color at the bottom edge, between the screws.
-#  - One plum plate (Mockingbird's RECORD color, #713957 at 65%) from 58.0 to 123.0: its top level
-#    with Mockingbird's RECORD (IN/TRIGGER) plate, its bottom with the EDIT (SELECT/EDIT) plate.
-#    Three groups (bezel top to jack bottom 17.6; RANGE and BASE label cap top to knob bottom
-#    14.8 each) with four equal gaps of 4.45, edges included.
-#  - NEW: lit bezel, no label; its trigger jack 10.0 under it (no label). RANGE and BASE knobs,
-#    labels 7.0 above their centres.
+# Cuckoo (left expander for Mockingbird: a random sequence, and Mockingbird's output quantizer). 5 HP.
+# Layout from local/panel-rounds/cuckoo-round5..9 (round 9 card 02, 2026-12-08).
+#  - Title: horizontal, size 3.4, tracking 0.4; baseline 8.98 puts its ink top at 6.6, level with
+#    Mockingbird's title ink top.
+#  - Plates from 12.0 to 123.0 (bottom level with Mockingbird's EDIT plate), 2.0 apart. Knobs all
+#    RoundBlackKnob; labels 7.0 above their row's centre.
+#  - Plum plate (Mockingbird's RECORD color, #713957 at 65%), gaps 3.0 (edges and between groups):
+#    RANDOM label, then the bezel and its trigger jack side by side; RANGE; BASE.
+#  - Blue plate (Mockingbird's PLAY blue, #61737e) takes the rest (gaps 4.446): the scale readout,
+#    SCALE, ROOT. Readout black with square corners (inside a plate), 6.0 tall.
+#  - Side by side rows (RANDOM, SCALE, ROOT): knob or bezel at 7.89, jack at 18.295: three equal
+#    gaps of 1.59 across the 22.4 plate for a RoundBlackKnob and a jack. The readout spans the same
+#    width (the knob's left edge to the jack's right edge).
 # Regenerate: ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/cuckoo.yaml --out res/Cuckoo.svg
 # Widget positions live in src/Cuckoo.cpp and must match.
 slug: Cuckoo
 name: CUCKOO
-hp: 4
-theme: {title_color: "#3d3d3d"}
-title: {size: 0.3, x: 10.16, y: 127.8}   # hidden: background color, bottom edge
+hp: 5
+theme: {title_color: "#e8e8e8"}
+title: {size: 3.4, tracking: 0.4, y: 8.98}
 zones:
-  - {x: 1.5, y: 58.0, w: 17.32, h: 65.0, rx: 2, fill: '#713957', opacity: 0.65}
+  - {x: 1.5, y: 12.0, w: 22.4, h: 55.615, rx: 2, fill: '#713957', opacity: 0.65}
+  - {x: 1.5, y: 69.615, w: 22.4, h: 53.385, rx: 2, fill: '#61737e', opacity: 1.0}
+  - {x: 3.09, y: 74.061, w: 19.22, h: 6.0, rx: 0, fill: '#0c0e10', opacity: 1.0}
 elements:
-  - {name: NEW_PARAM, widget: VCVBezel, x: 10.16, y: 66.05}
-  - {name: NEW_INPUT, x: 10.16, y: 76.05}
-  - {text: RANGE, x: 10.16, y: 87.5}
-  - {name: RANGE_PARAM, x: 10.16, y: 94.5}
-  - {text: BASE, x: 10.16, y: 106.75}
-  - {name: BASE_PARAM, x: 10.16, y: 113.75}
-glyphs:
-  - {src: glyphs/cuckoo/title-up.svg, at: [10.16, 31.5]}
+  - {text: RANDOM, x: 12.7, y: 18.0}
+  - {name: RANDOM_PARAM, widget: VCVBezel, x: 7.89, y: 25.0}
+  - {name: RANDOM_INPUT, x: 18.295, y: 25.0}
+  - {text: RANGE, x: 12.7, y: 35.015}
+  - {name: RANGE_PARAM, x: 12.7, y: 42.015}
+  - {text: BASE, x: 12.7, y: 52.815}
+  - {name: BASE_PARAM, x: 12.7, y: 59.815}
+  - {name: SCALE_DISPLAY, kind: widget, rect: {x: 3.09, y: 74.061, w: 19.22, h: 6.0}}
+  - {text: SCALE, x: 12.7, y: 87.507}
+  - {name: SCALE_PARAM, x: 7.89, y: 94.507}
+  - {name: SCALE_INPUT, x: 18.295, y: 94.507}
+  - {text: ROOT, x: 12.7, y: 106.754}
+  - {name: ROOT_PARAM, x: 7.89, y: 113.754}
+  - {name: ROOT_INPUT, x: 18.295, y: 113.754}

@@ -1,12 +1,54 @@
 #include "Cuckoo.hpp"
+#include "ShapeGenerator.hpp"
 
-// The panel: the title up the top half, then NEW (bezel and trigger jack), RANGE and BASE
+// Short scale names for the readout, in shapes::kScales order
+static const char* const kShortScales[] = {
+	"OFF", "CHROMATIC", "MAJOR", "MINOR", "DORIAN", "PHRYGIAN", "LYDIAN", "MIXOLYD",
+	"LOCRIAN", "HARM MIN", "MEL MIN", "MAJ PENT", "MIN PENT", "DOM PENT", "BLUES", "WHOLE",
+};
+static_assert(sizeof(kShortScales) / sizeof(kShortScales[0]) == shapes::kNumScales, "one short name per scale");
+
+// The quantizer as SCALE and ROOT set it, e.g. "C# MIN PENT" or "OFF". Dimmed
+// while Cuckoo isn't attached to a Mockingbird, since it then sets nothing.
+struct ScaleReadout : shapeui::Screen {
+	Cuckoo* module = nullptr;
+
+	ScaleReadout() {
+		// Square corners inside the plate
+		radiusMm = 0.f;
+	}
+
+	void drawScreen(NVGcontext* vg) override {
+		int scale = 2, root = 0;
+		bool live = true;
+		if (module) {
+			scale = module->scale.load(std::memory_order_relaxed);
+			root = module->root.load(std::memory_order_relaxed);
+			live = module->attached();
+		}
+		std::string text = scale <= 0 ? kShortScales[0]
+			: std::string(shapes::kRootNames[clamp(root, 0, 11)]) + " " + kShortScales[clamp(scale, 0, shapes::kNumScales - 1)];
+		std::shared_ptr<window::Font> font = shapeui::loadFont();
+		if (!font)
+			return;
+		nvgFontFaceId(vg, font->handle);
+		shapeui::fontSize(vg, mm2px(3.0f));
+		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+		NVGcolor c = shapeui::inkColor();
+		if (!live)
+			c = nvgTransRGBAf(c, 0.35f);
+		nvgFillColor(vg, shapeui::screenColor(c));
+		nvgText(vg, box.size.x / 2.f, box.size.y / 2.f, text.c_str(), nullptr);
+	}
+};
+
+// The panel: RANDOM (bezel and trigger jack), RANGE and BASE on the plum
+// plate; the scale readout, SCALE and ROOT (each with CV) on the blue one
 struct CuckooWidget : ModuleWidget {
 	CuckooWidget(Cuckoo* module) {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Cuckoo.svg")));
 
-		// Four screws, as on the panel mockups
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
@@ -14,10 +56,19 @@ struct CuckooWidget : ModuleWidget {
 
 		// Positions match panel-specs/cuckoo.yaml
 		using C = Cuckoo;
-		addParam(createLightParamCentered<VCVLightBezel<WhiteLight>>(mm2px(Vec(10.16, 66.05)), module, C::NEW_PARAM, C::NEW_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(10.16, 76.05)), module, C::NEW_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(10.16, 94.5)), module, C::RANGE_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(10.16, 113.75)), module, C::BASE_PARAM));
+		addParam(createLightParamCentered<VCVLightBezel<WhiteLight>>(mm2px(Vec(7.89, 25.0)), module, C::RANDOM_PARAM, C::RANDOM_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 25.0)), module, C::RANDOM_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(12.7, 42.015)), module, C::RANGE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(12.7, 59.815)), module, C::BASE_PARAM));
+
+		ScaleReadout* readout = createWidget<ScaleReadout>(mm2px(Vec(3.09, 74.061)));
+		readout->box.size = mm2px(Vec(19.22, 6.0));
+		readout->module = module;
+		addChild(readout);
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(7.89, 94.507)), module, C::SCALE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 94.507)), module, C::SCALE_INPUT));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(7.89, 113.754)), module, C::ROOT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 113.754)), module, C::ROOT_INPUT));
 	}
 };
 
