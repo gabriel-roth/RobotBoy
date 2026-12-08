@@ -124,7 +124,7 @@ Chick's context menu has one setting, **Edit knob range**: the span of its EDIT 
 <a id="cuckoo"> </a>
 ## Cuckoo
 
-**Cuckoo** is an expander that writes random values into Mockingbird's sequence and sets its output quantizer. Place it directly to Mockingbird's left to connect.
+**Cuckoo** is an expander that writes random values into Mockingbird's sequence and sets its output quantizer. Place it directly to Mockingbird's left or right, or to the right of the last Chick, to connect. If there's one on each side, the one on the left connects.
 
 <img src="screenshots/Cuckoo.png" alt="Cuckoo module" height="500">
 

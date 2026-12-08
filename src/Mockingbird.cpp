@@ -285,9 +285,13 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	EditCursor mainCursor;
 	EditCursor chickCursors[chick::kCursors];
 	MockingbirdChick* chicks[chick::kMaxChicks] = {};
-	// The Cuckoo on the left, and its request count as last seen
+	// The attached Cuckoo, and its request count as last seen
 	Cuckoo* cuckoo = nullptr;
 	uint32_t cuckooSeen = 0;
+	// For the menu: a Cuckoo is attached
+	std::atomic<bool> cuckooLinked{false};
+	// The module right of the last Chick (right of Mockingbird with none)
+	Module* chainEnd = nullptr;
 	// The quantizer OUT uses, each control block: Cuckoo's SCALE and ROOT while
 	// one is attached, else the menu settings
 	int chickCount = 0;
@@ -944,12 +948,16 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		sequenceReplaced(false);
 	}
 
-	// The Cuckoo on the left, told the Range each control block so it knows
-	// it's attached. Its SCALE and ROOT are written into the quantize
+	// The Cuckoo on the left, else the one at the right end of the Chicks
+	// (straight on the right with none), told the Range each control block so
+	// it knows it's attached. Its SCALE and ROOT are written into the quantize
 	// settings, which keep them once it goes. A new Cuckoo's earlier requests
 	// don't count, and it fills a short sequence up to kCuckooSteps.
 	void linkCuckoo() {
 		Cuckoo* c = dynamic_cast<Cuckoo*>(leftExpander.module);
+		if (!c)
+			c = dynamic_cast<Cuckoo*>(chainEnd);
+		cuckooLinked.store(c != nullptr, std::memory_order_relaxed);
 		if (c != cuckoo) {
 			cuckoo = c;
 			if (c) {
@@ -983,11 +991,27 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		sequenceReplaced(false);
 	}
 
+	// The linked Cuckoo is still where it was found. Only compares pointers,
+	// following a Chick only once a live expander link shows it's still there:
+	// Rack clears links to a removed module, but chicks[] waits for the next
+	// control block.
+	bool cuckooInPlace() {
+		if (leftExpander.module == cuckoo)
+			return true;
+		Module* m = rightExpander.module;
+		for (int k = 0; k < chickCount; k++) {
+			if (m != chicks[k])
+				return false;
+			m = chicks[k]->rightExpander.module;
+		}
+		return m == cuckoo;
+	}
+
 	// Each sample: a press or trigger on Cuckoo since the last look. Only while
-	// that Cuckoo is still on the left (the pointer is compared, not followed,
-	// until then: a removed Cuckoo has already gone from leftExpander).
+	// that Cuckoo is still in place (a removed Cuckoo has already gone from the
+	// expander links).
 	void takeCuckoo() {
-		if (!cuckoo || leftExpander.module != cuckoo)
+		if (!cuckoo || !cuckooInPlace())
 			return;
 		uint32_t r = cuckoo->requests.load(std::memory_order_acquire);
 		if (r == cuckooSeen)
@@ -1410,6 +1434,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			chickCount = k + 1;
 			m = c->rightExpander.module;
 		}
+		chainEnd = m;
 	}
 
 	// A Chick channel's EDIT plus CV / 10; a patch or unpatch, or a set
@@ -2577,7 +2602,7 @@ struct MockingbirdWidget : ModuleWidget {
 		for (const shapes::QuantizeScale& sc : shapes::kScales)
 			scaleNames.push_back(sc.name);
 		// An attached Cuckoo's SCALE and ROOT set these, and they stay when it goes
-		if (dynamic_cast<Cuckoo*>(module->leftExpander.module)) {
+		if (module->cuckooLinked.load(std::memory_order_relaxed)) {
 			int sc = clamp(module->quantizeScale, 0, shapes::kNumScales - 1);
 			std::string q = sc == 0 ? std::string(shapes::kScales[0].name)
 				: std::string(shapes::kRootNames[clamp(module->quantizeRoot, 0, 11)]) + " " + shapes::kScales[sc].name;

@@ -4,7 +4,7 @@
 
 #include <atomic>
 
-// Cuckoo: on Mockingbird's left, a button and trigger that give Mockingbird a
+// Cuckoo: on either side of Mockingbird, or right of its last Chick, a button and trigger that give Mockingbird a
 // new random value on every step, LENGTH left alone. RANGE sets how far the
 // values spread inside Mockingbird's Range; BASE sets the lowest value (both
 // with CV). SCALE and ROOT (with
