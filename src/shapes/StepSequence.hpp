@@ -80,6 +80,11 @@ void cuckooWindow(double range, double base, double lo, double hi, double& wLo, 
 // from the new values. The same seed gives the same values. False, and s
 // untouched, when there are no steps.
 bool randomizeSteps(StepSequence& s, int length, double wLo, double wHi, EditMode mode, uint64_t seed);
+// Cuckoo attaching: 0 V steps appended until there are count, each as long
+// as the median step (a sixteenth at tempoBpm when there are none), trigger
+// on. The set is left alone. False, and s untouched, when there are already
+// count steps or more.
+bool padSteps(StepSequence& s, int count);
 // Writes e.g. "C#4 +3c" (0 V = C4); returns the length written
 int noteName(float v, char* out, size_t n);
 

@@ -281,6 +281,27 @@ bool doubleSteps(StepSequence& s, int length) {
 	return true;
 }
 
+bool padSteps(StepSequence& s, int count) {
+	count = std::min(count, kMaxSteps);
+	int n = s.count;
+	if (n >= count)
+		return false;
+	float d = (float) (60.0 / (4.0 * s.tempoBpm));
+	if (n > 0) {
+		float sorted[kMaxSteps];
+		std::copy(s.durations, s.durations + n, sorted);
+		std::nth_element(sorted, sorted + n / 2, sorted + n);
+		d = sorted[n / 2];
+	}
+	for (int i = n; i < count; i++) {
+		s.values[i] = 0.f;
+		s.durations[i] = d;
+		s.trigOff[i] = false;
+	}
+	s.count = count;
+	return true;
+}
+
 int noteName(float v, char* out, size_t n) {
 	static const char* names[12] = {"C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B"};
 	long cents = std::lround((double) v * 1200.0);

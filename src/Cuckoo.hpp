@@ -7,8 +7,9 @@
 // Cuckoo: on Mockingbird's left, a button and trigger that give Mockingbird a
 // new random sequence of LENGTH steps. RANGE sets how far the values spread
 // inside Mockingbird's Range; BASE sets the lowest value. SCALE and ROOT (with
-// CV) set Mockingbird's output quantizer while Cuckoo is attached, in place of
-// its menu settings. Mockingbird does the work (Mockingbird.cpp): it looks for
+// CV) set Mockingbird's output quantizer settings while Cuckoo is attached;
+// they stay once it goes. Attaching fills a sequence of fewer than 16 steps
+// with 0 V steps. Mockingbird does the work (Mockingbird.cpp): it looks for
 // a new request every sample, reads the scale each control block, and tells
 // Cuckoo its Range and when it made a sequence (Cuckoo.cpp has the widget).
 struct Cuckoo : Module {

@@ -48,6 +48,8 @@ bool mockingbirdColorBlind = false;
 static constexpr float kMessageSeconds = 3.f;
 // Samples between control-rate updates (editing, lights)
 static constexpr int kControlBlock = 32;
+// A Cuckoo attaching fills a shorter sequence up to this many steps
+static constexpr int kCuckooSteps = 16;
 // An edit hold ends once EDIT has been still this long
 static constexpr double kHoldSeconds = 0.5;
 // EDIT moves smaller than this are jitter, not turns. MetaModule's knobs and
@@ -292,7 +294,6 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 #endif
 	// The quantizer OUT uses, each control block: Cuckoo's SCALE and ROOT while
 	// one is attached, else the menu settings
-	int outScale = 0, outRoot = 0;
 	int chickCount = 0;
 	// Which cursor edits each step: 0 Mockingbird's, 1 + i Chick cursor i, -1 none.
 	// The earlier Chick cursor wins; Mockingbird's own comes last.
@@ -399,12 +400,17 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		return alertSerial.load(std::memory_order_relaxed);
 	}
 
-	void lengthToFull() {
+	// LENGTH turned by the module: the history step restores where it was
+	void setLength(float v) {
 		float before = params[LENGTH_PARAM].getValue();
 		bool expected = false;
 		if (lengthNoted.compare_exchange_strong(expected, true))
 			lengthBefore.store(before);
-		params[LENGTH_PARAM].setValue(1.f);
+		params[LENGTH_PARAM].setValue(v);
+	}
+
+	void lengthToFull() {
+		setLength(1.f);
 	}
 
 	// UI thread: the state of the last history step (its sources shared with
@@ -851,7 +857,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 					lockedStep = -1;
 				out = clamp((float) shapes::sanitize(value, 0.0), -10.f, 10.f);
 				// The sequence keeps its values; only OUT moves to the scale
-				out = clamp(shapes::quantizeToScale(out, outScale, outRoot), -10.f, 10.f);
+				out = clamp(shapes::quantizeToScale(out, quantizeScale, quantizeRoot), -10.f, 10.f);
 				if (po.stopped && idleOutput == shapes::IdleOutput::Zero)
 					out = 0.f;
 				// A step with its trigger off still moves OUT
@@ -869,8 +875,6 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		if (++controlCount >= kControlBlock) {
 			controlCount = 0;
 			linkChicks();
-			outScale = quantizeScale;
-			outRoot = quantizeRoot;
 #ifndef METAMODULE
 			linkCuckoo();
 #endif
@@ -950,22 +954,42 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 
 #ifndef METAMODULE
 	// The Cuckoo on the left, told the Range each control block so it knows
-	// it's attached; its SCALE and ROOT become the quantizer's. A new Cuckoo's
-	// earlier requests don't count.
+	// it's attached. Its SCALE and ROOT are written into the quantize
+	// settings, which keep them once it goes. A new Cuckoo's earlier requests
+	// don't count, and it fills a short sequence up to kCuckooSteps.
 	void linkCuckoo() {
 		Cuckoo* c = dynamic_cast<Cuckoo*>(leftExpander.module);
 		if (c != cuckoo) {
 			cuckoo = c;
-			if (c)
+			if (c) {
 				cuckooSeen = c->requests.load(std::memory_order_relaxed);
+				padForCuckoo();
+			}
 		}
 		if (!c)
 			return;
-		outScale = c->scale.load(std::memory_order_relaxed);
-		outRoot = c->root.load(std::memory_order_relaxed);
+		quantizeScale = c->scale.load(std::memory_order_relaxed);
+		quantizeRoot = c->root.load(std::memory_order_relaxed);
 		c->hostLo.store((float) editLo(), std::memory_order_relaxed);
 		c->hostHi.store((float) editHi(), std::memory_order_relaxed);
 		c->heartbeat.fetch_add(1, std::memory_order_relaxed);
+	}
+
+	// A Cuckoo attaching to fewer than kCuckooSteps steps: 0 V steps fill up to
+	// it, and LENGTH turns to keep playing the steps it played (all of them,
+	// when there were none). Not while recording: the recording replaces them.
+	void padForCuckoo() {
+		if (recording || analysing)
+			return;
+		int n = cur.seq.count, played = playLength;
+		if (!shapes::padSteps(cur.seq, kCuckooSteps))
+			return;
+		endHolds();
+		float v = 1.f;
+		if (n > 0)
+			v = clamp((float) (played - 1) / (float) (cur.seq.count - 1) - cv(LENGTH_INPUT) / 10.f, 0.f, 1.f);
+		setLength(v);
+		sequenceReplaced(false);
 	}
 
 	// Each sample: a press or trigger on Cuckoo since the last look. Only while
@@ -2563,9 +2587,13 @@ struct MockingbirdWidget : ModuleWidget {
 		for (const shapes::QuantizeScale& sc : shapes::kScales)
 			scaleNames.push_back(sc.name);
 #ifndef METAMODULE
-		// An attached Cuckoo's SCALE and ROOT stand in for these
-		if (dynamic_cast<Cuckoo*>(module->leftExpander.module))
-			menu->addChild(createMenuLabel("Quantize output and root: set by Cuckoo"));
+		// An attached Cuckoo's SCALE and ROOT set these, and they stay when it goes
+		if (dynamic_cast<Cuckoo*>(module->leftExpander.module)) {
+			int sc = clamp(module->quantizeScale, 0, shapes::kNumScales - 1);
+			std::string q = sc == 0 ? std::string(shapes::kScales[0].name)
+				: std::string(shapes::kRootNames[clamp(module->quantizeRoot, 0, 11)]) + " " + shapes::kScales[sc].name;
+			menu->addChild(createMenuLabel("Quantize output: " + q + ", set by Cuckoo"));
+		}
 		else {
 #endif
 		menu->addChild(createIndexSubmenuItem("Quantize output", scaleNames,
