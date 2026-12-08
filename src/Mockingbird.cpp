@@ -998,7 +998,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	void takeCuckoo() {
 		if (!cuckoo || leftExpander.module != cuckoo)
 			return;
-		uint32_t r = cuckoo->requests.load(std::memory_order_relaxed);
+		uint32_t r = cuckoo->requests.load(std::memory_order_acquire);
 		if (r == cuckooSeen)
 			return;
 		cuckooSeen = r;
@@ -1006,7 +1006,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		if (recording || analysing || cur.seq.empty())
 			return;
 		double lo, hi;
-		shapes::cuckooWindow(cuckoo->params[Cuckoo::RANGE_PARAM].getValue(), cuckoo->params[Cuckoo::BASE_PARAM].getValue(),
+		shapes::cuckooWindow(cuckoo->rangePos.load(std::memory_order_relaxed), cuckoo->basePos.load(std::memory_order_relaxed),
 			editLo(), editHi(), lo, hi);
 		// Every step gets a new value; LENGTH stays where it is
 		endHolds();

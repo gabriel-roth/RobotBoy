@@ -17,8 +17,10 @@
   <g inkscape:label="components" inkscape:groupmode="layer" id="components" style="display:none">
     <circle id="RANDOM_PARAM#VCVBezel" cx="7.89" cy="19.6" r="2" fill="#ff0000"/>
     <circle id="RANDOM_INPUT#PJ301MPort" cx="18.295" cy="19.6" r="2" fill="#00ff00"/>
-    <circle id="RANGE_PARAM#RoundBlackKnob" cx="12.7" cy="36.615" r="2" fill="#ff0000"/>
-    <circle id="BASE_PARAM#RoundBlackKnob" cx="12.7" cy="54.415" r="2" fill="#ff0000"/>
+    <circle id="RANGE_PARAM#RoundBlackKnob" cx="7.89" cy="36.615" r="2" fill="#ff0000"/>
+    <circle id="RANGE_INPUT#PJ301MPort" cx="18.295" cy="36.615" r="2" fill="#00ff00"/>
+    <circle id="BASE_PARAM#RoundBlackKnob" cx="7.89" cy="54.415" r="2" fill="#ff0000"/>
+    <circle id="BASE_INPUT#PJ301MPort" cx="18.295" cy="54.415" r="2" fill="#00ff00"/>
     <rect id="SCALE_DISPLAY#Widget" x="3.09" y="68.661" width="19.22" height="6.0" fill="#ffff00"/>
     <circle id="SCALE_PARAM#RoundBlackKnob" cx="7.89" cy="89.107" r="2" fill="#ff0000"/>
     <circle id="SCALE_INPUT#PJ301MPort" cx="18.295" cy="89.107" r="2" fill="#00ff00"/>

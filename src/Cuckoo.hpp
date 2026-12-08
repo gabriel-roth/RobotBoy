@@ -5,8 +5,9 @@
 #include <atomic>
 
 // Cuckoo: on Mockingbird's left, a button and trigger that give Mockingbird a
-// new random value on every step, LENGTH left alone. RANGE sets how far the values spread
-// inside Mockingbird's Range; BASE sets the lowest value. SCALE and ROOT (with
+// new random value on every step, LENGTH left alone. RANGE sets how far the
+// values spread inside Mockingbird's Range; BASE sets the lowest value (both
+// with CV). SCALE and ROOT (with
 // CV) set Mockingbird's output quantizer settings while Cuckoo is attached;
 // they stay once it goes. Attaching fills a sequence of fewer than 16 steps
 // with 0 V steps. Mockingbird does the work (Mockingbird.cpp): it looks for
@@ -24,6 +25,8 @@ struct Cuckoo : Module {
 	};
 	enum InputId {
 		RANDOM_INPUT,
+		RANGE_INPUT,
+		BASE_INPUT,
 		SCALE_INPUT,
 		ROOT_INPUT,
 		INPUTS_LEN
@@ -47,6 +50,9 @@ struct Cuckoo : Module {
 	// (a shapes::kScales index, 0 Off; a semitone above C)
 	std::atomic<int> scale{0};
 	std::atomic<int> root{0};
+	// Cuckoo to Mockingbird: RANGE and BASE plus CV / 10 (0-10 V the whole
+	// travel), 0..1, written before each request
+	std::atomic<float> rangePos{0.25f}, basePos{0.5f};
 
 	dsp::BooleanTrigger button;
 	dsp::SchmittTrigger trigger;
@@ -112,6 +118,8 @@ struct Cuckoo : Module {
 		configSwitch(SCALE_PARAM, 0.f, shapes::kNumScales - 1, 0.f, "Scale", scales);
 		configSwitch(ROOT_PARAM, 0.f, 11.f, 0.f, "Root", std::vector<std::string>(shapes::kRootNames, shapes::kRootNames + 12));
 		configInput(RANDOM_INPUT, "Random sequence trigger");
+		configInput(RANGE_INPUT, "Range CV");
+		configInput(BASE_INPUT, "Base CV");
 		configInput(SCALE_INPUT, "Scale CV (0-10 V spans the list)");
 		configInput(ROOT_INPUT, "Root CV (1 V/octave)");
 		updateScale();
@@ -133,6 +141,13 @@ struct Cuckoo : Module {
 		root.store(((r % 12) + 12) % 12, std::memory_order_relaxed);
 	}
 
+	float position(int param, int input) {
+		float v = params[param].getValue();
+		if (inputs[input].isConnected())
+			v += inputs[input].getVoltage() / 10.f;
+		return clamp(v, 0.f, 1.f);
+	}
+
 	void process(const ProcessArgs& args) override {
 		int beat = heartbeat.load(std::memory_order_relaxed);
 		if (beat != seenBeat) {
@@ -142,10 +157,12 @@ struct Cuckoo : Module {
 		else if (staleSamples < 4096)
 			staleSamples++;
 
+		rangePos.store(position(RANGE_PARAM, RANGE_INPUT), std::memory_order_relaxed);
+		basePos.store(position(BASE_PARAM, BASE_INPUT), std::memory_order_relaxed);
 		bool pressed = button.process(params[RANDOM_PARAM].getValue() > 0.5f);
 		bool triggered = trigger.process(inputs[RANDOM_INPUT].getVoltage(), 0.1f, 1.f);
 		if (pressed || triggered)
-			requests.fetch_add(1, std::memory_order_relaxed);
+			requests.fetch_add(1, std::memory_order_release);
 
 		uint32_t m = made.load(std::memory_order_relaxed);
 		if (m != seenMade) {

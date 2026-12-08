@@ -57,8 +57,10 @@ struct CuckooWidget : ModuleWidget {
 		using C = Cuckoo;
 		addParam(createLightParamCentered<VCVLightBezel<WhiteLight>>(mm2px(Vec(7.89, 19.6)), module, C::RANDOM_PARAM, C::RANDOM_LIGHT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 19.6)), module, C::RANDOM_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(12.7, 36.615)), module, C::RANGE_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(12.7, 54.415)), module, C::BASE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(7.89, 36.615)), module, C::RANGE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 36.615)), module, C::RANGE_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(7.89, 54.415)), module, C::BASE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 54.415)), module, C::BASE_INPUT));
 
 		ScaleReadout* readout = createWidget<ScaleReadout>(mm2px(Vec(3.09, 68.661)));
 		readout->box.size = mm2px(Vec(19.22, 6.0));

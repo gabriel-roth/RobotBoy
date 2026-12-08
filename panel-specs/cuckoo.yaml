@@ -11,7 +11,7 @@
 #    RANDOM label, then the bezel and its trigger jack side by side; RANGE; BASE.
 #  - Blue plate (Mockingbird's PLAY blue, #61737e) takes the rest (gaps 4.446): the scale readout,
 #    SCALE, ROOT. Readout black with square corners (inside a plate), 6.0 tall.
-#  - Side by side rows (RANDOM, SCALE, ROOT): knob or bezel at 7.89, jack at 18.295: three equal
+#  - Side by side rows (all five: RANDOM, RANGE, BASE, SCALE, ROOT): knob or bezel at 7.89, jack at 18.295: three equal
 #    gaps of 1.59 across the 22.4 plate for a RoundBlackKnob and a jack. The readout spans the same
 #    width (the knob's left edge to the jack's right edge).
 # Regenerate: ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/cuckoo.yaml --out res/Cuckoo.svg
@@ -31,9 +31,11 @@ elements:
   - {name: RANDOM_PARAM, widget: VCVBezel, x: 7.89, y: 19.6}
   - {name: RANDOM_INPUT, x: 18.295, y: 19.6}
   - {text: RANGE, x: 12.7, y: 29.615}
-  - {name: RANGE_PARAM, x: 12.7, y: 36.615}
+  - {name: RANGE_PARAM, x: 7.89, y: 36.615}
+  - {name: RANGE_INPUT, x: 18.295, y: 36.615}
   - {text: BASE, x: 12.7, y: 47.415}
-  - {name: BASE_PARAM, x: 12.7, y: 54.415}
+  - {name: BASE_PARAM, x: 7.89, y: 54.415}
+  - {name: BASE_INPUT, x: 18.295, y: 54.415}
   - {name: SCALE_DISPLAY, kind: widget, rect: {x: 3.09, y: 68.661, w: 19.22, h: 6.0}}
   - {text: SCALE, x: 12.7, y: 82.107}
   - {name: SCALE_PARAM, x: 7.89, y: 89.107}
