@@ -1,15 +1,15 @@
 # Cuckoo (left expander for Mockingbird: a random sequence, and Mockingbird's output quantizer). 5 HP.
 # Layout from local/panel-rounds/cuckoo-round5..9 (round 9 card 02, 2026-12-08), then the title moved
 # to the bottom and the plates up by 5.4.
-#  - Plates from 6.6 (level with Mockingbird's title ink top) to 117.6, 2.0 apart. Knobs all
+#  - Plates from 6.6 (level with Mockingbird's title ink top) to 116.476, 2.0 apart. Knobs all
 #    RoundBlackKnob; labels 7.0 above their row's centre.
-#  - Title: horizontal, size 3.4, tracking 0.4, at the bottom: baseline 123.0 puts its ink 120.62..123.0
-#    (measured), level with the bottom of Mockingbird's EDIT plate, clear of the bottom-right screw
-#    (from 123.42). Plate top 6.6 is level with Mockingbird's title ink top (measured).
+#  - Title: horizontal, size 5.005, tracking 0.4, x 12.9 (measured): ink 1.5..23.9, the plates' width, and
+#    119.496..123.0, 3.02 below the blue plate. Its bottom is level with the bottom of Mockingbird's
+#    EDIT plate, clear of the bottom-right screw (from 123.42). Plate top 6.6 is level with Mockingbird's title ink top (measured).
 #  - Two screws, top-left and bottom-right (the widget places them).
 #  - Plum plate (Mockingbird's RECORD color, #713957 at 65%), gaps 3.0 (edges and between groups):
 #    RANDOM label, then the bezel and its trigger jack side by side; RANGE; BASE.
-#  - Blue plate (Mockingbird's PLAY blue, #61737e) takes the rest (gaps 4.446): the scale readout,
+#  - Blue plate (Mockingbird's PLAY blue, #61737e) takes the rest (gaps 4.165): the scale readout,
 #    SCALE, ROOT. Readout black with square corners (inside a plate), 6.0 tall.
 #  - Side by side rows (all five: RANDOM, RANGE, BASE, SCALE, ROOT): knob or bezel at 7.89, jack at 18.295: three equal
 #    gaps of 1.59 across the 22.4 plate for a RoundBlackKnob and a jack. The readout spans the same
@@ -20,12 +20,12 @@ slug: Cuckoo
 name: CUCKOO
 hp: 5
 theme: {title_color: "#e8e8e8"}
-title: {size: 3.4, tracking: 0.4, y: 123.0}
+title: {size: 5.005, tracking: 0.4, y: 123.0, x: 12.9}
 screw_corners: [top-left, bottom-right]
 zones:
   - {x: 1.5, y: 6.6, w: 22.4, h: 55.615, rx: 2, fill: '#713957', opacity: 0.65}
-  - {x: 1.5, y: 64.215, w: 22.4, h: 53.385, rx: 2, fill: '#61737e', opacity: 1.0}
-  - {x: 3.09, y: 68.661, w: 19.22, h: 6.0, rx: 0, fill: '#0c0e10', opacity: 1.0}
+  - {x: 1.5, y: 64.215, w: 22.4, h: 52.261, rx: 2, fill: '#61737e', opacity: 1.0}
+  - {x: 3.09, y: 68.38, w: 19.22, h: 6.0, rx: 0, fill: '#0c0e10', opacity: 1.0}
 elements:
   - {text: RANDOM, x: 12.7, y: 12.6}
   - {name: RANDOM_PARAM, widget: VCVBezel, x: 7.89, y: 19.6}
@@ -36,10 +36,10 @@ elements:
   - {text: BASE, x: 12.7, y: 47.415}
   - {name: BASE_PARAM, x: 7.89, y: 54.415}
   - {name: BASE_INPUT, x: 18.295, y: 54.415}
-  - {name: SCALE_DISPLAY, kind: widget, rect: {x: 3.09, y: 68.661, w: 19.22, h: 6.0}}
-  - {text: SCALE, x: 12.7, y: 82.107}
-  - {name: SCALE_PARAM, x: 7.89, y: 89.107}
-  - {name: SCALE_INPUT, x: 18.295, y: 89.107}
-  - {text: ROOT, x: 12.7, y: 101.354}
-  - {name: ROOT_PARAM, x: 7.89, y: 108.354}
-  - {name: ROOT_INPUT, x: 18.295, y: 108.354}
+  - {name: SCALE_DISPLAY, kind: widget, rect: {x: 3.09, y: 68.38, w: 19.22, h: 6.0}}
+  - {text: SCALE, x: 12.7, y: 81.545}
+  - {name: SCALE_PARAM, x: 7.89, y: 88.545}
+  - {name: SCALE_INPUT, x: 18.295, y: 88.545}
+  - {text: ROOT, x: 12.7, y: 100.511}
+  - {name: ROOT_PARAM, x: 7.89, y: 107.511}
+  - {name: ROOT_INPUT, x: 18.295, y: 107.511}

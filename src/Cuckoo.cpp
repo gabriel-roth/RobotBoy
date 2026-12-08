@@ -62,14 +62,14 @@ struct CuckooWidget : ModuleWidget {
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(7.89, 54.415)), module, C::BASE_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 54.415)), module, C::BASE_INPUT));
 
-		ScaleReadout* readout = createWidget<ScaleReadout>(mm2px(Vec(3.09, 68.661)));
+		ScaleReadout* readout = createWidget<ScaleReadout>(mm2px(Vec(3.09, 68.38)));
 		readout->box.size = mm2px(Vec(19.22, 6.0));
 		readout->module = module;
 		addChild(readout);
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(7.89, 89.107)), module, C::SCALE_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 89.107)), module, C::SCALE_INPUT));
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(7.89, 108.354)), module, C::ROOT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 108.354)), module, C::ROOT_INPUT));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(7.89, 88.545)), module, C::SCALE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 88.545)), module, C::SCALE_INPUT));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(7.89, 107.511)), module, C::ROOT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 107.511)), module, C::ROOT_INPUT));
 	}
 };
 
