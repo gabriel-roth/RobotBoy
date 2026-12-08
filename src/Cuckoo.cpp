@@ -49,26 +49,25 @@ struct CuckooWidget : ModuleWidget {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Cuckoo.svg")));
 
+		// Two screws, diagonally opposite
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
-		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
 		// Positions match panel-specs/cuckoo.yaml
 		using C = Cuckoo;
-		addParam(createLightParamCentered<VCVLightBezel<WhiteLight>>(mm2px(Vec(7.89, 25.0)), module, C::RANDOM_PARAM, C::RANDOM_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 25.0)), module, C::RANDOM_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(12.7, 42.015)), module, C::RANGE_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(12.7, 59.815)), module, C::BASE_PARAM));
+		addParam(createLightParamCentered<VCVLightBezel<WhiteLight>>(mm2px(Vec(7.89, 19.6)), module, C::RANDOM_PARAM, C::RANDOM_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 19.6)), module, C::RANDOM_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(12.7, 36.615)), module, C::RANGE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(12.7, 54.415)), module, C::BASE_PARAM));
 
-		ScaleReadout* readout = createWidget<ScaleReadout>(mm2px(Vec(3.09, 74.061)));
+		ScaleReadout* readout = createWidget<ScaleReadout>(mm2px(Vec(3.09, 68.661)));
 		readout->box.size = mm2px(Vec(19.22, 6.0));
 		readout->module = module;
 		addChild(readout);
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(7.89, 94.507)), module, C::SCALE_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 94.507)), module, C::SCALE_INPUT));
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(7.89, 113.754)), module, C::ROOT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 113.754)), module, C::ROOT_INPUT));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(7.89, 89.107)), module, C::SCALE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 89.107)), module, C::SCALE_INPUT));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(7.89, 108.354)), module, C::ROOT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 108.354)), module, C::ROOT_INPUT));
 	}
 };
 
