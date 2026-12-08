@@ -1,10 +1,11 @@
 # Cuckoo (left expander for Mockingbird: a new random sequence). 4 HP.
 # Layout from local/panel-rounds/cuckoo-round1..4 (round 4 card 02, 2026-12-08).
-#  - Title: CUCKOO in the title font (size 8.5, tracking 2.14; 7.66 in round 4), rotated to read upward, baked as a
+#  - Title: CUCKOO in the title font (size 9.26, tracking 2.33), rotated to read upward, baked as a
 #    glyph (glyphs/cuckoo/make_title.py; panelgen can't rotate text). The glyph's viewBox is centred
-#    on its measured ink, so x 10.16 centres the ink on the panel; y 31.5 centres it between the
-#    screws' keep-out (5.0) and the plate top (58.0). The text title is hidden: a 0.3 mm title in
-#    the background color at the bottom edge, between the screws.
+#    on its measured ink (49.39 x 6.48), scaled 1.0002 so the ink runs 6.60..56.00: the C's back
+#    level with the bottom of Mockingbird's display, the last O's far side level with the top of
+#    Mockingbird's title ink. Ink 1.0 in from the right edge (x 12.84..19.32). The text title is
+#    hidden: a 0.3 mm title in the background color at the bottom edge, between the screws.
 #  - One plum plate (Mockingbird's RECORD color, #713957 at 65%) from 58.0 to 123.0: its top level
 #    with Mockingbird's RECORD (IN/TRIGGER) plate, its bottom with the EDIT (SELECT/EDIT) plate.
 #    Three groups (bezel top to jack bottom 17.6; RANGE and BASE label cap top to knob bottom
@@ -28,4 +29,4 @@ elements:
   - {text: BASE, x: 10.16, y: 106.75}
   - {name: BASE_PARAM, x: 10.16, y: 113.75}
 glyphs:
-  - {src: glyphs/cuckoo/title-up.svg, at: [10.16, 31.5]}
+  - {src: glyphs/cuckoo/title-up.svg, at: [16.079, 31.3], scale: 1.0002}
