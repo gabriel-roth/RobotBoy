@@ -4,7 +4,7 @@
 
 **Mockingbird** is a step recorder for [VCV Rack](https://vcvrack.com) and 4ms MetaModule: record a stepped CV source, such as output from another sequencer or a random voltage generator, and it becomes editable and saveable. Capture something you like, tweak something that’s not quite working, and build a library of found sequences.
 
-**Chick** is an expander that gives you knob or CV control of each step of your sequence.
+**Chick** is an expander that gives you knob or CV control of each step of your sequence. **Cuckoo** is an expander that fills the sequence with random values and sets the output quantizer (VCV Rack only).
 
 <img src="screenshots/Mockingbird.png" alt="Mockingbird module" height="500">
 
@@ -67,7 +67,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 - **RECORD:** the button or a gate starts recording a new sequence, up to 256 steps, replacing the current one; press again to stop (see [**Settings**](#settings)).
 - **SEQUENCE:**
     - **SAVE** (the center button)**:** saves the steps up to LENGTH, with their timing and triggers, to the current folder. Direction, TEMPO, and settings are not saved. (If a file already holds the same steps, nothing is written.)
-    - **‹ ›:** load the previous or next file in the current folder.
+    - **‹ ›:** load the previous or next file in the current folder. After you change a loaded sequence, **‹** goes back to its saved version.
     - **Red button:** two presses delete the saved file that matches the current sequence. The sequence itself stays in the live sequencer. (On MetaModule, which can't delete files, the file is emptied instead: it leaves the list but stays on the card until you delete it from a computer.)
 
 ### PLAY
@@ -121,6 +121,28 @@ Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#s
 Chick's context menu has one setting, **Edit knob range**: the span of its EDIT knobs in Continuous and Chromatic, **Follow Mockingbird** (Mockingbird's **Range**, the default) or ±0.5 V to ±10 V. ±0.5 V covers one octave.
 
 ---
+<a id="cuckoo"> </a>
+## Cuckoo
+
+**Cuckoo** is an expander that writes random values into Mockingbird's sequence and sets its output quantizer. Place it directly to Mockingbird's left to connect. VCV Rack only.
+
+<img src="screenshots/Cuckoo.png" alt="Cuckoo module" height="500">
+
+When Cuckoo connects to a sequence of fewer than 16 steps, Mockingbird adds 0 V steps to make 16 and sets LENGTH so the same steps keep playing.
+
+- **RANDOM:** the button or a trigger gives every step a new random value. Step timing, step triggers and LENGTH stay as they are. The button flashes for each new sequence. Ignored while Mockingbird is recording.
+- **RANGE:** the span of the random values, from 0 V up to the whole of Mockingbird's **Range** setting (default 25%).
+- **BASE:** the lowest random value, from the bottom of Mockingbird's **Range** up to one RANGE below its top (default 50%).
+- **CV** (beside RANGE and BASE)**:** added to the knob; 0-10 V covers its whole travel.
+- **Display:** the quantizer's root and scale, such as C# MAJOR. Dimmed when Cuckoo isn't connected.
+- **SCALE:** sets Mockingbird's **Quantize output**. CV is added to the knob; 0-10 V steps through the whole list.
+- **ROOT:** sets Mockingbird's **Quantizer root**. CV is added to the knob at 1 V/octave (1/12 V per semitone), wrapping around the octave.
+
+The random values follow Mockingbird's **Edit mode**: any voltage in Continuous, semitones in Chromatic, and values already in the sequence in Matching. Ctrl+Z undoes a random sequence.
+
+While Cuckoo is connected, SCALE and ROOT replace Mockingbird's **Quantize output** and **Quantizer root** menu items. When you disconnect it, Mockingbird keeps the last setting, and the menu items return.
+
+---
 <a id="settings"> </a>
 ## Settings
 
@@ -155,6 +177,8 @@ Chick's context menu has one setting, **Edit knob range**: the span of its EDIT 
 
 - **Quantize output:** moves OUT to the nearest note of a scale: Chromatic, the seven modes, Harmonic and Melodic minor, three pentatonics, Blues or Whole tone (default Off). A note exactly between two scale notes goes up. The sequence keeps its own values, so the display doesn't change.
 - **Quantizer root:** the scale's root note, C to B (default C).
+
+  While a Cuckoo is connected, its SCALE and ROOT set these two (see [**Cuckoo**](#cuckoo)).
 - **Idle output:** what OUT holds after a one-shot pass: **0 V** (default), **Last value**, or **First value**.
 
 **DISPLAY**
