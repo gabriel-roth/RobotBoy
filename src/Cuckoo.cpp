@@ -14,10 +14,10 @@ struct CuckooWidget : ModuleWidget {
 
 		// Positions match panel-specs/cuckoo.yaml
 		using C = Cuckoo;
-		addParam(createLightParamCentered<VCVLightBezel<WhiteLight>>(mm2px(Vec(10.16, 61.2)), module, C::NEW_PARAM, C::NEW_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(10.16, 71.2)), module, C::NEW_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(10.16, 91.2)), module, C::RANGE_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(10.16, 112.0)), module, C::BASE_PARAM));
+		addParam(createLightParamCentered<VCVLightBezel<WhiteLight>>(mm2px(Vec(10.16, 66.05)), module, C::NEW_PARAM, C::NEW_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(10.16, 76.05)), module, C::NEW_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(10.16, 94.5)), module, C::RANGE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(10.16, 113.75)), module, C::BASE_PARAM));
 	}
 };
 

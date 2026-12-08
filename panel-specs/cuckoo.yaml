@@ -1,12 +1,14 @@
 # Cuckoo (left expander for Mockingbird: a new random sequence). 4 HP.
 # Layout from local/panel-rounds/cuckoo-round1..4 (round 4 card 02, 2026-12-08).
-#  - Title: CUCKOO in the title font (size 7.66, tracking 1.93), rotated to read upward, baked as a
+#  - Title: CUCKOO in the title font (size 8.5, tracking 2.14; 7.66 in round 4), rotated to read upward, baked as a
 #    glyph (glyphs/cuckoo/make_title.py; panelgen can't rotate text). The glyph's viewBox is centred
-#    on its measured ink, so x 10.16 centres the ink on the panel; y 29.2 centres it between the
-#    screws' keep-out (5.0) and the plate top (53.4). The text title is hidden: a 0.3 mm title in
+#    on its measured ink, so x 10.16 centres the ink on the panel; y 31.5 centres it between the
+#    screws' keep-out (5.0) and the plate top (58.0). The text title is hidden: a 0.3 mm title in
 #    the background color at the bottom edge, between the screws.
-#  - One plum plate (Mockingbird's RECORD color, #713957 at 65%) from 53.4 to 121: 4.2 from its
-#    edges to the nearest control (bezel top, BASE knob bottom), 6.0 between groups.
+#  - One plum plate (Mockingbird's RECORD color, #713957 at 65%) from 58.0 to 123.0: its top level
+#    with Mockingbird's RECORD (IN/TRIGGER) plate, its bottom with the EDIT (SELECT/EDIT) plate.
+#    Three groups (bezel top to jack bottom 17.6; RANGE and BASE label cap top to knob bottom
+#    14.8 each) with four equal gaps of 4.45, edges included.
 #  - NEW: lit bezel, no label; its trigger jack 10.0 under it (no label). RANGE and BASE knobs,
 #    labels 7.0 above their centres.
 # Regenerate: ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/cuckoo.yaml --out res/Cuckoo.svg
@@ -17,13 +19,13 @@ hp: 4
 theme: {title_color: "#3d3d3d"}
 title: {size: 0.3, x: 10.16, y: 127.8}   # hidden: background color, bottom edge
 zones:
-  - {x: 1.5, y: 53.4, w: 17.32, h: 67.6, rx: 2, fill: '#713957', opacity: 0.65}
+  - {x: 1.5, y: 58.0, w: 17.32, h: 65.0, rx: 2, fill: '#713957', opacity: 0.65}
 elements:
-  - {name: NEW_PARAM, widget: VCVBezel, x: 10.16, y: 61.2}
-  - {name: NEW_INPUT, x: 10.16, y: 71.2}
-  - {text: RANGE, x: 10.16, y: 84.2}
-  - {name: RANGE_PARAM, x: 10.16, y: 91.2}
-  - {text: BASE, x: 10.16, y: 105.0}
-  - {name: BASE_PARAM, x: 10.16, y: 112.0}
+  - {name: NEW_PARAM, widget: VCVBezel, x: 10.16, y: 66.05}
+  - {name: NEW_INPUT, x: 10.16, y: 76.05}
+  - {text: RANGE, x: 10.16, y: 87.5}
+  - {name: RANGE_PARAM, x: 10.16, y: 94.5}
+  - {text: BASE, x: 10.16, y: 106.75}
+  - {name: BASE_PARAM, x: 10.16, y: 113.75}
 glyphs:
-  - {src: glyphs/cuckoo/title-up.svg, at: [10.16, 29.2]}
+  - {src: glyphs/cuckoo/title-up.svg, at: [10.16, 31.5]}
