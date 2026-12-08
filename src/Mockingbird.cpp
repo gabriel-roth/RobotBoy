@@ -1,9 +1,7 @@
 #include "plugin.hpp"
 #include "FolderAccess.hpp"
 #include "MockingbirdChick.hpp"
-#ifndef METAMODULE
 #include "Cuckoo.hpp"
-#endif
 #include "MockingbirdDisplay.hpp"
 #include "shapes/ScaleQuantizer.hpp"
 #include "shapes/OneShot.hpp"
@@ -287,11 +285,9 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	EditCursor mainCursor;
 	EditCursor chickCursors[chick::kCursors];
 	MockingbirdChick* chicks[chick::kMaxChicks] = {};
-#ifndef METAMODULE
 	// The Cuckoo on the left, and its request count as last seen
 	Cuckoo* cuckoo = nullptr;
 	uint32_t cuckooSeen = 0;
-#endif
 	// The quantizer OUT uses, each control block: Cuckoo's SCALE and ROOT while
 	// one is attached, else the menu settings
 	int chickCount = 0;
@@ -795,10 +791,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		}
 		handOff();
 		handOffLive();
-#ifndef METAMODULE
 		// Before playback, so a Cuckoo trigger that comes with a clock plays the new step
 		takeCuckoo();
-#endif
 
 		if (cur.seq.count != lengthCount)
 			updateLength();
@@ -875,9 +869,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		if (++controlCount >= kControlBlock) {
 			controlCount = 0;
 			linkChicks();
-#ifndef METAMODULE
 			linkCuckoo();
-#endif
 			updateLength();
 			// ADD does nothing while recording: the recording replaces the sequence
 			if (doubleButton.process(button(DOUBLE_PARAM)) && !busy)
@@ -952,7 +944,6 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		sequenceReplaced(false);
 	}
 
-#ifndef METAMODULE
 	// The Cuckoo on the left, told the Range each control block so it knows
 	// it's attached. Its SCALE and ROOT are written into the quantize
 	// settings, which keep them once it goes. A new Cuckoo's earlier requests
@@ -1014,7 +1005,6 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		sequenceReplaced(false);
 		cuckoo->made.fetch_add(1, std::memory_order_relaxed);
 	}
-#endif
 
 	void postStatus(StatusCode code, int loop = 0, int swingPct = 50) {
 		statusCode.store((int) code, std::memory_order_relaxed);
@@ -2586,7 +2576,6 @@ struct MockingbirdWidget : ModuleWidget {
 		std::vector<std::string> scaleNames;
 		for (const shapes::QuantizeScale& sc : shapes::kScales)
 			scaleNames.push_back(sc.name);
-#ifndef METAMODULE
 		// An attached Cuckoo's SCALE and ROOT set these, and they stay when it goes
 		if (dynamic_cast<Cuckoo*>(module->leftExpander.module)) {
 			int sc = clamp(module->quantizeScale, 0, shapes::kNumScales - 1);
@@ -2595,20 +2584,17 @@ struct MockingbirdWidget : ModuleWidget {
 			menu->addChild(createMenuLabel("Quantize output: " + q + ", set by Cuckoo"));
 		}
 		else {
-#endif
-		menu->addChild(createIndexSubmenuItem("Quantize output", scaleNames,
-			[=]() { return module->quantizeScale; },
-			[=](int i) {
-				withMenuUndo(module, "set quantize output", [=]() { module->quantizeScale = i; });
-			}));
-		menu->addChild(createIndexSubmenuItem("Quantizer root", std::vector<std::string>(shapes::kRootNames, shapes::kRootNames + 12),
-			[=]() { return module->quantizeRoot; },
-			[=](int i) {
-				withMenuUndo(module, "set quantizer root", [=]() { module->quantizeRoot = i; });
-			}));
-#ifndef METAMODULE
+			menu->addChild(createIndexSubmenuItem("Quantize output", scaleNames,
+				[=]() { return module->quantizeScale; },
+				[=](int i) {
+					withMenuUndo(module, "set quantize output", [=]() { module->quantizeScale = i; });
+				}));
+			menu->addChild(createIndexSubmenuItem("Quantizer root", std::vector<std::string>(shapes::kRootNames, shapes::kRootNames + 12),
+				[=]() { return module->quantizeRoot; },
+				[=](int i) {
+					withMenuUndo(module, "set quantizer root", [=]() { module->quantizeRoot = i; });
+				}));
 		}
-#endif
 		menu->addChild(createIndexSubmenuItem("Idle output", {"Last value", "First value", "0 V"},
 			[=]() { return (int) module->idleOutput; },
 			[=](int i) {

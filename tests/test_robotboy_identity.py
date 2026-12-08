@@ -6,7 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 # Modules in the VCV build that have no MetaModule port yet
-VCV_ONLY = {"Cuckoo"}
+VCV_ONLY = set()
 
 
 class RobotBoyIdentityTest(unittest.TestCase):

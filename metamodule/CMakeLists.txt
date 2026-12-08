@@ -31,7 +31,7 @@ target_sources(RobotBoy PRIVATE
     ${SRC}/src/Lucarne.cpp
     ${SRC}/src/lucarne/GrainLayout.cpp
     ${SRC}/src/lucarne/ScopeLayout.cpp
-    # Shape modulators: Skylark, Weaver, Lyrebird, Mockingbird (+ Chick)
+    # Shape modulators: Skylark, Weaver, Lyrebird, Mockingbird (+ Chick, Cuckoo)
     ${SRC}/src/ShapeGenerator.cpp
     ${SRC}/src/Skylark.cpp
     ${SRC}/src/Weaver.cpp
@@ -39,6 +39,7 @@ target_sources(RobotBoy PRIVATE
     ${SRC}/src/Mockingbird.cpp
     ${SRC}/src/MockingbirdDisplay.cpp
     ${SRC}/src/MockingbirdChick.cpp
+    ${SRC}/src/Cuckoo.cpp
     ${SRC}/src/shapes/Recipes.cpp
     ${SRC}/src/shapes/SkylarkEngine.cpp
     ${SRC}/src/shapes/Combine.cpp

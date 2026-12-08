@@ -4,7 +4,7 @@
 
 **Mockingbird** is a step recorder for [VCV Rack](https://vcvrack.com) and 4ms MetaModule: record a stepped CV source, such as output from another sequencer or a random voltage generator, and it becomes editable and saveable. Capture something you like, tweak something that’s not quite working, and build a library of found sequences.
 
-**Chick** is an expander that gives you knob or CV control of each step of your sequence. **Cuckoo** is an expander that fills the sequence with random values and sets the output quantizer (VCV Rack only).
+**Chick** is an expander that gives you knob or CV control of each step of your sequence. **Cuckoo** is an expander that fills the sequence with random values and sets the output quantizer.
 
 <img src="screenshots/Mockingbird.png" alt="Mockingbird module" height="500">
 
@@ -124,7 +124,7 @@ Chick's context menu has one setting, **Edit knob range**: the span of its EDIT 
 <a id="cuckoo"> </a>
 ## Cuckoo
 
-**Cuckoo** is an expander that writes random values into Mockingbird's sequence and sets its output quantizer. Place it directly to Mockingbird's left to connect. VCV Rack only.
+**Cuckoo** is an expander that writes random values into Mockingbird's sequence and sets its output quantizer. Place it directly to Mockingbird's left to connect.
 
 <img src="screenshots/Cuckoo.png" alt="Cuckoo module" height="500">
 

@@ -120,8 +120,8 @@ struct Cuckoo : Module {
 		configInput(RANDOM_INPUT, "Random sequence trigger");
 		configInput(RANGE_INPUT, "Range CV");
 		configInput(BASE_INPUT, "Base CV");
-		configInput(SCALE_INPUT, "Scale CV (0-10 V spans the list)");
-		configInput(ROOT_INPUT, "Root CV (1 V/octave)");
+		configInput(SCALE_INPUT, "Scale CV");
+		configInput(ROOT_INPUT, "Root CV");
 		updateScale();
 	}
 

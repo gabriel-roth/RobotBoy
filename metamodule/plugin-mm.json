@@ -2,7 +2,7 @@
   "MetaModuleBrandName": "Robot Boy",
   "MetaModuleBrandSlug": "RobotBoy",
   "MetaModulePluginMaintainer": "Gabriel Roth",
-  "MetaModuleDescription": "Combined plugin: Loooop and Löp loopers, MF-20, Onbetap, and Vespid filters, Particules granular texture synth, Ondes wavetable oscillator, Retours delay, Lucarne display expander for Particules and Retours, Skylark, Weaver and Lyrebird shape modulators, Mockingbird step recorder/sequencer with its Chick expander, and Tune tuner.",
+  "MetaModuleDescription": "Combined plugin: Loooop and Löp loopers, MF-20, Onbetap, and Vespid filters, Particules granular texture synth, Ondes wavetable oscillator, Retours delay, Lucarne display expander for Particules and Retours, Skylark, Weaver and Lyrebird shape modulators, Mockingbird step recorder/sequencer with its Chick and Cuckoo expanders, and Tune tuner.",
   "MetaModuleIncludedModules": [
     {
       "slug": "Loooop", "name": "Loooop", "displayName": "Loooop",
@@ -140,6 +140,10 @@
       },
       "order": ["Reset all Selects", "All Selects down 8", "All Selects up 8", "Ch 1", "Ch 2", "Ch 3", "Ch 4", "Ch 5", "Ch 6", "Ch 7", "Ch 8"],
       "names": { "Display 0": "Step 1", "Display 1": "Step 2", "Display 2": "Step 3", "Display 3": "Step 4", "Display 4": "Step 5", "Display 5": "Step 6", "Display 6": "Step 7", "Display 7": "Step 8" } },
+    { "slug": "Cuckoo", "name": "Cuckoo", "displayName": "Cuckoo",
+      "order": ["Random sequence", "Random sequence trigger In", "Range", "Range CV In", "Base", "Base CV In",
+                "Display 0", "Scale", "Scale CV In", "Root", "Root CV In"],
+      "names": { "Display 0": "Display" } },
     { "slug": "Tune", "name": "Tune", "displayName": "Tune",
       "names": { "Display 0": "Readout", "Display 1": "Scope" } }
 
