@@ -290,8 +290,11 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	uint32_t cuckooSeen = 0;
 	// For the menu: a Cuckoo is attached
 	std::atomic<bool> cuckooLinked{false};
-	// The module right of the last Chick (right of Mockingbird with none)
-	Module* chainEnd = nullptr;
+	// The modules to the right in order: the Chicks, and one Cuckoo among
+	// or after them, which passes the chain on
+	Module* chain[chick::kMaxChicks + 1] = {};
+	int chainLen = 0;
+	Cuckoo* chainCuckoo = nullptr;
 	// The quantizer OUT uses, each control block: Cuckoo's SCALE and ROOT while
 	// one is attached, else the menu settings
 	int chickCount = 0;
@@ -948,15 +951,14 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		sequenceReplaced(false);
 	}
 
-	// The Cuckoo on the left, else the one at the right end of the Chicks
-	// (straight on the right with none), told the Range each control block so
-	// it knows it's attached. Its SCALE and ROOT are written into the quantize
+	// The Cuckoo on the left, else the one on the right among or after the
+	// Chicks, told the Range each control block so it knows it's attached. Its SCALE and ROOT are written into the quantize
 	// settings, which keep them once it goes. A new Cuckoo's earlier requests
 	// don't count, and it fills a short sequence up to kCuckooSteps.
 	void linkCuckoo() {
 		Cuckoo* c = dynamic_cast<Cuckoo*>(leftExpander.module);
 		if (!c)
-			c = dynamic_cast<Cuckoo*>(chainEnd);
+			c = chainCuckoo;
 		cuckooLinked.store(c != nullptr, std::memory_order_relaxed);
 		if (c != cuckoo) {
 			cuckoo = c;
@@ -999,12 +1001,14 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		if (leftExpander.module == cuckoo)
 			return true;
 		Module* m = rightExpander.module;
-		for (int k = 0; k < chickCount; k++) {
-			if (m != chicks[k])
+		for (int i = 0; i < chainLen; i++) {
+			if (m != chain[i])
 				return false;
-			m = chicks[k]->rightExpander.module;
+			if (m == cuckoo)
+				return true;
+			m = chain[i]->rightExpander.module;
 		}
-		return m == cuckoo;
+		return false;
 	}
 
 	// Each sample: a press or trigger on Cuckoo since the last look. Only while
@@ -1413,19 +1417,31 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 #endif
 	}
 
-	// The Chicks to the right, each told its place and the sequence's length.
-	// Every control block, recording or not, so they know they're attached.
+	// The Chicks to the right, each told its place and the sequence's length,
+	// and one Cuckoo among or after them, which the chain runs through. Every
+	// control block, recording or not, so they know they're attached.
 	void linkChicks() {
 		chickCount = 0;
+		chainLen = 0;
+		chainCuckoo = nullptr;
+		for (int k = 0; k < chick::kMaxChicks; k++)
+			chicks[k] = nullptr;
 		Module* m = rightExpander.module;
-		for (int k = 0; k < chick::kMaxChicks; k++) {
-			MockingbirdChick* c = dynamic_cast<MockingbirdChick*>(m);
-			chicks[k] = c;
-			if (!c) {
-				for (int k2 = k + 1; k2 < chick::kMaxChicks; k2++)
-					chicks[k2] = nullptr;
-				break;
+		while (m) {
+			if (!chainCuckoo) {
+				if (Cuckoo* ck = dynamic_cast<Cuckoo*>(m)) {
+					chainCuckoo = ck;
+					chain[chainLen++] = m;
+					m = m->rightExpander.module;
+					continue;
+				}
 			}
+			MockingbirdChick* c = chickCount < chick::kMaxChicks ? dynamic_cast<MockingbirdChick*>(m) : nullptr;
+			if (!c)
+				break;
+			int k = chickCount;
+			chicks[k] = c;
+			chain[chainLen++] = m;
 			c->place.store(k, std::memory_order_relaxed);
 			c->hostCount.store(cur.seq.count, std::memory_order_relaxed);
 			// As the display's playhead: none while recording
@@ -1434,7 +1450,6 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			chickCount = k + 1;
 			m = c->rightExpander.module;
 		}
-		chainEnd = m;
 	}
 
 	// A Chick channel's EDIT plus CV / 10; a patch or unpatch, or a set

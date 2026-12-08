@@ -95,7 +95,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 <a id="chick"> </a>
 ## Chick
 
-**Chick** is an expander that adds eight more edit cursors. Place up to eight Chicks directly to Mockingbird’s right, side by side, to connect.
+**Chick** is an expander that adds eight more edit cursors. Place up to eight Chicks directly to Mockingbird’s right, side by side, to connect. A Cuckoo among them doesn’t break the chain.
 
 <img src="screenshots/MockingbirdChick.png" alt="Chick module" height="500">
 
@@ -124,7 +124,7 @@ Chick's context menu has one setting, **Edit knob range**: the span of its EDIT 
 <a id="cuckoo"> </a>
 ## Cuckoo
 
-**Cuckoo** is an expander that writes random values into Mockingbird's sequence and sets its output quantizer. Place it directly to Mockingbird's left or right, or to the right of the last Chick, to connect. If there's one on each side, the one on the left connects.
+**Cuckoo** is an expander that writes random values into Mockingbird's sequence and sets its output quantizer. Place it directly to Mockingbird's left or right, or anywhere among the Chicks on its right, to connect; Chicks to its right still connect through it. If there's one on each side, the one on the left connects.
 
 <img src="screenshots/Cuckoo.png" alt="Cuckoo module" height="500">
 

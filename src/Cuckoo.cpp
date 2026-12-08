@@ -73,4 +73,8 @@ struct CuckooWidget : ModuleWidget {
 	}
 };
 
+bool isCuckoo(Module* m) {
+	return dynamic_cast<Cuckoo*>(m) != nullptr;
+}
+
 Model* modelCuckoo = createModel<Cuckoo, CuckooWidget>("Cuckoo");
