@@ -1,4 +1,4 @@
-"""Bake Cuckoo's upward CUCKOO title (title font, size 9.26, tracking 2.33) as title-up.svg. Each glyph's viewBox is centred on the
+"""Bake Cuckoo's upward CUCKOO title (title font, size 8.5, tracking 2.14) as title-up.svg. Each glyph's viewBox is centred on the
 logo's measured ink, so `at:` places the ink centre exactly (centred on the module)."""
 import os, re, subprocess, sys, tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -47,4 +47,4 @@ def write(name, size, tracking):
         f.write(f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="{cx-30} {cy-30} 60 60">'
                 f'<g transform="rotate(-90 {cx} {cy})"><path fill="#e8e8e8" d="{d}"/></g></svg>\n')
 
-write("title-up.svg", 9.26, 2.33)
+write("title-up.svg", 8.5, 2.14)
