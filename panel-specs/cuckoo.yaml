@@ -3,9 +3,10 @@
 # to the bottom and the plates up by 5.4.
 #  - Plates from 6.6 (level with Mockingbird's title ink top) to 117.6, 2.0 apart. Knobs all
 #    RoundBlackKnob; labels 7.0 above their row's centre.
-#  - Title: horizontal, size 3.4, tracking 0.4, at the bottom: baseline 122.98 puts its ink 120.6..123.0,
-#    3.0 below the plates and level with the bottom of Mockingbird's EDIT plate, clear of the
-#    bottom-right screw (from 123.42).
+#  - Title: horizontal, size 3.4, tracking 0.4, at the bottom: baseline 123.0 puts its ink 120.62..123.0
+#    (measured), level with the bottom of Mockingbird's EDIT plate, clear of the bottom-right screw
+#    (from 123.42). Plate top 6.6 is level with Mockingbird's title ink top (measured).
+#  - Two screws, top-left and bottom-right (the widget places them).
 #  - Plum plate (Mockingbird's RECORD color, #713957 at 65%), gaps 3.0 (edges and between groups):
 #    RANDOM label, then the bezel and its trigger jack side by side; RANGE; BASE.
 #  - Blue plate (Mockingbird's PLAY blue, #61737e) takes the rest (gaps 4.446): the scale readout,
@@ -19,7 +20,8 @@ slug: Cuckoo
 name: CUCKOO
 hp: 5
 theme: {title_color: "#e8e8e8"}
-title: {size: 3.4, tracking: 0.4, y: 122.98}
+title: {size: 3.4, tracking: 0.4, y: 123.0}
+screw_corners: [top-left, bottom-right]
 zones:
   - {x: 1.5, y: 6.6, w: 22.4, h: 55.615, rx: 2, fill: '#713957', opacity: 0.65}
   - {x: 1.5, y: 64.215, w: 22.4, h: 53.385, rx: 2, fill: '#61737e', opacity: 1.0}
