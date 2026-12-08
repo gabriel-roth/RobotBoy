@@ -5,7 +5,7 @@
 #include <atomic>
 
 // Cuckoo: on Mockingbird's left, a button and trigger that give Mockingbird a
-// new random sequence of LENGTH steps. RANGE sets how far the values spread
+// new random value on every step, LENGTH left alone. RANGE sets how far the values spread
 // inside Mockingbird's Range; BASE sets the lowest value. SCALE and ROOT (with
 // CV) set Mockingbird's output quantizer settings while Cuckoo is attached;
 // they stay once it goes. Attaching fills a sequence of fewer than 16 steps

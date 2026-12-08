@@ -1008,9 +1008,9 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		double lo, hi;
 		shapes::cuckooWindow(cuckoo->params[Cuckoo::RANGE_PARAM].getValue(), cuckoo->params[Cuckoo::BASE_PARAM].getValue(),
 			editLo(), editHi(), lo, hi);
+		// Every step gets a new value; LENGTH stays where it is
 		endHolds();
-		shapes::randomizeSteps(cur.seq, playLength, lo, hi, editMode(), random::u64());
-		lengthToFull();
+		shapes::randomizeSteps(cur.seq, 0, lo, hi, editMode(), random::u64());
 		sequenceReplaced(false);
 		cuckoo->made.fetch_add(1, std::memory_order_relaxed);
 	}
