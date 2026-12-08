@@ -4,7 +4,7 @@
 
 * [Mutable Instruments Beads](#beads), split into three modules plus a visualizer.
 * Three [complex modulators](#modulators).
-* A [step recorder](#mockingbird) that turns a recorded sequence into an editable sequencer (VCV Rack only).
+* A [step recorder](#mockingbird) that turns a recorded sequence into an editable sequencer.
 * A [stereo looper](#loopers) with four independent playheads, and its smaller sibling.
 * Three characterful [filter emulations](#filters).
 * And a [tuner](#tune).
@@ -43,8 +43,8 @@ Three tempo-synced modulation sources.
 
 <img src="screenshots/Mockingbird.png" alt="Mockingbird module" height="300">
 
-- **[Mockingbird](Mockingbird.md):** A step recorder: records stepped CV and plays it back as an editable step sequencer. VCV Rack only.
-- **[Chick](Mockingbird.md#chick):** An expander for Mockingbird with eight more edit cursors. VCV Rack only.
+- **[Mockingbird](Mockingbird.md):** A step recorder: records stepped CV and plays it back as an editable step sequencer.
+- **[Chick](Mockingbird.md#chick):** An expander for Mockingbird with eight more edit cursors.
 - **[Cuckoo](Mockingbird.md#cuckoo):** An expander for Mockingbird that fills the sequence with random values and sets its output quantizer.
 
 <a id="loopers"></a>
