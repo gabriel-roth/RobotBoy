@@ -46,7 +46,10 @@ static void stepping() {
 	assert(stepIndex(2, 0, 4, 1) == 3);
 	assert(stepIndex(3, 0, 4, 1) == 0);
 	assert(stepIndex(-1, 1, 4, 1) == 2);
-	assert(stepIndex(-1, 0, 4, -1) == 3);
+	// Edited: Previous goes back to the saved one, Next moves on
+	assert(stepIndex(-1, 0, 4, -1) == 0);
+	assert(stepIndex(-1, 2, 4, -1) == 2);
+	assert(stepIndex(-1, 2, 4, 1) == 3);
 	assert(stepIndex(-1, -1, 0, 1) == -1);
 }
 

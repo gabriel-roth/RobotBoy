@@ -152,11 +152,14 @@ inline bool sameSteps(const StepSequence& a, const StepSequence& b) {
 }
 
 // Where Previous / Next go from: the matching entry, else the one named
-// current, else -1 (then Next starts at the first and Previous at the last)
+// current, else -1 (then Next starts at the first and Previous at the last).
+// Previous from an edited copy of the current entry goes back to that entry.
 inline int stepIndex(int matching, int currentIndex, int n, int delta) {
 	int i = matching >= 0 ? matching : currentIndex;
 	if (n <= 0)
 		return -1;
+	if (matching < 0 && currentIndex >= 0 && currentIndex < n && delta < 0)
+		return currentIndex;
 	if (i < 0)
 		return delta > 0 ? 0 : n - 1;
 	return ((i + delta) % n + n) % n;
