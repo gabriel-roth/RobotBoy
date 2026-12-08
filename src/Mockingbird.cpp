@@ -295,6 +295,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	Module* chain[chick::kMaxChicks + 1] = {};
 	int chainLen = 0;
 	Cuckoo* chainCuckoo = nullptr;
+	// A Chick straight on the right, for the title's ampersand
+	bool chickBeside = false;
 	// The quantizer OUT uses, each control block: Cuckoo's SCALE and ROOT while
 	// one is attached, else the menu settings
 	int chickCount = 0;
@@ -1450,6 +1452,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			chickCount = k + 1;
 			m = c->rightExpander.module;
 		}
+		chickBeside = chickCount > 0 && chain[0] == chicks[0];
 	}
 
 	// A Chick channel's EDIT plus CV / 10; a patch or unpatch, or a set
@@ -2448,7 +2451,7 @@ struct MockingbirdWidget : ModuleWidget {
 		Mockingbird* m = getModule<Mockingbird>();
 		if (!m)
 			return;
-		ampersand->setVisible(m->chickCount > 0);
+		ampersand->setVisible(m->chickBeside);
 		double now = system::getTime();
 		m->serviceStatus(now);
 		m->serviceSequences();
