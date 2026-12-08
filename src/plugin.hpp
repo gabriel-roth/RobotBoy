@@ -21,6 +21,7 @@ extern Model* modelWeaver;
 extern Model* modelLyrebird;
 extern Model* modelMockingbird;
 extern Model* modelMockingbirdChick;
+extern Model* modelCuckoo;
 extern Model* modelTune;
 
 // Mockingbird's Color-blind mode (VCV), saved in Rack's settings.json

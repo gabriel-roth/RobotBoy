@@ -56,6 +56,7 @@ void init(Plugin* p) {
 	p->addModel(modelLyrebird);
 	p->addModel(modelMockingbird);
 	p->addModel(modelMockingbirdChick);
+	p->addModel(modelCuckoo);
 	p->addModel(modelTune);
 }
 

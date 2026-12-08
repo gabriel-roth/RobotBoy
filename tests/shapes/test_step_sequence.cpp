@@ -1,5 +1,6 @@
 // Mockingbird step sequence model: matching set, nudges, relative edits, rotation, note names
 #include "shapes/StepSequence.hpp"
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstdio>
@@ -303,7 +304,138 @@ static void historySeesTrigToggle() {
 	assert(!sameSequence(a, b));
 }
 
+// Cuckoo: RANGE spans the whole Range, BASE the room left above the floor
+static void cuckooWindows() {
+	double a, b;
+	cuckooWindow(0.5, 0.0, -5, 5, a, b);
+	assert(near(a, -5) && near(b, 0));
+	cuckooWindow(0.5, 1.0, -5, 5, a, b);
+	assert(near(a, 0) && near(b, 5));
+	cuckooWindow(1.0, 0.7, 0, 10, a, b);
+	assert(near(a, 0) && near(b, 10));
+	cuckooWindow(0.0, 1.0, 0, 10, a, b);
+	assert(near(a, 10) && near(b, 10));
+	cuckooWindow(0.25, 0.5, -10, 10, a, b);
+	assert(near(a, -2.5) && near(b, 2.5));
+	// Out-of-travel knobs clamp
+	cuckooWindow(2.0, -1.0, 0, 5, a, b);
+	assert(near(a, 0) && near(b, 5));
+}
+
+static StepSequence rhythmic(int n) {
+	StepSequence s;
+	s.count = n;
+	for (int i = 0; i < n; i++) {
+		s.values[i] = 3.f;
+		s.durations[i] = 0.1f * (i + 1);
+		s.trigOff[i] = i % 3 == 0;
+	}
+	s.trigRow = true;
+	s.tempoBpm = 97.0;
+	resetMatchingSet(s);
+	return s;
+}
+
+static void cuckooKeepsRhythmAndLength() {
+	StepSequence s = rhythmic(16);
+	assert(randomizeSteps(s, 6, -1.0, 1.0, EditMode::Continuous, 1234));
+	assert(s.count == 6);
+	for (int i = 0; i < 6; i++) {
+		assert(near(s.durations[i], 0.1 * (i + 1)));
+		assert(s.trigOff[i] == (i % 3 == 0));
+		assert(s.values[i] >= -1.f && s.values[i] <= 1.f);
+	}
+	assert(s.trigRow && s.tempoBpm == 97.0);
+	// Length 0 or past the end: every step
+	StepSequence t = rhythmic(5);
+	assert(randomizeSteps(t, 0, 0, 1, EditMode::Continuous, 1));
+	assert(t.count == 5);
+	assert(randomizeSteps(t, 9, 0, 1, EditMode::Continuous, 1));
+	assert(t.count == 5);
+	StepSequence e;
+	assert(!randomizeSteps(e, 4, 0, 1, EditMode::Continuous, 1));
+}
+
+static void cuckooContinuousSpreads() {
+	StepSequence s = rhythmic(256);
+	assert(randomizeSteps(s, 256, 2.0, 4.0, EditMode::Continuous, 99));
+	float lo = 10, hi = -10;
+	for (int i = 0; i < 256; i++) {
+		assert(s.values[i] >= 2.f && s.values[i] <= 4.f);
+		lo = std::min(lo, s.values[i]);
+		hi = std::max(hi, s.values[i]);
+	}
+	assert(lo < 2.1f && hi > 3.9f);
+	// The set follows the new values
+	assert(s.setCount > 100);
+	// Different seeds, different sequences; the same seed, the same one
+	StepSequence a = rhythmic(8), b = rhythmic(8), c = rhythmic(8);
+	randomizeSteps(a, 8, 0, 5, EditMode::Continuous, 1);
+	randomizeSteps(b, 8, 0, 5, EditMode::Continuous, 1);
+	randomizeSteps(c, 8, 0, 5, EditMode::Continuous, 2);
+	assert(std::memcmp(a.values, b.values, sizeof a.values) == 0);
+	assert(std::memcmp(a.values, c.values, sizeof a.values) != 0);
+	// A zero-width window: every step the base
+	StepSequence z = rhythmic(8);
+	randomizeSteps(z, 8, 1.5, 1.5, EditMode::Continuous, 5);
+	for (int i = 0; i < 8; i++)
+		assert(near(z.values[i], 1.5));
+}
+
+static void cuckooChromatic() {
+	StepSequence s = rhythmic(256);
+	assert(randomizeSteps(s, 256, 0.0, 0.25, EditMode::Chromatic, 7));
+	bool seen[4] = {};
+	for (int i = 0; i < 256; i++) {
+		double k = s.values[i] * 12.0;
+		assert(near(k, std::round(k), 1e-4));
+		assert(k > -0.01 && k < 3.01);
+		seen[(int) std::lround(k)] = true;
+	}
+	assert(seen[0] && seen[1] && seen[2] && seen[3]);
+	// No semitone inside: the one nearest the middle
+	StepSequence t = rhythmic(4);
+	randomizeSteps(t, 4, 0.01, 0.03, EditMode::Chromatic, 7);
+	for (int i = 0; i < 4; i++)
+		assert(near(t.values[i], 0));
+}
+
+static void cuckooMatching() {
+	StepSequence s = rhythmic(64);
+	s.setCount = 4;
+	s.set[0] = -2;
+	s.set[1] = 0.5f;
+	s.set[2] = 1;
+	s.set[3] = 4;
+	assert(randomizeSteps(s, 64, 0.0, 2.0, EditMode::Matching, 3));
+	bool half = false, one = false;
+	for (int i = 0; i < 64; i++) {
+		assert(s.values[i] == 0.5f || s.values[i] == 1.f);
+		half |= s.values[i] == 0.5f;
+		one |= s.values[i] == 1.f;
+	}
+	assert(half && one);
+	// The set is kept
+	assert(s.setCount == 4 && s.set[3] == 4.f);
+	// None inside: the entry nearest the middle
+	StepSequence t = s;
+	randomizeSteps(t, 8, 2.5, 3.0, EditMode::Matching, 3);
+	for (int i = 0; i < 8; i++)
+		assert(t.values[i] == 4.f);
+	// An empty set falls back to Continuous
+	StepSequence u = rhythmic(8);
+	u.setCount = 0;
+	randomizeSteps(u, 8, 1.0, 2.0, EditMode::Matching, 3);
+	for (int i = 0; i < 8; i++)
+		assert(u.values[i] >= 1.f && u.values[i] <= 2.f);
+}
+
 int main() {
+	cuckooWindows();
+	cuckooKeepsRhythmAndLength();
+	cuckooContinuousSpreads();
+	cuckooChromatic();
+	cuckooMatching();
 	historySeesTrigToggle();
 	trigFlags();
 	startingSequence();

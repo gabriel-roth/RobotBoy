@@ -198,6 +198,72 @@ void truncateAfter(StepSequence& s, int i) {
 	s.count = i + 1;
 }
 
+void cuckooWindow(double range, double base, double lo, double hi, double& wLo, double& wHi) {
+	double span = std::max(hi - lo, 0.0);
+	double r = std::clamp(range, 0.0, 1.0) * span;
+	wLo = lo + std::clamp(base, 0.0, 1.0) * (span - r);
+	wHi = wLo + r;
+}
+
+namespace {
+
+// splitmix64: small, seedable and the same on every platform
+struct Rng {
+	uint64_t x;
+	uint64_t next() {
+		uint64_t z = (x += 0x9e3779b97f4a7c15ull);
+		z = (z ^ (z >> 30)) * 0xbf58476d1ce4e5b9ull;
+		z = (z ^ (z >> 27)) * 0x94d049bb133111ebull;
+		return z ^ (z >> 31);
+	}
+	// 0 <= u < 1
+	double unit() {
+		return (next() >> 11) * (1.0 / 9007199254740992.0);
+	}
+	int below(int n) {
+		return std::min((int) (unit() * n), n - 1);
+	}
+};
+
+}  // namespace
+
+bool randomizeSteps(StepSequence& s, int length, double wLo, double wHi, EditMode mode, uint64_t seed) {
+	if (s.count <= 0)
+		return false;
+	if (length > 0 && length < s.count)
+		s.count = length;
+	if (wHi < wLo)
+		std::swap(wLo, wHi);
+	Rng rng{seed};
+	double mid = 0.5 * (wLo + wHi);
+	if (mode == EditMode::Matching && s.setCount > 0) {
+		int first = 0;
+		while (first < s.setCount && s.set[first] < wLo - 1e-6)
+			first++;
+		int last = first;
+		while (last < s.setCount && s.set[last] <= wHi + 1e-6)
+			last++;
+		int inside = last - first;
+		float nearest = s.set[nearestIndex(s, (float) mid)];
+		for (int i = 0; i < s.count; i++)
+			s.values[i] = inside > 0 ? s.set[first + rng.below(inside)] : nearest;
+		return true;
+	}
+	if (mode == EditMode::Chromatic) {
+		int k0 = (int) std::ceil(wLo * 12.0 - 1e-6), k1 = (int) std::floor(wHi * 12.0 + 1e-6);
+		for (int i = 0; i < s.count; i++) {
+			int k = k1 >= k0 ? k0 + rng.below(k1 - k0 + 1) : (int) std::lround(mid * 12.0);
+			s.values[i] = clampV(k / 12.0);
+		}
+	}
+	else {
+		for (int i = 0; i < s.count; i++)
+			s.values[i] = clampV(wLo + rng.unit() * (wHi - wLo));
+	}
+	resetMatchingSet(s);
+	return true;
+}
+
 bool doubleSteps(StepSequence& s, int length) {
 	int n = s.count;
 	if (length > 0 && length < n)

@@ -1,5 +1,6 @@
 #pragma once
 #include <cstddef>
+#include <cstdint>
 
 namespace shapes {
 
@@ -67,6 +68,18 @@ void truncateAfter(StepSequence& s, int i);
 // are), played twice; the steps past them go. False, and s untouched, when
 // that would pass kMaxSteps or there are no steps.
 bool doubleSteps(StepSequence& s, int length);
+// Cuckoo's window: range and base are its knobs (0..1) inside lo..hi volts.
+// RANGE spans 0 to hi - lo; BASE puts the window's bottom from lo to hi - RANGE.
+void cuckooWindow(double range, double base, double lo, double hi, double& wLo, double& wHi);
+// Cuckoo: keeps the first length steps (all when length is 0 or more than
+// there are) with their durations and trigger flags, and gives them random
+// values in wLo..wHi. Continuous: uniform volts; Chromatic: uniform over the
+// semitones inside (the nearest to the middle when none is); Matching: uniform
+// over the set's entries inside (the nearest to the middle when none is; an
+// empty set plays Continuous) and the set is kept. Otherwise the set is rebuilt
+// from the new values. The same seed gives the same values. False, and s
+// untouched, when there are no steps.
+bool randomizeSteps(StepSequence& s, int length, double wLo, double wHi, EditMode mode, uint64_t seed);
 // Writes e.g. "C#4 +3c" (0 V = C4); returns the length written
 int noteName(float v, char* out, size_t n);
 

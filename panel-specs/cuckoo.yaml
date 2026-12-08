@@ -1,0 +1,29 @@
+# Cuckoo (left expander for Mockingbird: a new random sequence). 4 HP.
+# Layout from local/panel-rounds/cuckoo-round1..4 (round 4 card 02, 2026-12-08).
+#  - Title: CUCKOO in the title font (size 7.66, tracking 1.93), rotated to read upward, baked as a
+#    glyph (glyphs/cuckoo/make_title.py; panelgen can't rotate text). The glyph's viewBox is centred
+#    on its measured ink, so x 10.16 centres the ink on the panel; y 29.2 centres it between the
+#    screws' keep-out (5.0) and the plate top (53.4). The text title is hidden: a 0.3 mm title in
+#    the background color at the bottom edge, between the screws.
+#  - One plum plate (Mockingbird's RECORD color, #713957 at 65%) from 53.4 to 121: 4.2 from its
+#    edges to the nearest control (bezel top, BASE knob bottom), 6.0 between groups.
+#  - NEW: lit bezel, no label; its trigger jack 10.0 under it (no label). RANGE and BASE knobs,
+#    labels 7.0 above their centres.
+# Regenerate: ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/cuckoo.yaml --out res/Cuckoo.svg
+# Widget positions live in src/Cuckoo.cpp and must match.
+slug: Cuckoo
+name: CUCKOO
+hp: 4
+theme: {title_color: "#3d3d3d"}
+title: {size: 0.3, x: 10.16, y: 127.8}   # hidden: background color, bottom edge
+zones:
+  - {x: 1.5, y: 53.4, w: 17.32, h: 67.6, rx: 2, fill: '#713957', opacity: 0.65}
+elements:
+  - {name: NEW_PARAM, widget: VCVBezel, x: 10.16, y: 61.2}
+  - {name: NEW_INPUT, x: 10.16, y: 71.2}
+  - {text: RANGE, x: 10.16, y: 84.2}
+  - {name: RANGE_PARAM, x: 10.16, y: 91.2}
+  - {text: BASE, x: 10.16, y: 105.0}
+  - {name: BASE_PARAM, x: 10.16, y: 112.0}
+glyphs:
+  - {src: glyphs/cuckoo/title-up.svg, at: [10.16, 29.2]}

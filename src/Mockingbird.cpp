@@ -1,6 +1,9 @@
 #include "plugin.hpp"
 #include "FolderAccess.hpp"
 #include "MockingbirdChick.hpp"
+#ifndef METAMODULE
+#include "Cuckoo.hpp"
+#endif
 #include "MockingbirdDisplay.hpp"
 #include "shapes/ScaleQuantizer.hpp"
 #include "shapes/OneShot.hpp"
@@ -282,6 +285,11 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	EditCursor mainCursor;
 	EditCursor chickCursors[chick::kCursors];
 	MockingbirdChick* chicks[chick::kMaxChicks] = {};
+#ifndef METAMODULE
+	// The Cuckoo on the left, and its request count as last seen
+	Cuckoo* cuckoo = nullptr;
+	uint32_t cuckooSeen = 0;
+#endif
 	int chickCount = 0;
 	// Which cursor edits each step: 0 Mockingbird's, 1 + i Chick cursor i, -1 none.
 	// The earlier Chick cursor wins; Mockingbird's own comes last.
@@ -778,6 +786,10 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		}
 		handOff();
 		handOffLive();
+#ifndef METAMODULE
+		// Before playback, so a Cuckoo trigger that comes with a clock plays the new step
+		takeCuckoo();
+#endif
 
 		if (cur.seq.count != lengthCount)
 			updateLength();
@@ -854,6 +866,9 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		if (++controlCount >= kControlBlock) {
 			controlCount = 0;
 			linkChicks();
+#ifndef METAMODULE
+			linkCuckoo();
+#endif
 			updateLength();
 			// ADD does nothing while recording: the recording replaces the sequence
 			if (doubleButton.process(button(DOUBLE_PARAM)) && !busy)
@@ -927,6 +942,47 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		lengthToFull();
 		sequenceReplaced(false);
 	}
+
+#ifndef METAMODULE
+	// The Cuckoo on the left, told the Range each control block so it knows
+	// it's attached. A new Cuckoo's earlier requests don't count.
+	void linkCuckoo() {
+		Cuckoo* c = dynamic_cast<Cuckoo*>(leftExpander.module);
+		if (c != cuckoo) {
+			cuckoo = c;
+			if (c)
+				cuckooSeen = c->requests.load(std::memory_order_relaxed);
+		}
+		if (!c)
+			return;
+		c->hostLo.store((float) editLo(), std::memory_order_relaxed);
+		c->hostHi.store((float) editHi(), std::memory_order_relaxed);
+		c->heartbeat.fetch_add(1, std::memory_order_relaxed);
+	}
+
+	// Each sample: a press or trigger on Cuckoo since the last look. Only while
+	// that Cuckoo is still on the left (the pointer is compared, not followed,
+	// until then: a removed Cuckoo has already gone from leftExpander).
+	void takeCuckoo() {
+		if (!cuckoo || leftExpander.module != cuckoo)
+			return;
+		uint32_t r = cuckoo->requests.load(std::memory_order_relaxed);
+		if (r == cuckooSeen)
+			return;
+		cuckooSeen = r;
+		// Recording replaces the sequence anyway
+		if (recording || analysing || cur.seq.empty())
+			return;
+		double lo, hi;
+		shapes::cuckooWindow(cuckoo->params[Cuckoo::RANGE_PARAM].getValue(), cuckoo->params[Cuckoo::BASE_PARAM].getValue(),
+			editLo(), editHi(), lo, hi);
+		endHolds();
+		shapes::randomizeSteps(cur.seq, playLength, lo, hi, editMode(), random::u64());
+		lengthToFull();
+		sequenceReplaced(false);
+		cuckoo->made.fetch_add(1, std::memory_order_relaxed);
+	}
+#endif
 
 	void postStatus(StatusCode code, int loop = 0, int swingPct = 50) {
 		statusCode.store((int) code, std::memory_order_relaxed);

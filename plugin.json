@@ -22,6 +22,7 @@
     { "slug": "Lyrebird", "name": "Lyrebird", "description": "Shape modulator: records a knob gesture or CV and plays it back in time, looped or one-shot, with punch-in and WAV files.", "tags": ["Recording", "Controller", "Envelope generator"] },
     { "slug": "Mockingbird", "name": "Mockingbird", "description": "Step recorder: records stepped CV and plays it back as an editable step sequencer.", "tags": ["Sequencer", "Recording"] },
     { "slug": "MockingbirdChick", "name": "Chick", "description": "Mockingbird expander: eight more edit cursors, each with Select and Edit knobs and Edit CV.", "tags": ["Sequencer", "Expander"] },
+    { "slug": "Cuckoo", "name": "Cuckoo", "description": "Mockingbird expander: a new random sequence on a press or trigger.", "tags": ["Sequencer", "Expander", "Random"] },
     { "slug": "Tune", "name": "Tune", "description": "Tuner and scope with a V/oct output and an audio thru.", "tags": ["Tuner", "Visual", "Utility"] }
   ]
 }
