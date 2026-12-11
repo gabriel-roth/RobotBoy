@@ -1,7 +1,8 @@
 # Mockingbird MetaModule faceplate spec (vcv-panel-gen). 23 HP. VCV uses panel-specs/mockingbird.yaml.
 # MetaModule's display is 2:1 (78 x 39) so its 4:3 full screen letterboxes less (320 x 160, 2026-12-03);
 # the VCV panel keeps the wide display.
-#  - SEQUENCE (plum) beside the display: previous / SAVE / next (chevrons 4.5 outside), DELETE below.
+#  - SEQUENCE (plum) beside the display: previous / SEQ jack / next (2.0 apart, chevrons 4.5 outside),
+#    then SAVE and DELETE side by side below (2.5 apart), labelled with the VCV panel's glyphs (2026-12-11).
 #  - RECORD (plum, beside the TEMPO tab as on VCV): IN, TRIGGER, RECORD (bezel + gate jack), equal gaps over 1.5..96.34.
 #  - PLAY and the bottom row are the same as VCV's.
 # Regenerate with:
@@ -37,11 +38,11 @@ elements:
   - {name: RECORD_PARAM, widget: VCVBezel, x: 68.158, y: 70.392}
   - {name: RECORD_INPUT, x: 76.658, y: 70.392}
   - {text: SEQUENCE, x: 98.42, y: 22.0}
-  - {name: SEQ_PREV_PARAM, widget: TL1105, x: 90.82, y: 29.0}
-  - {name: SEQ_SAVE_PARAM, widget: VCVButton, x: 98.42, y: 29.0}
-  - {name: SEQ_NEXT_PARAM, widget: TL1105, x: 106.02, y: 29.0}
-  - {text: DELETE, x: 98.42, y: 41.5}
-  - {name: SEQ_DELETE_PARAM, widget: TL1105, x: 98.42, y: 48.5}
+  - {name: SEQ_PREV_PARAM, widget: TL1105, x: 89.805, y: 29.0}
+  - {name: SEQ_INPUT, x: 98.42, y: 29.0}
+  - {name: SEQ_NEXT_PARAM, widget: TL1105, x: 107.035, y: 29.0}
+  - {name: SEQ_SAVE_PARAM, widget: VCVButton, x: 94.345, y: 48.5}
+  - {name: SEQ_DELETE_PARAM, widget: TL1105, x: 102.495, y: 48.5}
   # PLAY row (2026-12-04, STEP CV; round 5 card 04 in local/panel-mockups/mockingbird-position/):
   # equal 4.05 mm gaps across 1.5..115.34 between each unit's visible block (its label or its
   # controls, whichever is wider; SHIFT's block runs chevron to chevron). DIRECTION's label is the
@@ -76,8 +77,11 @@ elements:
   - {text: OUT, x: 103.963, y: 108.059}
   - {name: MAIN_OUTPUT, x: 103.963, y: 115.059}
 glyphs:
-  - {src: glyphs/weaver/step-back.svg, at: [86.32, 29.0]}
-  - {src: glyphs/weaver/step-forward.svg, at: [110.52, 29.0]}
+  - {src: glyphs/weaver/step-back.svg, at: [85.305, 29.0]}
+  - {src: glyphs/weaver/step-forward.svg, at: [111.535, 29.0]}
+  # SAVE / DELETE labels, on the label row's cap-height middle (control y - 7 - 1.05)
+  - {src: glyphs/mockingbird/save.svg, at: [94.345, 40.45]}
+  - {src: glyphs/mockingbird/delete.svg, at: [102.495, 40.45]}
   - {src: glyphs/weaver/step-back.svg, at: [84.986, 92.725]}
   - {src: glyphs/weaver/step-forward.svg, at: [99.986, 92.725]}
   # DIRECTION: centred over the button and jack (DIR_PARAM + 4.25), on the label row's cap-height middle

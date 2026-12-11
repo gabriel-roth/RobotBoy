@@ -193,6 +193,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		LENGTH_INPUT,
 		SELECT_INPUT,
 		EDIT_INPUT,
+		SEQ_INPUT,  // added after release: appended so saved patches keep their cables
 		INPUTS_LEN
 	};
 	enum OutputId {
@@ -252,6 +253,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	shapes::Timebase timebase;
 	shapes::ClockTicker ticker;
 	shapes::StepSchmitt trigSchmitt, recGate, resetGate;
+	shapes::BipolarTrigger seqJack;  // SEQUENCE: + next, - previous
 	shapes::TriggerTempo trigTempo;  // the display's tempo with TRIGGER patched
 	shapes::Trigger trigOut;
 	dsp::BooleanTrigger dirButton;
@@ -581,6 +583,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		configInput(LENGTH_INPUT, "Length CV");
 		configInput(SELECT_INPUT, "Select CV");
 		configInput(EDIT_INPUT, "Edit CV");
+		configInput(SEQ_INPUT, "Next/previous sequence");
 		configOutput(TRIG_OUTPUT, "Trigger out");
 		configOutput(MAIN_OUTPUT, "Main");
 		// No tooltips for the lights inside buttons: hovering one shows the
@@ -740,6 +743,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			seqStepRequest.fetch_sub(1);
 		if (seqNextTrigger.process(button(SEQ_NEXT_PARAM)))
 			seqStepRequest.fetch_add(1);
+		if (int step = seqJack.process(cv(SEQ_INPUT)))
+			seqStepRequest.fetch_add(step);
 		if (seqSaveTrigger.process(button(SEQ_SAVE_PARAM)))
 			seqSaveRequest.fetch_add(1);
 		if (seqDeleteTrigger.process(button(SEQ_DELETE_PARAM)))
@@ -2391,31 +2396,35 @@ struct MockingbirdWidget : ModuleWidget {
 		addChild(display);
 		// Positions match panel-specs/mockingbird-mm.yaml
 		// SEQUENCE beside the display (read in process(), the files handled off the audio thread)
-		addParam(createParamCentered<TL1105>(mm2px(Vec(90.82, 29.0)), module, M::SEQ_PREV_PARAM));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(98.42, 29.0)), module, M::SEQ_SAVE_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(106.02, 29.0)), module, M::SEQ_NEXT_PARAM));
-		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(98.42, 48.5)), module, M::SEQ_DELETE_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(89.805, 29.0)), module, M::SEQ_PREV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(98.42, 29.0)), module, M::SEQ_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(107.035, 29.0)), module, M::SEQ_NEXT_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(94.345, 48.5)), module, M::SEQ_SAVE_PARAM));
+		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(102.495, 48.5)), module, M::SEQ_DELETE_PARAM));
 		// RECORD row
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(21.181, rRec)), module, M::CV_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.877, rRec)), module, M::TRIG_INPUT));
 		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(68.158, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(76.658, rRec)), module, M::RECORD_INPUT));
+		// TEMPO: the PLAY plate's tab beside the RECORD row
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(106.84, rRec)), module, M::TEMPO_PARAM));
 #else
 		display->box.size = mm2px(Vec(113.84, 39.0));
 		addChild(display);
 		// Positions match panel-specs/mockingbird.yaml
 		// RECORD row, SEQUENCE at its right (read in process(), the files handled off the audio thread)
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.395, rRec)), module, M::CV_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.306, rRec)), module, M::TRIG_INPUT));
-		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(38.802, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(47.302, rRec)), module, M::RECORD_INPUT));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(62.378, rRec)), module, M::SEQ_PREV_PARAM));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(69.978, rRec)), module, M::SEQ_SAVE_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(77.578, rRec)), module, M::SEQ_NEXT_PARAM));
-		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(87.858, rRec)), module, M::SEQ_DELETE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(10.27, rRec)), module, M::CV_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(23.055, rRec)), module, M::TRIG_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(35.425, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.925, rRec)), module, M::RECORD_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(57.875, rRec)), module, M::SEQ_PREV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(66.49, rRec)), module, M::SEQ_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(75.105, rRec)), module, M::SEQ_NEXT_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(85.835, rRec)), module, M::SEQ_SAVE_PARAM));
+		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(93.985, rRec)), module, M::SEQ_DELETE_PARAM));
+		// TEMPO: the PLAY plate's tab beside the RECORD row (12 mm wide on VCV, 17 on MetaModule)
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(109.34, rRec)), module, M::TEMPO_PARAM));
 #endif
-		// TEMPO: the PLAY plate's tab beside the RECORD row (both panels)
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(106.84, rRec)), module, M::TEMPO_PARAM));
 
 		// PLAY row
 

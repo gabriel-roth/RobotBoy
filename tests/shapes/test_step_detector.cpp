@@ -319,6 +319,23 @@ static void thresholdSettlesWithNoise() {
 	assert(log2.count == 1);
 }
 
+static void bipolarTrigger() {
+	BipolarTrigger b;
+	assert(b.process(0.f) == 0);
+	assert(b.process(5.f) == 1);   // rising past +1 V: next
+	assert(b.process(5.f) == 0);   // held: once per edge
+	assert(b.process(0.5f) == 0);  // hysteresis: still high
+	assert(b.process(0.f) == 0);
+	assert(b.process(5.f) == 1);
+	assert(b.process(-5.f) == -1); // straight from + to -: previous
+	assert(b.process(-5.f) == 0);
+	assert(b.process(-0.5f) == 0);
+	assert(b.process(0.f) == 0);
+	assert(b.process(-1.5f) == -1);
+	assert(b.process(0.9f) == 0);  // below the threshold either way
+	assert(b.process(-0.9f) == 0);
+}
+
 int main() {
 	podCopy();
 	triggerPerEdge();
@@ -340,5 +357,6 @@ int main() {
 	thresholdIgnoresSmallJumps();
 	thresholdDefaultUnchanged();
 	thresholdSettlesWithNoise();
+	bipolarTrigger();
 	puts("step detector: ok");
 }

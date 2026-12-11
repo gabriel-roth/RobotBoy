@@ -124,7 +124,7 @@
       "order": ["Record", "Previous sequence", "Save sequence", "Next sequence", "Delete saved sequence", "Tempo",
                 "Reset", "Direction", "Length", "Shift left", "Shift right", "Add", "Select", "Edit", "Step trigger",
                 "CV In", "Trigger in", "Record gate In", "Reset In", "Direction CV In", "Step CV In", "Length CV In",
-                "Select CV In", "Edit CV In", "Trigger out", "Main Out"],
+                "Select CV In", "Edit CV In", "Next/previous sequence In", "Trigger out", "Main Out"],
       "names": { "Display 0": "Display", "Trigger in": "Trigger In", "Trigger out": "Trigger Out",
                  "Delete saved sequence": "Delete sequence" } },
     { "slug": "MockingbirdChick", "name": "Chick", "displayName": "Chick",

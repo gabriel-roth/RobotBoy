@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="-1.05 -1.05 2.1 2.1">
+  <!-- SEQUENCE DELETE: a cross, ink 1.65 mm square (optically level with the 2.1 mm caps beside it). -->
+  <polyline points="-0.72,-0.72 0.72,0.72" fill="none" stroke="#ffffff" stroke-width="0.21" stroke-linecap="round" stroke-linejoin="round"/>
+  <polyline points="-0.72,0.72 0.72,-0.72" fill="none" stroke="#ffffff" stroke-width="0.21" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>

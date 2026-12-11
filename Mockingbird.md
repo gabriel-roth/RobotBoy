@@ -66,9 +66,10 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 - **TRIGGER:** records one step per trigger and clocks playback.
 - **RECORD:** the button or a gate starts recording a new sequence, up to 256 steps, replacing the current one; press again to stop (see [**Settings**](#settings)).
 - **SEQUENCE:**
-    - **SAVE** (the center button)**:** saves the steps up to LENGTH, with their timing and triggers, to the current folder. Direction, TEMPO, and settings are not saved. (If a file already holds the same steps, nothing is written.)
+    - **SAVE** (the tray arrow)**:** saves the steps up to LENGTH, with their timing and triggers, to the current folder. Direction, TEMPO, and settings are not saved. (If a file already holds the same steps, nothing is written.)
     - **‹ ›:** load the previous or next file in the current folder. After you change a loaded sequence, **‹** goes back to its saved version.
-    - **Red button:** two presses delete the saved file that matches the current sequence. The sequence itself stays in the live sequencer. (On MetaModule, which can't delete files, the file is emptied instead: it leaves the list but stays on the card until you delete it from a computer.)
+    - **Jack** (between ‹ and ›)**:** a trigger above +1 V loads the next file, and one below −1 V loads the previous file, as ‹ and › do. A 0-10 V trigger only steps forward.
+    - **Red button** (the cross)**:** two presses delete the saved file that matches the current sequence. The sequence itself stays in the live sequencer. (On MetaModule, which can't delete files, the file is emptied instead: it leaves the list but stays on the card until you delete it from a computer.)
 
 ### PLAY
 
