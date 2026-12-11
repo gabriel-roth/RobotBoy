@@ -133,7 +133,15 @@ static void logs() {
 	assert(logFrom({}, {}, NAN, log, end) && log.count == 0 && end == 0.0);
 }
 
+static void copyNames() {
+	assert(copyName("Bass", {"Bass.json"}) == "Bass copy");
+	assert(copyName("Bass", {"Bass.json", "bass COPY.json"}) == "Bass copy 2");
+	assert(copyName("Bass", {"Bass.json", "Bass copy.json", "Bass copy 2.json"}) == "Bass copy 3");
+	assert(copyName("Bass copy", {"Bass copy.json"}) == "Bass copy copy");
+}
+
 int main() {
+	copyNames();
 	roundTrip();
 	badFields();
 	logs();

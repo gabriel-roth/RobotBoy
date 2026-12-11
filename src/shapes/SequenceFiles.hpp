@@ -123,6 +123,21 @@ inline std::string nextSequenceName(const std::vector<std::string>& names) {
 	return buf;
 }
 
+// Duplicate's file name: "<stem> copy", then "<stem> copy 2" and up, the
+// first that no file in the folder has (case ignored)
+inline std::string copyName(const std::string& stem, const std::vector<std::string>& names) {
+	for (int n = 1;; n++) {
+		std::string candidate = stem + " copy" + (n > 1 ? " " + std::to_string(n) : "");
+		std::string file = lowerCase(candidate + ".json");
+		bool taken = false;
+		for (const std::string& s : names)
+			if (lowerCase(s) == file)
+				taken = true;
+		if (!taken)
+			return candidate;
+	}
+}
+
 // What SAVE keeps: the first length steps (all when length is 0 or more
 // than there are), with the rest of the take's data
 inline StepSequence sequenceToSave(const StepSequence& s, int length) {

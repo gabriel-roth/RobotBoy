@@ -471,11 +471,18 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	bool titleStale = true;
 	// A load: the whole take, with no recording
 	Take seqLoadTake;
+	// Menu to file work: Duplicate
+	std::atomic<bool> seqDuplicateRequest{false};
+	// Rename's read of the file it moves
+	shapes::StepSequence renameSeq;
 	// The status serial last turned into a message (the thread doing the file work)
 	uint32_t seenStatus = 0;
 #ifdef METAMODULE
-	// Menu to file thread: open the Save as browser
-	std::atomic<bool> saveAsRequest{false};
+	// Menu to file thread: open the Save as or Rename browser
+	std::atomic<bool> saveAsRequest{false}, renameRequest{false};
+	// File thread: the open browser is Rename's, for this file
+	bool dialogRename = false;
+	std::string renameFrom;
 	// GUI context to file thread: the browser's choice (0 none, 1 being
 	// written, 2 ready)
 	std::atomic<int> dialogState{0};
@@ -2238,6 +2245,72 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		saveTo(chosen, true);
 	}
 
+	// The listed file Rename and Duplicate act on: the one the display names
+	// (a load waiting for the clock, else the file holding these steps); -1,
+	// with a message, for none
+	int namedEntry() {
+		bool busy;
+		if (!savedForm(uiSaved, busy)) {
+			if (busy)
+				showMessage("RECORDING");
+			return -1;
+		}
+		scanSequences();
+		int i;
+		if (loadWaiting.load(std::memory_order_acquire))
+			i = currentIndex();
+		else
+			i = uiSaved.count > 0 ? matchingSequence(uiSaved) : -1;
+		if (i < 0)
+			showMessage("NOT SAVED");
+		return i;
+	}
+
+	// A second file with the same steps, "<name> copy"; the copy becomes the current one
+	void duplicateSequence() {
+		int i = namedEntry();
+		if (i < 0)
+			return;
+		std::string stem = shapes::copyName(seqEntries[i].name, fileNames(seqDir));
+		if (!writeSequenceFile(system::join(seqDir, stem + ".json"), seqEntries[i].seq)) {
+			showMessage("DUPLICATE FAILED");
+			return;
+		}
+		currentSeq.set(stem);
+		showMessage("SAVED " + stem);
+		scanSequences();
+	}
+
+	// Rename's choice: the file moves to that name, and to that folder,
+	// which is the one to use from now on (as after Save as)
+	void renameChosen(const std::string& oldPath, std::string path) {
+		if (string::lowercase(system::getExtension(path)) != ".json")
+			path += ".json";
+		if (!readSequenceFile(oldPath, renameSeq)) {
+			showMessage("RENAME FAILED");
+			return;
+		}
+		bool ok;
+		if (string::lowercase(path) == string::lowercase(oldPath))
+			// The same file, or only the case changes: writing then removing would lose it
+			ok = path == oldPath || system::rename(oldPath, path);
+		else {
+			ok = writeSequenceFile(path, renameSeq);
+			if (ok)
+				removeSequenceFile(oldPath);
+		}
+		if (!ok) {
+			showMessage("RENAME FAILED");
+			return;
+		}
+		std::string folder = system::getDirectory(path);
+		seqFolder.set(folder == defaultSeqFolder() ? "" : folder);
+		std::string stem = system::getStem(path);
+		currentSeq.set(stem);
+		showMessage("RENAMED " + stem);
+		scanSequences();
+	}
+
 #ifdef METAMODULE
 	// File thread: opens the firmware's browser; its choice comes back
 	// through postDialogPath, and the file thread saves it
@@ -2248,6 +2321,26 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			return;
 		}
 		std::string name = shapes::nextSequenceName(fileNames(dir));
+		dialogRename = false;
+		openDialog(dir, name);
+	}
+
+	// File thread: the browser for Rename, at the named file
+	void renameSequence() {
+		int i = namedEntry();
+		if (i < 0)
+			return;
+		std::string dir = dialogFolder(seqDir);
+		if (dir.empty()) {
+			showMessage("NO CARD OR DRIVE");
+			return;
+		}
+		renameFrom = system::join(seqDir, seqEntries[i].file);
+		dialogRename = true;
+		openDialog(dir, seqEntries[i].file);
+	}
+
+	void openDialog(const std::string& dir, const std::string& name) {
 		osdialog_filters* filters = osdialog_filters_parse("Mockingbird sequence:json");
 		async_osdialog_file(OSDIALOG_SAVE, dir.c_str(), name.c_str(), filters, [this](char* path) {
 			if (!path)
@@ -2280,6 +2373,21 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		std::string chosen = path;
 		std::free(path);
 		saveChosen(chosen);
+	}
+
+	void renameSequence() {
+		int i = namedEntry();
+		if (i < 0)
+			return;
+		std::string oldPath = system::join(seqDir, seqEntries[i].file);
+		osdialog_filters* filters = osdialog_filters_parse("Mockingbird sequence:json");
+		char* path = osdialog_file(OSDIALOG_SAVE, dialogFolder(seqDir).c_str(), seqEntries[i].file.c_str(), filters);
+		osdialog_filters_free(filters);
+		if (!path)
+			return;
+		std::string chosen = path;
+		std::free(path);
+		renameChosen(oldPath, chosen);
 	}
 #endif
 
@@ -2347,11 +2455,18 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		if (dialogState.load(std::memory_order_acquire) == 2) {
 			std::string chosen = dialogPath;
 			dialogState.store(0, std::memory_order_release);
-			saveChosen(chosen);
+			if (dialogRename)
+				renameChosen(renameFrom, chosen);
+			else
+				saveChosen(chosen);
 		}
 		if (saveAsRequest.exchange(false))
 			saveAs();
+		if (renameRequest.exchange(false))
+			renameSequence();
 #endif
+		if (seqDuplicateRequest.exchange(false))
+			duplicateSequence();
 		if (seqRescan.exchange(false))
 			scanSequences();
 		if (seqSaveRequest.exchange(0) > 0)
@@ -2605,6 +2720,14 @@ struct MockingbirdWidget : ModuleWidget {
 #else
 		menu->addChild(createMenuItem("Save sequence as...", "", [=]() { module->saveAs(); }, !(idle && snap.seq.count > 0)));
 #endif
+		// The saved file the display names
+		bool named = idle && !module->seqTitle.get().empty();
+#ifdef METAMODULE
+		menu->addChild(createMenuItem("Rename sequence...", "", [=]() { module->renameRequest.store(true); }, !named));
+#else
+		menu->addChild(createMenuItem("Rename sequence...", "", [=]() { module->renameSequence(); }, !named));
+#endif
+		menu->addChild(createMenuItem("Duplicate sequence", "", [=]() { module->seqDuplicateRequest.store(true); }, !named));
 		// The sequence changes as history steps of their own (see the widget's step())
 		menu->addChild(createMenuItem("Undo loop trim", "", [=]() { module->rebuildRequest.store(1); },
 			!(idle && snap.haveSources)));

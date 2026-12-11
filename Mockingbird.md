@@ -149,6 +149,8 @@ While Cuckoo is connected, SCALE and ROOT replace Mockingbird's **Quantize outpu
 
 - **Undo:** swaps back to the sequence before the last recording, rebuild or file load; select again to redo.
 - **Save sequence as…:** file dialog.
+- **Rename sequence…:** renames the saved file the display names; choosing another folder moves it there.
+- **Duplicate sequence:** saves a second copy of that file as “name copy”, which becomes the current file.
 - **Undo loop trim:** rebuilds the sequence from the whole recording. Edits since the recording are lost.
 - **Rebuild without grid:** rebuilds the sequence as one step per detected change, without the inferred clock. Edits since the recording are lost.
 
