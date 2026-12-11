@@ -67,7 +67,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 - **RECORD:** the button or a gate starts recording a new sequence, up to 256 steps, replacing the current one; press again to stop (see [**Settings**](#settings)).
 - **SEQUENCE:**
     - **SAVE** (the tray arrow)**:** saves the steps up to LENGTH, with their timing and triggers, to the current folder. Direction, TEMPO, and settings are not saved. (If a file already holds the same steps, nothing is written.)
-    - **‹ ›:** load the previous or next file in the current folder; it plays from step 1. With **Wait for clock to change sequences** on (the default), the display shows the new name at once and the change happens on the next clock; without a running clock, it happens at once. After you change a loaded sequence, **‹** goes back to its saved version.
+    - **‹ ›:** load the previous or next file in the current folder; it plays from step 1. With **Sequence change waits for clock** on (the default), the display shows the new name at once and the change happens on the next clock; without a running clock, it happens at once. After you change a loaded sequence, **‹** goes back to its saved version.
     - **Jack** (between ‹ and ›)**:** a trigger above +1 V loads the next file, and one below −1 V loads the previous file, as ‹ and › do. A 0-10 V trigger only steps forward.
     - **Red button** (the cross)**:** two presses delete the saved file that matches the current sequence. The sequence itself stays in the live sequencer. (On MetaModule, which can't delete files, the file is emptied instead: it leaves the list but stays on the card until you delete it from a computer.)
 
@@ -167,7 +167,7 @@ While Cuckoo is connected, SCALE and ROOT replace Mockingbird's **Quantize outpu
 - **When Trigger unpatched:** **Detect steps automatically** (default) or **Use internal clock** (see [**Clocking**](#clocking)).
 - **Steps per bar:** steps per bar of TEMPO with **Use internal clock**, and how the display turns triggers at TRIGGER into a tempo: 1, 2, 3, 4, 6, 8, 12 or 16 (default 16).
 - **STEP CV waits for clock:** on by default. See **STEP CV**.
-- **Wait for clock to change sequences:** on by default. See **‹ ›**.
+- **Sequence change waits for clock:** on by default. See **‹ ›**.
 - **One-shot on Reset:** off by default. When on, RESET plays one pass through the sequence (the LENGTH steps once; in Ping-pong, there and back to step 1), then playback stops until the next RESET. With TRIGGER patched, the pass starts on the first trigger after RESET. Turning it on returns to step 1 and waits for RESET; turning it off restarts playback.
 - **Shift only notes up to Length:** SHIFT rotates only the steps LENGTH plays, leaving the rest in place (default on). Off, it rotates the whole sequence.
 

@@ -2787,10 +2787,10 @@ struct MockingbirdWidget : ModuleWidget {
 			[=](bool on) {
 				withMenuUndo(module, "set STEP CV waits for clock", [=]() { module->stepWaits = on; });
 			}));
-		menu->addChild(createBoolMenuItem("Wait for clock to change sequences", "",
+		menu->addChild(createBoolMenuItem("Sequence change waits for clock", "",
 			[=]() { return module->seqWaits; },
 			[=](bool on) {
-				withMenuUndo(module, "set wait for clock to change sequences", [=]() { module->seqWaits = on; });
+				withMenuUndo(module, "set sequence change waits for clock", [=]() { module->seqWaits = on; });
 			}));
 		menu->addChild(createBoolMenuItem("One-shot on Reset", "",
 			[=]() { return module->oneShot; },
