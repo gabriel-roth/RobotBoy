@@ -228,6 +228,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	bool oneShot = false;
 	// STEP CV: each clock plays the addressed step (on) or the step follows the CV at once (off)
 	bool stepWaits = true;
+	// A sequence loaded by ‹ › or the SEQUENCE jack waits for the next clock (on) or plays at once (off)
+	bool seqWaits = true;
 	shapes::IdleOutput idleOutput = shapes::IdleOutput::Zero;
 	// Without a TRIGGER cable: change detection (on) or TEMPO's clock (off)
 	bool detectSetting = true;
@@ -276,6 +278,12 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	bool handOffPending = false;
 	double handOffEnd = 0.0;
 	bool playerResetPending = false;
+	// A loaded sequence waiting for the clock, and whether a clock is running
+	// to bring it: without one (no TRIGGER cable in TRIG mode, a finished
+	// one-shot, nothing to play) a load plays at once
+	Take queuedLoad;
+	bool loadQueued = false;
+	bool clockRunning = false;
 	// LENGTH: the steps played (0 when empty), and the count it was worked out for
 	int playLength = 0;
 	int lengthCount = -1;
@@ -443,6 +451,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	shapes::SharedPath<255> seqTitle;
 	// SEQUENCE presses, from process()
 	std::atomic<int> seqStepRequest{0}, seqSaveRequest{0}, seqDeleteRequest{0};
+	// Audio to UI: a load is waiting for the clock, so ‹ › go on from the file it named
+	std::atomic<bool> loadWaiting{false};
 	dsp::BooleanTrigger seqPrevTrigger, seqNextTrigger, seqSaveTrigger, seqDeleteTrigger;
 	// The folder may have changed (a patch load, Save as)
 	std::atomic<bool> seqRescan{true};
@@ -646,6 +656,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		lockSteps = false;
 		oneShot = false;
 		stepWaits = true;
+		seqWaits = true;
 		idleOutput = shapes::IdleOutput::Zero;
 		detectSetting = true;
 		stepsPerBar = 16;
@@ -724,6 +735,11 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		takeAnalysis();
 		takeLive();
 		takeMenuRequests();
+		// The clock stopped, or the option was turned off: a waiting load plays at once
+		if (loadQueued && (!seqWaits || !clockRunning)) {
+			applyQueuedLoad();
+			playerResetPending = true;
+		}
 
 		if (settleTime > 0.0)
 			settleTime -= args.sampleTime;
@@ -774,6 +790,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		bool tick = ticker.process(timebase, bpm, stepsPerBar, args.sampleTime);
 
 		if (recStart) {
+			// The recording replaces the sequence: a waiting load is dropped
+			dropQueuedLoad();
 			recSource = source;
 			configureDetector();
 			detector.start(log, in, recSource != ClockSource::Detect);
@@ -849,6 +867,17 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 					break;
 			}
 			shapes::StepPlayer::Out po = player.process(seq, pin);
+			if (loadQueued && po.advanced) {
+				// The clock that brings a waiting load plays its step 1 (with STEP CV, the addressed step)
+				applyQueuedLoad();
+				if (pin.address < 0)
+					player.restart();
+				po.step = player.step();
+				po.stopped = false;
+			}
+			clockRunning = !seq.empty() && !po.stopped
+				&& !(pin.clock == shapes::ClockMode::Trigger && !trigConnected)
+				&& !(pin.address >= 0 && !pin.addressWaits);
 			if (!seq.empty()) {
 				int step = clamp(po.step, 0, seq.count - 1);
 				// A finished one-shot holds the pass's first (step 1) or last value, or 0 V
@@ -1215,10 +1244,22 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		if (pendingState.load(std::memory_order_acquire) != 2 || !pendingState.compare_exchange_strong(ready, 3, std::memory_order_acq_rel))
 			return;
 		bool whole = pendingHasTake;
+		if (whole && pendingSavesUndo && seqWaits && clockRunning) {
+			// A sequence from a file, kept for the next clock
+			queuedLoad = pending;
+			loadQueued = true;
+			loadWaiting.store(true, std::memory_order_release);
+			pendingState.store(0, std::memory_order_release);
+			bump();
+			return;
+		}
 		if (whole) {
+			// Anything else that replaces the whole take drops a waiting load
+			dropQueuedLoad();
 			// A loaded sequence: the menu Undo brings back what it replaced
 			if (pendingSavesUndo) {
 				saveUndo();
+				lengthToFull();
 				// A sequence from a file plays from step 1, as after RESET
 				playerResetPending = true;
 			}
@@ -1232,12 +1273,28 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		sequenceReplaced(whole);
 	}
 
+	void dropQueuedLoad() {
+		loadQueued = false;
+		loadWaiting.store(false, std::memory_order_release);
+	}
+
+	// The waiting load replaces the sequence; the menu Undo brings back the old one
+	void applyQueuedLoad() {
+		saveUndo();
+		lengthToFull();
+		cur = queuedLoad;
+		dropQueuedLoad();
+		sequenceReplaced(true);
+	}
+
 	// Ignored while a recording is under way: its result replaces the sequence
 	void takeMenuRequests() {
 		bool undo = undoRequest.exchange(false);
 		int r = rebuildRequest.exchange(0);
 		if (recording || analysing)
 			return;
+		if ((undo && haveUndo) || (r != 0 && cur.src.have))
+			dropQueuedLoad();
 		if (undo && haveUndo) {
 			swapTemp = cur;
 			cur = undoSlot;
@@ -1778,6 +1835,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		json_object_set_new(rootJ, "quantizeRoot", json_integer(quantizeRoot));
 		json_object_set_new(rootJ, "lockSteps", json_boolean(lockSteps));
 		json_object_set_new(rootJ, "oneShot", json_boolean(oneShot));
+		json_object_set_new(rootJ, "seqWaits", json_boolean(seqWaits));
 		json_object_set_new(rootJ, "stepWaits", json_boolean(stepWaits));
 		json_object_set_new(rootJ, "idleOutput", json_integer((int) idleOutput));
 		json_object_set_new(rootJ, "detect", json_boolean(detectSetting));
@@ -1878,6 +1936,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		oneShot = shotJ && json_is_true(shotJ);
 		json_t* waitsJ = json_object_get(rootJ, "stepWaits");
 		stepWaits = !waitsJ || json_is_true(waitsJ);
+		json_t* seqWaitsJ = json_object_get(rootJ, "seqWaits");
+		seqWaits = !seqWaitsJ || json_is_true(seqWaitsJ);
 		idleOutput = (shapes::IdleOutput) intOf(rootJ, "idleOutput", 0, 2, (int) shapes::IdleOutput::Zero);
 		json_t* detectJ = json_object_get(rootJ, "detect");
 		detectSetting = !detectJ || json_is_true(detectJ);
@@ -2096,12 +2156,19 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			showMessage("NO SAVED SEQUENCES");
 			return;
 		}
-		int i = shapes::stepIndex(matchingSequence(uiSaved), currentIndex(), (int) seqEntries.size(), delta);
+		int n = (int) seqEntries.size();
+		int i;
+		int c = currentIndex();
+		if (loadWaiting.load(std::memory_order_acquire) && c >= 0)
+			// A load is waiting: go on from it, not from the sequence still playing
+			i = ((c + delta) % n + n) % n;
+		else
+			i = shapes::stepIndex(matchingSequence(uiSaved), c, n, delta);
 		const SeqEntry& e = seqEntries[i];
-		// A whole take with no recording; every saved step plays
+		// A whole take with no recording; every saved step plays (the audio
+		// thread turns LENGTH up full when it plays it)
 		seqLoadTake = Take();
 		seqLoadTake.seq = e.seq;
-		lengthToFull();
 		if (!tryPost(nullptr, &seqLoadTake, false, true)) {
 			// Busy: the press waits for the next pass
 			seqStepRequest.fetch_add(delta);
@@ -2309,6 +2376,11 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		titleSerial = fileSnapshot.serial;
 		titleLength = fileSnapshot.length;
 		titleStale = false;
+		// A load waiting for the clock shows its name at once
+		if (loadWaiting.load(std::memory_order_acquire)) {
+			seqTitle.set(currentSeq.get());
+			return;
+		}
 		int i = uiSaved.count > 0 ? matchingSequence(uiSaved) : -1;
 		seqTitle.set(i >= 0 ? seqEntries[i].name : "");
 	}
@@ -2591,6 +2663,11 @@ struct MockingbirdWidget : ModuleWidget {
 			[=]() { return module->stepWaits; },
 			[=](bool on) {
 				withMenuUndo(module, "set STEP CV waits for clock", [=]() { module->stepWaits = on; });
+			}));
+		menu->addChild(createBoolMenuItem("Wait for clock to change sequences", "",
+			[=]() { return module->seqWaits; },
+			[=](bool on) {
+				withMenuUndo(module, "set wait for clock to change sequences", [=]() { module->seqWaits = on; });
 			}));
 		menu->addChild(createBoolMenuItem("One-shot on Reset", "",
 			[=]() { return module->oneShot; },

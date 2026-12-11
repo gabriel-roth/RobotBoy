@@ -57,6 +57,15 @@ void StepPlayer::rewind() {
 	shotStopped = shotOn;
 }
 
+void StepPlayer::restart() {
+	moveTo(0);
+	elapsed = 0.0;
+	bounceDir = 1;
+	resetPending = false;
+	shotStopped = false;
+	shotPlayed = 1;
+}
+
 void StepPlayer::moveTo(int s) {
 	if (s != cur)
 		elapsed = 0.0;

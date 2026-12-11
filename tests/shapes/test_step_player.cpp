@@ -111,6 +111,26 @@ static void rewindMovesAtOnce() {
 	assert(pulse(p, s, in) == 1);
 }
 
+static void restartBeginsStepZero() {
+	// A load that came in on a clock: step 0 begins at once, with no trigger
+	// waiting, and one-shot plays a fresh pass
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	pulse(p, s, in);
+	pulse(p, s, in);
+	p.restart();
+	assert(p.step() == 0);
+	assert(pulse(p, s, in) == 1);
+	in.oneShot = true;
+	p.process(s, in);  // one-shot on: stopped on step 0
+	p.restart();
+	auto o = p.process(s, in);
+	assert(!o.stopped);
+	assert(pulse(p, s, in) == 1);
+}
+
 static void internalTicks() {
 	for (int spb : {4, 16}) {
 		StepPlayer p;
@@ -749,6 +769,7 @@ static void addressFollows() {
 }
 
 int main() {
+	restartBeginsStepZero();
 	addressMapping();
 	addressedTriggerPlaysAddress();
 	addressedIgnoresReset();

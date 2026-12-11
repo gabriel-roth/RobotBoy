@@ -72,6 +72,9 @@ public:
 	// mode the next trigger plays step 0 instead of advancing past it. With
 	// one-shot on, it stops there and waits for a reset.
 	void rewind();
+	// Step 0 begins now, as a reset in Clock mode does: a sequence that came
+	// in on a clock plays its first step on that clock
+	void restart();
 	// Random direction's stream; the default seed is the same in every instance
 	void seed(uint32_t s) {
 		rng.a = s;
