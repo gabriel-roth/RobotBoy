@@ -1217,8 +1217,11 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		bool whole = pendingHasTake;
 		if (whole) {
 			// A loaded sequence: the menu Undo brings back what it replaced
-			if (pendingSavesUndo)
+			if (pendingSavesUndo) {
 				saveUndo();
+				// A sequence from a file plays from step 1, as after RESET
+				playerResetPending = true;
+			}
 			cur = pending;
 			if (pendingClearsUndo)
 				haveUndo = false;
