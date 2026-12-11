@@ -16,6 +16,8 @@
 #    glyphs (arrow into a tray, cross: ink at the labels' 2.1 cap height / 1.65 square, stroke 0.21).
 #    SEQUENCE centred over the jack. TEMPO tab narrowed 17 -> 12 (103.34..115.34), plum plate to
 #    101.34; RECORD units re-spread with equal gaps 4.76 over 1.5..101.34.
+#    Then (same day) the plate's edge gaps cut from 4.76 to 3.0 (inner gaps stay 4.76): plum to
+#    97.82 (w 96.32), TEMPO tab 99.82..115.34 (15.52 wide), TEMPO at its centre 107.58.
 #  - 2026-12-04 (STEP CV): PLAY row RESET, DIRECTION (arrow glyph), STEP CV, LENGTH, SHIFT, ADD
 #    (was DOUBLE), re-spread; see the PLAY row comment below.
 # DETECT is a menu setting now (default on). Labels 7.0 above control centres.
@@ -33,30 +35,30 @@ zones:
   - {x: 1.5, y: 17.0, w: 113.84, h: 39.0, rx: 2, fill: '#0c0e10', opacity: 1.0}
   # PLAY's TEMPO tab rises from the blue row's right end into the RECORD row (fillet drawn
   # before the plum plate, so the plum corner paints over the background circle).
-  - {x: 101.34, y: 78.333, w: 2.0, h: 2.0, rx: 0, fill: '#61737e', opacity: 1.0}
-  - {x: 99.34, y: 76.333, w: 4.0, h: 4.0, rx: 2.0, fill: '#3d3d3d', opacity: 1.0}
-  - {x: 1.5, y: 58.0, w: 99.84, h: 20.333, rx: 2, fill: '#713957', opacity: 0.65}
+  - {x: 97.82, y: 78.333, w: 2.0, h: 2.0, rx: 0, fill: '#61737e', opacity: 1.0}
+  - {x: 95.82, y: 76.333, w: 4.0, h: 4.0, rx: 2.0, fill: '#3d3d3d', opacity: 1.0}
+  - {x: 1.5, y: 58.0, w: 96.32, h: 20.333, rx: 2, fill: '#713957', opacity: 0.65}
   - {x: 1.5, y: 80.333, w: 113.84, h: 20.334, rx: 2, fill: '#61737e', opacity: 1.0}
-  - {x: 103.34, y: 58.0, w: 12.0, h: 42.667, rx: 2, fill: '#61737e', opacity: 1.0}
+  - {x: 99.82, y: 58.0, w: 15.52, h: 42.667, rx: 2, fill: '#61737e', opacity: 1.0}
   - {x: 1.5, y: 102.667, w: 75.03, h: 20.333, rx: 2, fill: '#928652', opacity: 1.0}
   - {x: 78.53, y: 102.667, w: 36.81, h: 20.333, rx: 2, fill: '#9a9a9a', opacity: 0.55}
   - {x: 98.613, y: 109.709, w: 10.7, h: 10.7, rx: 5.35, fill: '#ffffff', opacity: 1.0}
   - {x: 99.363, y: 110.459, w: 9.2, h: 9.2, rx: 4.6, fill: '#707070', opacity: 1.0}
 elements:
   - {name: SCREEN, kind: widget, rect: {x: 1.5, y: 17.0, w: 113.84, h: 39.0}}
-  - {text: IN, x: 10.27, y: 63.392}
-  - {name: CV_INPUT, x: 10.27, y: 70.392}
-  - {text: TRIGGER, x: 23.055, y: 63.392}
-  - {name: TRIG_INPUT, x: 23.055, y: 70.392}
-  - {text: RECORD, x: 39.675, y: 63.392}
-  - {name: RECORD_PARAM, widget: VCVBezel, x: 35.425, y: 70.392}
-  - {name: RECORD_INPUT, x: 43.925, y: 70.392}
-  - {text: SEQUENCE, x: 66.49, y: 63.392}
-  - {name: SEQ_PREV_PARAM, widget: TL1105, x: 57.875, y: 70.392}
-  - {name: SEQ_INPUT, x: 66.49, y: 70.392}
-  - {name: SEQ_NEXT_PARAM, widget: TL1105, x: 75.105, y: 70.392}
-  - {name: SEQ_SAVE_PARAM, widget: VCVButton, x: 85.835, y: 70.392}
-  - {name: SEQ_DELETE_PARAM, widget: TL1105, x: 93.985, y: 70.392}
+  - {text: IN, x: 8.51, y: 63.392}
+  - {name: CV_INPUT, x: 8.51, y: 70.392}
+  - {text: TRIGGER, x: 21.295, y: 63.392}
+  - {name: TRIG_INPUT, x: 21.295, y: 70.392}
+  - {text: RECORD, x: 37.915, y: 63.392}
+  - {name: RECORD_PARAM, widget: VCVBezel, x: 33.665, y: 70.392}
+  - {name: RECORD_INPUT, x: 42.165, y: 70.392}
+  - {text: SEQUENCE, x: 64.73, y: 63.392}
+  - {name: SEQ_PREV_PARAM, widget: TL1105, x: 56.115, y: 70.392}
+  - {name: SEQ_INPUT, x: 64.73, y: 70.392}
+  - {name: SEQ_NEXT_PARAM, widget: TL1105, x: 73.345, y: 70.392}
+  - {name: SEQ_SAVE_PARAM, widget: VCVButton, x: 84.075, y: 70.392}
+  - {name: SEQ_DELETE_PARAM, widget: TL1105, x: 92.225, y: 70.392}
   # PLAY row (2026-12-04, STEP CV; round 5 card 04 in local/panel-mockups/mockingbird-position/):
   # equal 4.05 mm gaps across 1.5..115.34 between each unit's visible block (its label or its
   # controls, whichever is wider; SHIFT's block runs chevron to chevron). DIRECTION's label is the
@@ -84,18 +86,18 @@ elements:
   - {name: EDIT_INPUT, x: 46.965, y: 115.059}
   - {text: STEP TRIG, x: 63.755, y: 108.059}
   - {name: STEP_TRIG_PARAM, widget: VCVButton, x: 63.755, y: 115.059}
-  - {text: TEMPO, x: 109.34, y: 63.392}
-  - {name: TEMPO_PARAM, x: 109.34, y: 70.392}
+  - {text: TEMPO, x: 107.58, y: 63.392}
+  - {name: TEMPO_PARAM, x: 107.58, y: 70.392}
   - {text: TRIGGER, x: 88.572, y: 108.059}
   - {name: TRIG_OUTPUT, x: 88.572, y: 115.059}
   - {text: OUT, x: 103.963, y: 108.059}
   - {name: MAIN_OUTPUT, x: 103.963, y: 115.059}
 glyphs:
-  - {src: glyphs/weaver/step-back.svg, at: [53.375, 70.392]}
-  - {src: glyphs/weaver/step-forward.svg, at: [79.605, 70.392]}
+  - {src: glyphs/weaver/step-back.svg, at: [51.615, 70.392]}
+  - {src: glyphs/weaver/step-forward.svg, at: [77.845, 70.392]}
   # SAVE / DELETE labels, on the label row's cap-height middle
-  - {src: glyphs/mockingbird/save.svg, at: [85.835, 62.342]}
-  - {src: glyphs/mockingbird/delete.svg, at: [93.985, 62.342]}
+  - {src: glyphs/mockingbird/save.svg, at: [84.075, 62.342]}
+  - {src: glyphs/mockingbird/delete.svg, at: [92.225, 62.342]}
   - {src: glyphs/weaver/step-back.svg, at: [84.986, 92.725]}
   - {src: glyphs/weaver/step-forward.svg, at: [99.986, 92.725]}
   # DIRECTION: centred over the button and jack (DIR_PARAM + 4.25), on the label row's cap-height middle

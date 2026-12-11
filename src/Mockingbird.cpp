@@ -2413,17 +2413,17 @@ struct MockingbirdWidget : ModuleWidget {
 		addChild(display);
 		// Positions match panel-specs/mockingbird.yaml
 		// RECORD row, SEQUENCE at its right (read in process(), the files handled off the audio thread)
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(10.27, rRec)), module, M::CV_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(23.055, rRec)), module, M::TRIG_INPUT));
-		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(35.425, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.925, rRec)), module, M::RECORD_INPUT));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(57.875, rRec)), module, M::SEQ_PREV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(66.49, rRec)), module, M::SEQ_INPUT));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(75.105, rRec)), module, M::SEQ_NEXT_PARAM));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(85.835, rRec)), module, M::SEQ_SAVE_PARAM));
-		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(93.985, rRec)), module, M::SEQ_DELETE_PARAM));
-		// TEMPO: the PLAY plate's tab beside the RECORD row (12 mm wide on VCV, 17 on MetaModule)
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(109.34, rRec)), module, M::TEMPO_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(8.51, rRec)), module, M::CV_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(21.295, rRec)), module, M::TRIG_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(33.665, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(42.165, rRec)), module, M::RECORD_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(56.115, rRec)), module, M::SEQ_PREV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(64.73, rRec)), module, M::SEQ_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(73.345, rRec)), module, M::SEQ_NEXT_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(84.075, rRec)), module, M::SEQ_SAVE_PARAM));
+		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(92.225, rRec)), module, M::SEQ_DELETE_PARAM));
+		// TEMPO: the PLAY plate's tab beside the RECORD row (15.52 mm wide on VCV, 17 on MetaModule)
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(107.58, rRec)), module, M::TEMPO_PARAM));
 #endif
 
 		// PLAY row
