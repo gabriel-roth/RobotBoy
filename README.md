@@ -40,7 +40,7 @@ Three tempo-synced modulation sources.
 
 - **[Mockingbird](Mockingbird.md):** A step recorder: records stepped CV and plays it back as an editable step sequencer.
 - **[Chick](Mockingbird.md#chick):** An expander for Mockingbird with eight more edit cursors.
-- **[Cuckoo](Mockingbird.md#cuckoo):** An expander for Mockingbird that fills the sequence with random values and sets its output quantizer.
+- **[Cuckoo](Mockingbird.md#cuckoo):** An expander for Mockingbird that generates random sequences and sets the quantizer.
 
 <a id="loopers"></a>
 ## Loooop + Löp
