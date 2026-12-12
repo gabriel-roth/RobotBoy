@@ -60,6 +60,11 @@ public:
 		int step;
 		bool advanced;  // a step began this sample
 		bool stopped = false;  // one-shot: the pass is over (or not begun); OUT idles
+		// End of cycle: this clock finished a pass. Forward and Ping-pong: the
+		// step that begins is step 1 again; Reverse: the last step again;
+		// Random: every LENGTH steps. One-shot: the clock that ends its pass.
+		// Never on a reset, nor while STEP CV picks the steps.
+		bool endOfCycle = false;
 	};
 
 	Out process(const StepSequence& seq, const PlayerInput& in);
@@ -94,6 +99,7 @@ private:
 	bool shotOn = false;  // oneShot as last seen
 	bool shotStopped = false;
 	int shotPlayed = 0;  // steps played in this pass
+	int randomPlayed = 0;  // Random: steps played since the last end of cycle
 	bool wasAddressed = false;  // address was set on the last process() call
 };
 

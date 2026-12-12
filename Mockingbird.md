@@ -89,6 +89,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 
 ### OUT
 
+- **EOC:** a trigger at the end of each pass through the steps LENGTH plays: as step 1 comes round again (in Reverse, as the last step does), or every LENGTH steps in Random. With **One-shot on Reset**, once, as the pass ends. Not on RESET, nor while STEP CV is patched.
 - **TRIGGER:** outputs a trigger at each step, except steps whose trigger is off (see **STEP TRIG**). With no sequence, and while recording, it follows the TRIGGER input; while recording with nothing in TRIGGER, it fires once for each step recorded.
 - **OUT:** the current step’s value.
 

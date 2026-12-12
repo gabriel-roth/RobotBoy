@@ -199,6 +199,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	enum OutputId {
 		TRIG_OUTPUT,
 		MAIN_OUTPUT,
+		EOC_OUTPUT,  // added after release: appended so saved patches keep their cables
 		OUTPUTS_LEN
 	};
 	enum LightId {
@@ -258,6 +259,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	shapes::BipolarTrigger seqJack;  // SEQUENCE: + next, - previous
 	shapes::TriggerTempo trigTempo;  // the display's tempo with TRIGGER patched
 	shapes::Trigger trigOut;
+	shapes::Trigger eocOut;  // EOC: a pulse as each pass ends
 	dsp::BooleanTrigger dirButton;
 	bool recording = false;
 	// The clock source at the RECORD press, for the whole take
@@ -603,6 +605,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		configInput(SEQ_INPUT, "Next/previous sequence");
 		configOutput(TRIG_OUTPUT, "Trigger out");
 		configOutput(MAIN_OUTPUT, "Main");
+		configOutput(EOC_OUTPUT, "End of cycle");
 		// No tooltips for the lights inside buttons: hovering one shows the
 		// button's, which names its setting
 		// A new module starts with eight 0 V steps to edit; a patch's own
@@ -915,9 +918,12 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 				// A step with its trigger off still moves OUT
 				if (po.advanced && !seq.trigOff[step])
 					trigOut.fire();
+				if (po.endOfCycle)
+					eocOut.fire();
 			}
 		}
 		outputs[MAIN_OUTPUT].setVoltage(out);
+		outputs[EOC_OUTPUT].setVoltage(eocOut.process(args.sampleTime));
 		float trigOutV = trigOut.process(args.sampleTime);
 		// With no sequence and while recording, TRIGGER out follows TRIGGER in, as OUT follows IN
 		if ((busy || seq.empty()) && trigConnected)
@@ -2637,15 +2643,16 @@ struct MockingbirdWidget : ModuleWidget {
 		addParam(createParamCentered<TL1105>(mm2px(Vec(89.086, rPlay)), module, M::SHIFT_LEFT_PARAM));
 		addParam(createParamCentered<TL1105>(mm2px(Vec(95.886, rPlay)), module, M::SHIFT_RIGHT_PARAM));
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(108.002, rPlay)), module, M::DOUBLE_PARAM));
-		// Bottom row: SELECT, EDIT, STEP TRIG, then TRIGGER and OUT
+		// Bottom row: SELECT, EDIT, STEP TRIG, then EOC, TRIGGER and OUT
 		const float rBot = 115.059f;
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.725, rBot)), module, M::SELECT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(22.225, rBot)), module, M::SELECT_INPUT));
-		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(36.465, rBot)), module, M::EDIT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(46.965, rBot)), module, M::EDIT_INPUT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(63.755, rBot)), module, M::STEP_TRIG_PARAM));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(88.572, rBot)), module, M::TRIG_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(103.963, rBot)), module, M::MAIN_OUTPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(9.861, rBot)), module, M::SELECT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(19.661, rBot)), module, M::SELECT_INPUT));
+		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(33.693, rBot)), module, M::EDIT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.493, rBot)), module, M::EDIT_INPUT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(57.06, rBot)), module, M::STEP_TRIG_PARAM));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(77.249, rBot)), module, M::EOC_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(91.171, rBot)), module, M::TRIG_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(106.429, rBot)), module, M::MAIN_OUTPUT));
 	}
 
 #ifndef METAMODULE
