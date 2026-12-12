@@ -1071,8 +1071,8 @@ static void test_revision_json() {
            revisionFromJsonOptional(&neg) == Revision::OTAClassic, "unknown value -> OTA classic");
     int two = 2;
     report(revisionFromJsonOptional(&two) == Revision::OTA, "present value is used");
-    report(kDefaultRevision == Revision::OTA && revisionToJson(kDefaultRevision) == 2 && kDefaultLimit,
-           "default revision is OTA (2), Limit on");
+    report(kDefaultRevision == Revision::OTA && revisionToJson(kDefaultRevision) == 2 && !kDefaultLimit,
+           "default revision is OTA (2), Limit off");
     VoiceEngine v;
     report(v.revision() == Revision::OTA, "fresh voice runs OTA");
     int zero = 0, one = 1;
@@ -1335,7 +1335,7 @@ static void test_quality_json() {
     report(mf20::qualityFromJsonOptional(nullptr) == Quality::Standard &&
            mf20::qualityFromJsonOptional(&bad) == Quality::Standard &&
            mf20::qualityFromJsonOptional(&neg) == Quality::Standard, "absent/unknown -> Standard");
-    report(mf20::kDefaultQuality == Quality::Standard, "default is Standard");
+    report(mf20::kDefaultQuality == Quality::High, "default is High");
     report(mf20::qualityOversample(Quality::Standard) == 2 && mf20::qualityOversample(Quality::High) == 4 &&
            mf20::qualityOversample(Quality::Ultra) == 8, "oversample 2/4/8");
     report(mf20::qualityChangePending(Quality::Standard, Quality::High) && !mf20::qualityChangePending(Quality::High, Quality::High),

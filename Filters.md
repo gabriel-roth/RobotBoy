@@ -41,27 +41,28 @@ The two cutoffs have independent knobs. To sweep them together the way the MS-20
 
 ### Controls
 
-- **HP Cutoff** — high-pass cutoff, default 120 Hz.
-- **HP Peak** — high-pass resonance. Self-oscillates at 100% with Limit resonance off.
-- **LP Cutoff** — low-pass cutoff, default 750 Hz.
+- **HP Cutoff** — high-pass cutoff, default 200 Hz.
+- **HP Peak** — high-pass resonance, default 60%. Self-oscillates at 100% with Limit resonance off.
+- **LP Cutoff** — low-pass cutoff, default 1 kHz.
 - **Total** — shifts both cutoffs together, ±5 octaves, default 0.
-- **LP Peak** — low-pass resonance. Self-oscillates at 100% with Limit resonance off.
-- **Drive** — 1× to 8×. 1× is clean; raising it drives the input into hard clipping, up to 36 dB of gain.
+- **LP Peak** — low-pass resonance, default 85%. Self-oscillates at 100% with Limit resonance off.
+- **Drive** — 1× to 8×, default 3×. 1× is clean; raising it drives the input into hard clipping, up to 36 dB of gain.
 
 ### I/O
 
 - **LP Cutoff CV** and **HP Cutoff CV** — modulate each cutoff independently.
 - **Total Cutoff CV** — sweeps **both** cutoffs together — the input to use for sweeps that keep the band or notch intact.
+- **Drive CV** — adds to the Drive knob, scaled by the attenuverter beside it; 5 V at full sweeps the whole range. It reads only the first channel of a polyphonic cable.
 
-Peak and Drive have no CV inputs: the MS-20 had no resonance modulation.
+Peak has no CV input: the MS-20 had no resonance modulation.
 
 ### Context menu
 
 - **Filter revision**:
   - **OTA** (default) — the later LM13600 design. Clean, with the resonance rolling off as the level rises.
   - **Korg35** — the early chip. Dirtier, with strong even harmonics and resonance that collapses quickly with level.
-- **Limit resonance** — on by default. Keeps the filters below self-oscillation; turn it off and they self-oscillate at the top of the knob, starting by themselves.
-- **Quality** — higher settings reduce aliasing at hot levels and use more CPU.
+- **Limit resonance** — off by default. Keeps the filters below self-oscillation; turn it off and they self-oscillate at the top of the knob, starting by themselves.
+- **Quality** — higher settings reduce aliasing at hot levels and use more CPU. Default High.
 
 MF-20 delays the signal slightly.
 
@@ -96,17 +97,17 @@ These behaviors run counter to what most filters do, and they are the heart of t
 
 ### Controls
 
-Cutoff, Q, Drive and Amp drive each have an attenuverter and a CV input beside them, laid out in rows, with Mode on its own row below.
+Cutoff, Q, Drive, Amp drive and Mode each have an attenuverter and a CV input beside them.
 
-- **Cutoff** — default 750 Hz.
-- **Q** (resonance) — self-oscillation only at the very top of the knob. Its CV input covers the full range from a 0–5 V envelope at full attenuverter.
+- **Cutoff** — default 1 kHz.
+- **Q** (resonance) — default 65%; self-oscillation only at the very top of the knob. Its CV input covers the full range from a 0–5 V envelope at full attenuverter.
 - **Drive** — 0–100% into the filter core. Adds asymmetric-clipping grit and ducks the resonance as you push it.
-- **Amp drive** — 0–100%, a gain stage after the filter, and the main source of grit. At 0 it is transparent.
-- **Mode** — a five-position knob: **Lowpass** (12 dB/oct), **Bandpass** (6 dB/oct — the circuit's two native outputs), **Highpass**, **Notch**, and **Peak**. Lowpass and Bandpass match the original hardware; the other three are new, from the same core. Mode changes crossfade over 5 ms to avoid clicks (except in Vintage — see below), and Mode has no CV input.
+- **Amp drive** — 0–100%, default 60%, a gain stage after the filter, and the main source of grit. At 0 it is transparent.
+- **Mode** — a five-position knob: **Lowpass** (12 dB/oct), **Bandpass** (6 dB/oct — the circuit's two native outputs), **Highpass**, **Notch**, and **Peak**. Lowpass and Bandpass match the original hardware; the other three are new, from the same core. Mode changes crossfade over 5 ms to avoid clicks (except in Vintage — see below). Its CV input steps through the modes at 1 V per mode (0–5 V covers all five at full attenuverter), added to the knob.
 
 ### Context menu
 
-- **Character** — **Tamed** (default), a calibrated, stable version of the circuit; or **Vintage**, which layers in the imperfections of a real, aging unit: a slow drift of cutoff (independent per channel), a fixed mismatch between the two filter stages, a per-unit DC offset that produces a thump on fast cutoff sweeps, and a hard (unfaded) mode switch.
+- **Character** — **Tamed,** a calibrated, stable version of the circuit; or **Vintage** (default), which layers in the imperfections of a real, aging unit: a slow drift of cutoff (independent per channel), a fixed mismatch between the two filter stages, a per-unit DC offset that produces a thump on fast cutoff sweeps, and a hard (unfaded) mode switch.
 - **Oversampling** — **CPU efficient** (2×, default) or **high quality** (4×). The Polivoks core's own distortion stage generates harmonics that can alias back into the audible range at high drive and resonance; 4× pushes that aliasing further down at the cost of more CPU.
 
 ### Under the hood
@@ -134,20 +135,20 @@ Its filter is famous for *how* it was built: to save money, EDP used cheap digit
 
 ### How it works
 
-Vespid is a multimode state-variable filter, giving you **low-pass, band-pass, and high-pass** as a stereo pair each, plus a **Mix** output whose **Blend** knob crossfades from low-pass, through a notch at center, to high-pass. So you can pull three responses at once, or morph between low and high on one control (with CV).
+Vespid is a multimode state-variable filter, giving you **low-pass, band-pass, and high-pass** as a stereo pair each, plus a **Mix** output that crossfades from low-pass, through a notch at center, to high-pass, set by the **Mix** knob. So you can pull three responses at once, or morph between low and high on one control (with CV).
 
 The original Wasp sits right at the verge of self-oscillation — enough to whistle and chirp, with only a quiet oscillation at the very top of Res. Doepfer's clone added a mod that pushes it over. Vespid models both, switchable in the context menu.
 
 ### Controls
 
-- **Freq** — cutoff, default 750 Hz.
-- **Res** — resonance, default 0.
-- **Drive** — a 30 dB gain sweep into the filter, level-staged per Character mode to match the hardware each models. At drive 0, **German** is a hot Eurorack signal into a Doepfer-style circuit — clean, with clipping just up the knob; **British** reproduces the original Wasp's own oscillator level into its +5 V circuit — already lightly overdriven, the classic "dirty Wasp" rasp. Pushing either further shifts the clipping from ragged and asymmetric toward a harder, odd-harmonic squareness.
-- **Blend** — crossfades the **Mix** output: fully counter-clockwise is low-pass, center (default) is a notch, fully clockwise is high-pass. It affects only the Mix output; the dedicated LP/BP/HP outputs are always available unblended.
+- **Freq** — cutoff, default 1.5 kHz.
+- **Res** — resonance, default 40%.
+- **Drive** — a 30 dB gain sweep into the filter, default 50%, level-staged per Character mode to match the hardware each models. At drive 0, **German** is a hot Eurorack signal into a Doepfer-style circuit — clean, with clipping just up the knob; **British** reproduces the original Wasp's own oscillator level into its +5 V circuit — already lightly overdriven, the classic "dirty Wasp" rasp. Pushing either further shifts the clipping from ragged and asymmetric toward a harder, odd-harmonic squareness.
+- **Mix** — crossfades the **Mix** output: fully counter-clockwise (default) is low-pass, center is a notch, fully clockwise is high-pass. It affects only the Mix output; the dedicated LP/BP/HP outputs are always available unblended.
 
 ### I/O
 
-Alone among the three filters, Vespid has four outputs, each a stereo pair and all live at once: **HP**, **BP**, and **LP** carry the three filter responses unblended, and **Mix** carries the LP–notch–HP crossfade set by the Blend knob. **Freq**, **Res**, **Drive**, and **Blend** each have a CV input.
+Alone among the three filters, Vespid has four outputs, each a stereo pair and all live at once: **HP**, **BP**, and **LP** carry the three filter responses unblended, and **Mix** carries the LP–notch–HP crossfade set by the Mix knob. **Freq**, **Res**, **Drive**, and **Mix** each have a CV input.
 
 ### Context menu
 

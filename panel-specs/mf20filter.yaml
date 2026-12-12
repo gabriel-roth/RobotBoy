@@ -31,6 +31,11 @@ title:
 # Warm brown control-zone tint behind the whole control area.
 zones:
   - {x: 1.5, y: 15, w: 47.8, h: 92, fill: "#8a5a2c", opacity: 0.25}
+  # Divider between Peak and the Drive row, inset like Onbetap's.
+  - {x: 8.0,   y: 84.05, w: 34.8, h: 0.3, fill: "#808080", opacity: 1}
+  # Drive row bars: knob -> CV jack, CV jack -> attenuverter.
+  - {x: 16.6,  y: 93.05, w: 4.79, h: 0.3, fill: "#808080", opacity: 1}
+  - {x: 29.41, y: 93.05, w: 6.56, h: 0.3, fill: "#808080", opacity: 1}
 
 grids:
   # 3-column control grid: LP (col 1) | Total (col 2) | HP (col 3).
@@ -44,13 +49,10 @@ grids:
                        # column, highest: label 22.2 + 2.5 air + r
       cutoff: 39.32    # Lopass/Hipass knobs (RoundBlackKnob), 7 mm below
                        # Total so the three read as a stepped row (edge gap 2.9)
-      atten:  52.317   # cutoff CV trimpots, 13.0 below the cutoff knobs
-      cv_jack: 64.667  # cutoff CV input jacks, 12.35 below the trimpots
-      res:    79.759   # resonance knobs (RoundBlackKnob): Peak baseline
-                       # - 1.05 (6.27 edge gap below the CV jacks)
-      drive:  92.861   # Drive knob (RoundBlackKnob, center column only):
-                       # top edge 7.25 below the Peak baseline; label
-                       # baseline - 4.99 - r 4.8
+      atten:  50.8     # cutoff CV trimpots, 11.5 below the cutoff knobs
+      cv_jack: 61.6    # cutoff CV input jacks, 10.8 below the trimpots
+      res:    75.2     # resonance knobs (RoundBlackKnob): Peak baseline - 1.05
+                       # (tightened 2026-12-06 to make room for the Drive row)
 
   # Label baselines, positioned relative to each row's knobs/jacks as shipped.
   labels:
@@ -58,9 +60,7 @@ grids:
     rows:
       top:   32.02    # Lo/Hi labels: knob top - 2.5 mm air
       total: 22.2     # Total label: knob top - 2.5 mm air
-      peak:  80.809   # Peak label, level with the res row (center column)
-      drive: 102.651  # Drive label, below the drive row (center column),
-                      # 4.35 above the zone bottom
+      peak:  76.25    # Peak label, level with the res row (center column)
       io:    122.040  # In/Out labels, below the audio I/O row
 
 elements:
@@ -89,9 +89,14 @@ elements:
   - {name: HP_RES_PARAM, grid: main, col: 3, row: res}
   - {text: Peak, grid: labels, col: 2, row: peak}
 
-  # Row 5 — Drive knob, center column; label sits below the knob.
-  - {name: DRIVE_PARAM, grid: main, col: 2, row: drive}
-  - {text: Drive, grid: labels, col: 2, row: drive}
+  # Row 5 — below a divider line: Drive knob under Lo, its CV jack under
+  # Total, its attenuverter under Hi, joined by horizontal bars (zones) as on
+  # Onbetap. "Drive" is centered below the row (2026-12-06, card "Label at
+  # the bottom" in local/panel-rounds/mf20-drive-cv-round1.yaml).
+  - {name: DRIVE_PARAM, x: 11.8, y: 93.2}
+  - {name: DRIVE_INPUT, kind: input, x: 25.4, y: 93.2}
+  - {name: DRIVE_CV_PARAM, widget: Trimpot, x: 39.0, y: 93.2}
+  - {text: Drive, x: 25.4, y: 101.7}
 
   # Row 6 — audio I/O, stereo pairs sharing one label each.
   - {name: AUDIO_INPUT, x: 9.35, y: 113.69}

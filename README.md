@@ -4,7 +4,7 @@
 
 * [Mutable Instruments Beads](#beads), split into three modules plus a visualizer.
 * Three [complex modulators](#modulators).
-* A [step recorder](#mockingbird) that turns a recorded sequence into an editable sequencer.
+* A [step recorder](#mockingbird) that turns stepped CV into an editable sequence.
 * A [stereo looper](#loopers) with four independent playheads, and its smaller sibling.
 * Three characterful [filter emulations](#filters).
 * And a [tuner](#tune).
@@ -13,10 +13,7 @@
 <a id="beads"></a>
 ## Beads, in three modules and a visualizer
 
-<img src="screenshots/Particules.png" alt="Particules module" height="300">
-<img src="screenshots/Retours.png" alt="Retours module" height="300">
-<img src="screenshots/Ondes.png" alt="Ondes module" height="300">
-<img src="screenshots/Lucarne.png" alt="Lucarne module" height="300">
+<img src="screenshots/Particules.png" alt="Particules module" height="300"> <img src="screenshots/Retours.png" alt="Retours module" height="300"> <img src="screenshots/Ondes.png" alt="Ondes module" height="300"> <img src="screenshots/Lucarne.png" alt="Lucarne module" height="300">
 
 These modules split the Mutable Instruments Beads [source code](https://github.com/pichenettes/eurorack/tree/master/beads) into three parts and add a display expander.
 
@@ -28,9 +25,7 @@ These modules split the Mutable Instruments Beads [source code](https://github.c
 <a id="modulators"></a>
 ## Complex modulators
 
-<img src="screenshots/Skylark.png" alt="Skylark module" height="300">
-<img src="screenshots/Weaver.png" alt="Weaver module" height="300">
-<img src="screenshots/Lyrebird.png" alt="Lyrebird module" height="300">
+<img src="screenshots/Skylark.png" alt="Skylark module" height="300"> <img src="screenshots/Weaver.png" alt="Weaver module" height="300"> <img src="screenshots/Lyrebird.png" alt="Lyrebird module" height="300">
 
 Three tempo-synced modulation sources.
 
@@ -39,9 +34,9 @@ Three tempo-synced modulation sources.
 - **[Lyrebird](Lyrebird.md):** A gesture and CV recorder.
 
 <a id="mockingbird"></a>
-## Mockingbird
+## Mockingbird & Chick
 
-<img src="screenshots/Mockingbird.png" alt="Mockingbird module" height="300">
+<img src="screenshots/Mockingbird.png" alt="Mockingbird module" height="300"> <img src="screenshots/MockingbirdChick.png" alt="Chick module" height="300">
 
 - **[Mockingbird](Mockingbird.md):** A step recorder: records stepped CV and plays it back as an editable step sequencer.
 - **[Chick](Mockingbird.md#chick):** An expander for Mockingbird with eight more edit cursors.
@@ -50,20 +45,16 @@ Three tempo-synced modulation sources.
 <a id="loopers"></a>
 ## Loooop + Löp
 
-<img src="screenshots/Loooop.png" alt="Loooop module" height="300">
-<img src="screenshots/Lop.png" alt="Löp module" height="300">
+<img src="screenshots/Loooop.png" alt="Loooop module" height="300"> <img src="screenshots/Lop.png" alt="Löp module" height="300">
 
 Capture a loop and play it back with four independent playheads, each with its own speed, position, length, and jitter. Löp is the single-playhead version. [**[Manual]**](Loooop.md)
 
 <a id="filters"></a>
 ## Filters
 
-<img src="screenshots/MF-20.png" alt="MF-20 module" height="300">
-<img src="screenshots/Onbetap.png" alt="Onbetap module" height="300">
-<img src="screenshots/Vespid-c.png" alt="Vespid module (charcoal)" height="300">
-<img src="screenshots/Vespid-y.png" alt="Vespid module (gold)" height="300">
+<img src="screenshots/MF-20.png" alt="MF-20 module" height="300"> <img src="screenshots/Onbetap.png" alt="Onbetap module" height="300"> <img src="screenshots/Vespid-c.png" alt="Vespid module (charcoal)" height="300"> <img src="screenshots/Vespid-y.png" alt="Vespid module (gold)" height="300">
 
-Three stereo filters, each modeled on original circuits. [**[Manual]**](Filters.md).
+Three stereo filters, each modeled on original circuits. [**[Manual]**](Filters.md)
 
 - **[MF-20](Filters.md#mf-20--the-korg-ms-20-filter):** The Korg MS-20 filter, switchable between the OTA and Korg35 revisions.
 - **[Onbetap](Filters.md#onbetap--the-formanta-polivoks-filter):** The Soviet Polivoks filter.

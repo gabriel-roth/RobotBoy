@@ -36,6 +36,7 @@ static constexpr float kOnsetTrim = 0.045f;        // moves the self-oscillation
 static constexpr float kVintageDriftScale = 0.12f; // DriftWalker scale (octaves)
 static constexpr float kVintageOffset = 0.03f;     // node offset at 750 Hz, scales with log2 fc
 static constexpr float kDcBlockHz = 1.6f;
+static constexpr float kModeHysteresis = 0.1f; // Mode CV, in modes (V at full trim)
 
 struct Onbetap : Module {
 	enum ParamId {
@@ -48,6 +49,7 @@ struct Onbetap : Module {
 		DRIVE_CV_PARAM,    // Drive CV attenuverter
 		AMP_DRIVE_PARAM,   // post-filter Amp drive (appended: keeps old patch indices)
 		AMP_DRIVE_CV_PARAM,// Amp drive CV attenuverter
+		MODE_CV_PARAM,     // Mode CV attenuverter (appended)
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -57,6 +59,7 @@ struct Onbetap : Module {
 		RES_INPUT,
 		DRIVE_INPUT,
 		AMP_DRIVE_INPUT,
+		MODE_INPUT,        // Mode CV (appended)
 		INPUTS_LEN
 	};
 	enum OutputId {
@@ -69,8 +72,9 @@ struct Onbetap : Module {
 	};
 
 	// Character: false = Tamed (stable, playable), true = Vintage (drifty,
-	// untuned self-oscillation).
-	bool vintageDrift = false;
+	// untuned self-oscillation). New modules start Vintage; patches saved
+	// without the key (before the key existed) stay Tamed.
+	bool vintageDrift = true;
 
 	// Voicing: true = new, false = classic (JSON "voicing", voicing.hpp).
 	bool voicingNew = onbetap::kDefaultVoicingNew;
@@ -97,14 +101,14 @@ struct Onbetap : Module {
 	Onbetap() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 
-		configParam(CUTOFF_PARAM, std::log2(20.f), std::log2(20000.f), std::log2(750.f),
+		configParam(CUTOFF_PARAM, std::log2(20.f), std::log2(20000.f), std::log2(1000.f),
 		            "Cutoff", " Hz", 2.f);
 		configParam(CUTOFF_CV_PARAM, -1.f, 1.f, 1.f, "Cutoff CV", "x");
-		configParam(RES_PARAM, 0.f, 1.f, 0.f, "Resonance", "%", 0.f, 100.f);
+		configParam(RES_PARAM, 0.f, 1.f, 0.65f, "Resonance", "%", 0.f, 100.f);
 		configParam(RES_CV_PARAM, -1.f, 1.f, 1.f, "Resonance CV", "x");
 		configParam(DRIVE_PARAM, 0.f, 1.f, 0.f, "Drive", "%", 0.f, 100.f);
 		configParam(DRIVE_CV_PARAM, -1.f, 1.f, 1.f, "Drive CV", "x");
-		configParam(AMP_DRIVE_PARAM, 0.f, 1.f, 0.f, "Amp drive", "%", 0.f, 100.f);
+		configParam(AMP_DRIVE_PARAM, 0.f, 1.f, 0.6f, "Amp drive", "%", 0.f, 100.f);
 		configParam(AMP_DRIVE_CV_PARAM, -1.f, 1.f, 1.f, "Amp drive CV", "x");
 		configSwitch(MODE_PARAM, 0.f, 4.f, 0.f, "Mode",
 		             {"Lowpass", "Bandpass", "Highpass", "Notch", "Peak"});
@@ -115,6 +119,8 @@ struct Onbetap : Module {
 		configInput(RES_INPUT, "Resonance CV");
 		configInput(DRIVE_INPUT, "Drive CV");
 		configInput(AMP_DRIVE_INPUT, "Amp drive CV");
+		configParam(MODE_CV_PARAM, -1.f, 1.f, 1.f, "Mode CV", "x");
+		configInput(MODE_INPUT, "Mode CV");
 
 		configOutput(AUDIO_L_OUTPUT, "Audio L");
 		configOutput(AUDIO_R_OUTPUT, "Audio R");
@@ -180,8 +186,20 @@ struct Onbetap : Module {
 		float ampAtten = params[AMP_DRIVE_CV_PARAM].getValue();
 		bool ampCvConnected = inputs[AMP_DRIVE_INPUT].isConnected();
 
-		// Mode target (snap knob); start a crossfade on change.
-		int m = (int)std::round(params[MODE_PARAM].getValue());
+		// Mode target (snap knob plus CV at 1 V per mode, channel 0, clamped
+		// to the ends); start a crossfade on change. With CV patched, the
+		// mode only moves once the position is kModeHysteresis past the
+		// halfway point, so a noisy CV doesn't chatter at a boundary.
+		float modePos = params[MODE_PARAM].getValue();
+		int m;
+		if (inputs[MODE_INPUT].isConnected()) {
+			modePos = clamp(modePos + params[MODE_CV_PARAM].getValue()
+			                * inputs[MODE_INPUT].getVoltage(), 0.f, 4.f);
+			m = (std::fabs(modePos - (float)modeTarget) > 0.5f + kModeHysteresis)
+			    ? (int)std::round(modePos) : modeTarget;
+		} else {
+			m = (int)std::round(modePos);
+		}
 		if (m != modeTarget) {
 			modeCurrent = modeTarget;
 			modeTarget = m;
@@ -325,8 +343,7 @@ struct Onbetap : Module {
 
 	void dataFromJson(json_t* rootJ) override {
 		json_t* vintageJ = json_object_get(rootJ, "vintageDrift");
-		if (vintageJ)
-			vintageDrift = json_boolean_value(vintageJ);
+		vintageDrift = vintageJ ? json_boolean_value(vintageJ) : false;
 		// Older patches may say 1x, which is no longer offered; they get 2x.
 		json_t* oversampleJ = json_object_get(rootJ, "oversample");
 		if (oversampleJ) {
@@ -354,23 +371,25 @@ struct OnbetapWidget : ModuleWidget {
 		// Positions mirror res/Onbetap.svg (panel-specs/onbetap.yaml): one
 		// row per control, knob -> attenuverter -> CV jack.
 		// Filter plate: Cutoff, Q.
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 26.000)), module, Onbetap::CUTOFF_PARAM));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 26.000)), module, Onbetap::CUTOFF_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 26.000)), module, Onbetap::CUTOFF_INPUT));
-		addParam(createParamCentered<RoundSmallBlackKnob>(mm2px(Vec(21.00, 38.500)), module, Onbetap::RES_PARAM));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 38.500)), module, Onbetap::RES_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 38.500)), module, Onbetap::RES_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 23.700)), module, Onbetap::CUTOFF_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 23.700)), module, Onbetap::CUTOFF_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 23.700)), module, Onbetap::CUTOFF_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 36.200)), module, Onbetap::RES_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 36.200)), module, Onbetap::RES_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 36.200)), module, Onbetap::RES_INPUT));
 
 		// Drive plate: Drive, Amp drive.
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 55.500)), module, Onbetap::DRIVE_PARAM));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 55.500)), module, Onbetap::DRIVE_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 55.500)), module, Onbetap::DRIVE_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 68.000)), module, Onbetap::AMP_DRIVE_PARAM));
-		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 68.000)), module, Onbetap::AMP_DRIVE_CV_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 68.000)), module, Onbetap::AMP_DRIVE_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 56.050)), module, Onbetap::DRIVE_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 56.050)), module, Onbetap::DRIVE_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 56.050)), module, Onbetap::DRIVE_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.00, 68.550)), module, Onbetap::AMP_DRIVE_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 68.550)), module, Onbetap::AMP_DRIVE_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 68.550)), module, Onbetap::AMP_DRIVE_INPUT));
 
 		// Mode hero (snapping, via configSwitch).
-		addParam(createParamCentered<RoundBigBlackKnob>(mm2px(Vec(30.00, 88.450)), module, Onbetap::MODE_PARAM));
+		addParam(createParamCentered<RoundBigBlackKnob>(mm2px(Vec(17.00, 93.400)), module, Onbetap::MODE_PARAM));
+		addParam(createParamCentered<Trimpot>(mm2px(Vec(34.00, 95.000)), module, Onbetap::MODE_CV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.00, 95.000)), module, Onbetap::MODE_INPUT));
 
 		// Stereo audio I/O.
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.35, 114.017)), module, Onbetap::AUDIO_L_INPUT));
