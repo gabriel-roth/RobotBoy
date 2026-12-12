@@ -79,7 +79,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 - **LENGTH:** plays only the first part of the sequence, from one step to all of them. 
 - **SHIFT ‹ ›:** rotates the sequence one step left or right. Use it to set step 1 to the point where you hear the loop begin. By default it rotates only the steps before the LENGTH cutoff (see **Shift only notes up to Length**).
 - **ADD:** duplicates the steps up to LENGTH and discards the steps after. 
-- **TEMPO:** 20-300 BPM, default 120. With **Use internal clock**, the clock rate (see **Steps per bar**). With **Detect steps automatically**, scales the recorded rhythm: a detected recording sets TEMPO to its own tempo, so it first plays at the recorded rate; if the recording has no steady beat, the display shows the speed instead (SPEED 100% is the recorded rate). TEMPO has no effect with TRIGGER patched: the display shows the tempo of the incoming triggers.
+- **TEMPO:** 20-300 BPM, default 120. With **Use internal clock**, the clock rate (see **Steps per bar**). With **Detect steps automatically**, scales the recorded rhythm: a detected recording sets TEMPO to its own tempo, so it first plays at the recorded rate; if the recording has no steady beat, the display shows the speed instead (SPEED 100% is the recorded rate). With TRIGGER patched, TEMPO follows the incoming triggers, so if they stop or you unpatch TRIGGER, playback carries on at their tempo.
 
 ### EDIT
 

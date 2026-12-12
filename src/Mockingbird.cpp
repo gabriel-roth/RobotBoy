@@ -757,6 +757,14 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			trigTempo.process(trigHigh, args.sampleTime);
 		else if (trigTempo.seenEdge)
 			trigTempo.reset();
+		// TEMPO follows the triggers' tempo, so the internal clock carries on
+		// at it when they stop or TRIGGER is unpatched (a triggered take's
+		// reference tempo is then the triggers', so it also plays at their rate)
+		if (trigConnected && controlCount == 0) {
+			double followed = trigTempo.bpm(stepsPerBar);
+			if (followed > 0.0)
+				params[TEMPO_PARAM].setValue(clamp((float) followed, shapeui::kMinBpm, shapeui::kMaxBpm));
+		}
 		double bpm = shapeui::bpmOf(params[TEMPO_PARAM].getValue());
 		ClockSource source = clockSource(trigConnected);
 		if (dirButton.process(button(DIR_PARAM)))
