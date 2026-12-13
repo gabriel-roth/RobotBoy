@@ -71,6 +71,42 @@ struct ScaleReadout : shapeui::Screen {
 	}
 };
 
+// SCALE: beside a Particules, its right-click menu lists Particules' Lock
+// pitch modes instead of Mockingbird's scales (Rack builds that list from the
+// switch's fixed labels)
+struct ScaleKnob : RoundBlackSnapKnob {
+	void onButton(const ButtonEvent& e) override {
+		Cuckoo* c = module ? dynamic_cast<Cuckoo*>(module) : nullptr;
+		if (!c || !c->particules() || e.action != GLFW_PRESS || e.button != GLFW_MOUSE_BUTTON_RIGHT
+				|| (e.mods & RACK_MOD_MASK) != 0) {
+			RoundBlackSnapKnob::onButton(e);
+			return;
+		}
+		e.consume(this);
+		Menu* menu = createMenu();
+		menu->addChild(createMenuLabel("Scale"));
+		int current = Cuckoo::lockModeAt(c->params[paramId].getValue());
+		for (int m = 0; m < Cuckoo::kLockModes; m++) {
+			menu->addChild(createMenuItem(Cuckoo::kLockNames[m], CHECKMARK(m == current), [=]() {
+				float old = c->params[paramId].getValue();
+				float v = Cuckoo::lockModePosition(m);
+				if (v == old)
+					return;
+				c->params[paramId].setValue(v);
+				history::ParamChange* h = new history::ParamChange;
+				h->name = "change Scale";
+				h->moduleId = c->id;
+				h->paramId = paramId;
+				h->oldValue = old;
+				h->newValue = v;
+				APP->history->push(h);
+			}));
+		}
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createMenuItem("Initialize", "", [=]() { resetAction(); }));
+	}
+};
+
 // The panel: RANDOM (bezel and trigger jack), RANGE and BASE on the plum
 // plate; the scale readout, SCALE and ROOT (each with CV) on the blue one
 struct CuckooWidget : ModuleWidget {
@@ -95,7 +131,7 @@ struct CuckooWidget : ModuleWidget {
 		readout->box.size = mm2px(Vec(19.22, 6.0));
 		readout->module = module;
 		addChild(readout);
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(7.89, 88.545)), module, C::SCALE_PARAM));
+		addParam(createParamCentered<ScaleKnob>(mm2px(Vec(7.89, 88.545)), module, C::SCALE_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 88.545)), module, C::SCALE_INPUT));
 		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(7.89, 107.511)), module, C::ROOT_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 107.511)), module, C::ROOT_INPUT));

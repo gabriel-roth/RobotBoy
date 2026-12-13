@@ -161,6 +161,10 @@ struct Cuckoo : Module {
 		int m = (int) std::lround(s * (kLockModes - 1) / (shapes::kNumScales - 1));
 		return clamp(m, 0, kLockModes - 1);
 	}
+	// The SCALE position that picks Lock pitch mode m
+	static float lockModePosition(int m) {
+		return (float) std::lround((float) m * (shapes::kNumScales - 1) / (kLockModes - 1));
+	}
 
 	Cuckoo() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
