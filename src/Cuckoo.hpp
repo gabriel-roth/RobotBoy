@@ -16,7 +16,8 @@
 //
 // Beside a Particules (left or right, unless a Mockingbird has it): SCALE
 // and ROOT set Particules' Lock pitch (its own 8 modes over SCALE's travel),
-// and RANDOM picks a chord of that mode for the grains to snap to, voiced
+// and RANDOM picks a chord of that mode for the grains to snap to (the
+// button clears a chord instead, back to the whole mode), voiced
 // over the window RANGE and BASE set inside the Pitch knob's +-24 semitones
 // (Particules.cpp does the work).
 struct Cuckoo : Module {
@@ -51,6 +52,9 @@ struct Cuckoo : Module {
 
 	// Cuckoo to Mockingbird: one more on each press or trigger
 	std::atomic<uint32_t> requests{0};
+	// The presses alone, counted before requests: Particules' button clears
+	// a chord where a trigger picks a new one
+	std::atomic<uint32_t> presses{0};
 	// Mockingbird to Cuckoo, each control block while attached: its Range in volts
 	std::atomic<int> heartbeat{0};
 	// Particules to Cuckoo, the same way (Mockingbird wins if both)
@@ -219,6 +223,8 @@ struct Cuckoo : Module {
 		basePos.store(position(BASE_PARAM, BASE_INPUT), std::memory_order_relaxed);
 		bool pressed = button.process(params[RANDOM_PARAM].getValue() > 0.5f);
 		bool triggered = trigger.process(inputs[RANDOM_INPUT].getVoltage(), 0.1f, 1.f);
+		if (pressed)
+			presses.fetch_add(1, std::memory_order_relaxed);
 		if (pressed || triggered)
 			requests.fetch_add(1, std::memory_order_release);
 

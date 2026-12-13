@@ -93,7 +93,7 @@ struct Particules : BeadsModule {
 	// (chordSeed), voiced over its RANGE/BASE window; the chord applies only
 	// while a Cuckoo is attached. Saved as "cuckooChord".
 	Cuckoo* cuckoo = nullptr;
-	uint32_t cuckooSeen = 0;
+	uint32_t cuckooSeen = 0, cuckooPresses = 0;
 	std::atomic<bool> cuckooLinked{false};   // for the menu
 	dsp::ClockDivider cuckooDivider;
 	bool hasChord = false;
@@ -194,8 +194,10 @@ struct Particules : BeadsModule {
 			c = find(rightExpander.module);
 		if (c != cuckoo) {
 			cuckoo = c;
-			if (c)
+			if (c) {
 				cuckooSeen = c->requests.load(std::memory_order_relaxed);
+				cuckooPresses = c->presses.load(std::memory_order_relaxed);
+			}
 		}
 		cuckooLinked.store(c != nullptr, std::memory_order_relaxed);
 		if (!c)
@@ -216,8 +218,9 @@ struct Particules : BeadsModule {
 		chordHi = (int) std::lround(hi);
 	}
 
-	// Each sample: a RANDOM press or trigger since the last look gives a new
-	// chord (none while Lock pitch is Off). Only while that Cuckoo is still
+	// Each sample: a RANDOM trigger since the last look gives a new chord; a
+	// press does too, or clears the chord if there is one (nothing while Lock
+	// pitch is Off). Only while that Cuckoo is still
 	// beside us: a removed one has already left the expander slots.
 	void takeCuckoo() {
 		if (!cuckoo || (leftExpander.module != cuckoo && rightExpander.module != cuckoo))
@@ -226,10 +229,18 @@ struct Particules : BeadsModule {
 		if (r == cuckooSeen)
 			return;
 		cuckooSeen = r;
+		// The button counts its press first, so it's seen with the request
+		uint32_t p = cuckoo->presses.load(std::memory_order_relaxed);
+		bool pressed = p != cuckooPresses;
+		cuckooPresses = p;
 		if (pitchScale == robotboy_beads::kPitchOff)
 			return;
-		chordSeed = random::u32();
-		hasChord = true;
+		if (pressed && hasChord)
+			hasChord = false;
+		else {
+			chordSeed = random::u32();
+			hasChord = true;
+		}
 		cuckoo->made.fetch_add(1, std::memory_order_relaxed);
 	}
 
