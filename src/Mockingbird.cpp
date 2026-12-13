@@ -300,6 +300,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// The attached Cuckoo, and its request count as last seen
 	Cuckoo* cuckoo = nullptr;
 	uint32_t cuckooSeen = 0;
+	// Control blocks left before reading a newly attached Cuckoo's SCALE/ROOT
+	int cuckooAdopting = 0;
 	// For the menu: a Cuckoo is attached
 	std::atomic<bool> cuckooLinked{false};
 	// The modules to the right in order: the Chicks, and one Cuckoo among
@@ -1010,7 +1012,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 
 	// The Cuckoo on the left, else the one on the right among or after the
 	// Chicks, told the Range each control block so it knows it's attached. Its SCALE and ROOT are written into the quantize
-	// settings, which keep them once it goes. A new Cuckoo's earlier requests
+	// settings, which keep them once it goes (a new one first turns SCALE and
+	// ROOT to match them). A new Cuckoo's earlier requests
 	// don't count, and it fills a short sequence up to kCuckooSteps.
 	void linkCuckoo() {
 		Cuckoo* c = dynamic_cast<Cuckoo*>(leftExpander.module);
@@ -1022,12 +1025,19 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			if (c) {
 				cuckooSeen = c->requests.load(std::memory_order_relaxed);
 				padForCuckoo();
+				// It takes on our quantize settings rather than overwriting them
+				c->adopt(quantizeScale, quantizeRoot, false);
+				cuckooAdopting = 2;
 			}
 		}
 		if (!c)
 			return;
-		quantizeScale = c->scale.load(std::memory_order_relaxed);
-		quantizeRoot = c->root.load(std::memory_order_relaxed);
+		if (cuckooAdopting > 0)
+			cuckooAdopting--;
+		else {
+			quantizeScale = c->scale.load(std::memory_order_relaxed);
+			quantizeRoot = c->root.load(std::memory_order_relaxed);
+		}
 		c->hostLo.store((float) editLo(), std::memory_order_relaxed);
 		c->hostHi.store((float) editHi(), std::memory_order_relaxed);
 		c->heartbeat.fetch_add(1, std::memory_order_relaxed);

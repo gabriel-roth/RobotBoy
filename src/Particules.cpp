@@ -95,6 +95,7 @@ struct Particules : BeadsModule {
 	Cuckoo* cuckoo = nullptr;
 	uint32_t cuckooSeen = 0, cuckooPresses = 0, cuckooTriggers = 0;
 	std::atomic<bool> cuckooLinked{false};   // for the menu
+	int cuckooAdopting = 0;   // link calls left before reading a new Cuckoo's SCALE/ROOT
 	dsp::ClockDivider cuckooDivider;
 	bool hasChord = false;
 	uint32_t chordSeed = 0;
@@ -182,8 +183,8 @@ struct Particules : BeadsModule {
 	}
 
 	// Every 32 samples: find the Cuckoo, keep its heartbeat going, and take
-	// its SCALE, ROOT and window. A newly found Cuckoo's earlier presses
-	// don't count.
+	// its SCALE, ROOT and window. A newly found Cuckoo first turns SCALE and
+	// ROOT to match Lock pitch, and its earlier presses don't count.
 	void linkCuckoo() {
 		auto find = [](Module* m) -> Cuckoo* {
 			Cuckoo* c = dynamic_cast<Cuckoo*>(m);
@@ -198,6 +199,9 @@ struct Particules : BeadsModule {
 				cuckooSeen = c->requests.load(std::memory_order_relaxed);
 				cuckooPresses = c->presses.load(std::memory_order_relaxed);
 				cuckooTriggers = c->triggers.load(std::memory_order_relaxed);
+				// It takes on our Lock pitch rather than overwriting it
+				c->adopt(pitchScale, pitchRoot, true);
+				cuckooAdopting = 2;
 			}
 		}
 		cuckooLinked.store(c != nullptr, std::memory_order_relaxed);
@@ -207,7 +211,9 @@ struct Particules : BeadsModule {
 		c->chordShown.store(chordShown, std::memory_order_relaxed);
 		int mode = c->lockMode.load(std::memory_order_relaxed);
 		int root = c->root.load(std::memory_order_relaxed);
-		if (mode != pitchScale || root != pitchRoot) {
+		if (cuckooAdopting > 0)
+			cuckooAdopting--;
+		else if (mode != pitchScale || root != pitchRoot) {
 			pitchScale = mode;
 			pitchRoot = root;
 			scaleChanged = true;

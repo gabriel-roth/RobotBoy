@@ -215,6 +215,24 @@ struct Cuckoo : Module {
 		clearChord = j ? clamp((int) json_integer_value(j), 0, 3) : (int) CLEAR_BUTTON;
 	}
 
+	// A host taking this Cuckoo on: SCALE and ROOT turn to the host's own
+	// settings (allowing for their CVs), so attaching changes nothing until
+	// they're turned. s: a kScales index, or with lock a Lock pitch mode.
+	// Called on the host's thread; the host then leaves the settings alone
+	// for a couple of control blocks, while this Cuckoo catches up.
+	void adopt(int s, int r, bool lock) {
+		int n = shapes::kNumScales;
+		float cv = inputs[SCALE_INPUT].isConnected()
+			? clamp(inputs[SCALE_INPUT].getVoltage(), -10.f, 10.f) * (n - 1) / 10.f : 0.f;
+		float target = lock ? lockModePosition(s) : (float) s;
+		float knob = lock ? std::round(target - cv) : target - std::round(cv);
+		params[SCALE_PARAM].setValue(clamp(knob, 0.f, (float) (n - 1)));
+		int cvRoot = inputs[ROOT_INPUT].isConnected()
+			? (int) std::lround(clamp(inputs[ROOT_INPUT].getVoltage(), -10.f, 10.f) * 12.f) : 0;
+		params[ROOT_PARAM].setValue((float) ((((r - cvRoot) % 12) + 12) % 12));
+		updateScale();
+	}
+
 	float position(int param, int input) {
 		float v = params[param].getValue();
 		if (inputs[input].isConnected())
