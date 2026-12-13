@@ -16,6 +16,45 @@ static const char* const kShortLocks[Cuckoo::kLockModes] = {
 	"OFF", "OCTAVES", "OCT + 5THS", "CHROMATIC", "MAJOR", "MINOR", "MAJ PENT", "MIN PENT",
 };
 
+// SCALE's choices as a menu: Particules' Lock pitch modes on C-P, else
+// Mockingbird's scales (the switch's own labels), the current one checked,
+// then Initialize. Picks are undoable. For SCALE's right-click menu on C-P
+// and the readout's on all.
+static void setScale(Cuckoo* c, float v, const char* name) {
+	float old = c->params[Cuckoo::SCALE_PARAM].getValue();
+	if (v == old)
+		return;
+	c->params[Cuckoo::SCALE_PARAM].setValue(v);
+	history::ParamChange* h = new history::ParamChange;
+	h->name = name;
+	h->moduleId = c->id;
+	h->paramId = Cuckoo::SCALE_PARAM;
+	h->oldValue = old;
+	h->newValue = v;
+	APP->history->push(h);
+}
+
+static void createScaleMenu(Cuckoo* c) {
+	Menu* menu = createMenu();
+	menu->addChild(createMenuLabel("Scale"));
+	float knob = c->params[Cuckoo::SCALE_PARAM].getValue();
+	if (c->particules()) {
+		int current = Cuckoo::lockModeAt(knob);
+		for (int m = 0; m < Cuckoo::kLockModes; m++)
+			menu->addChild(createMenuItem(Cuckoo::kLockNames[m], CHECKMARK(m == current),
+				[=]() { setScale(c, Cuckoo::lockModePosition(m), "change Scale"); }));
+	}
+	else {
+		int current = (int) std::lround(knob);
+		for (int i = 0; i < shapes::kNumScales; i++)
+			menu->addChild(createMenuItem(shapes::kScales[i].name, CHECKMARK(i == current),
+				[=]() { setScale(c, (float) i, "change Scale"); }));
+	}
+	menu->addChild(new MenuSeparator);
+	ParamQuantity* pq = c->paramQuantities[Cuckoo::SCALE_PARAM];
+	menu->addChild(createMenuItem("Initialize", "", [=]() { setScale(c, pq->getDefaultValue(), "reset Scale"); }));
+}
+
 // The quantizer as SCALE and ROOT set it, e.g. "C# MIN PENT" or "OFF". Dimmed
 // while Cuckoo isn't attached to a Mockingbird, since it then sets nothing.
 struct ScaleReadout : shapeui::Screen {
@@ -24,6 +63,16 @@ struct ScaleReadout : shapeui::Screen {
 	ScaleReadout() {
 		// Square corners inside the plate
 		radiusMm = 0.f;
+	}
+
+	// Right-click: the same list as SCALE's
+	void onButton(const ButtonEvent& e) override {
+		if (module && e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_RIGHT && (e.mods & RACK_MOD_MASK) == 0) {
+			e.consume(this);
+			createScaleMenu(module);
+			return;
+		}
+		shapeui::Screen::onButton(e);
 	}
 
 	void drawScreen(NVGcontext* vg) override {
@@ -83,27 +132,7 @@ struct ScaleKnob : RoundBlackSnapKnob {
 			return;
 		}
 		e.consume(this);
-		Menu* menu = createMenu();
-		menu->addChild(createMenuLabel("Scale"));
-		int current = Cuckoo::lockModeAt(c->params[paramId].getValue());
-		for (int m = 0; m < Cuckoo::kLockModes; m++) {
-			menu->addChild(createMenuItem(Cuckoo::kLockNames[m], CHECKMARK(m == current), [=]() {
-				float old = c->params[paramId].getValue();
-				float v = Cuckoo::lockModePosition(m);
-				if (v == old)
-					return;
-				c->params[paramId].setValue(v);
-				history::ParamChange* h = new history::ParamChange;
-				h->name = "change Scale";
-				h->moduleId = c->id;
-				h->paramId = paramId;
-				h->oldValue = old;
-				h->newValue = v;
-				APP->history->push(h);
-			}));
-		}
-		menu->addChild(new MenuSeparator);
-		menu->addChild(createMenuItem("Initialize", "", [=]() { resetAction(); }));
+		createScaleMenu(c);
 	}
 };
 
