@@ -8,6 +8,14 @@ static const char* const kShortScales[] = {
 };
 static_assert(sizeof(kShortScales) / sizeof(kShortScales[0]) == shapes::kNumScales, "one short name per scale");
 
+// Particules' Lock pitch modes, in its menu's order
+const char* const Cuckoo::kLockNames[Cuckoo::kLockModes] = {
+	"Off", "Octaves", "Octaves + 5ths", "Chromatic", "Major", "Minor", "Major pentatonic", "Minor pentatonic",
+};
+static const char* const kShortLocks[Cuckoo::kLockModes] = {
+	"OFF", "OCTAVES", "OCT + 5THS", "CHROMATIC", "MAJOR", "MINOR", "MAJ PENT", "MIN PENT",
+};
+
 // The quantizer as SCALE and ROOT set it, e.g. "C# MIN PENT" or "OFF". Dimmed
 // while Cuckoo isn't attached to a Mockingbird, since it then sets nothing.
 struct ScaleReadout : shapeui::Screen {
@@ -21,13 +29,20 @@ struct ScaleReadout : shapeui::Screen {
 	void drawScreen(NVGcontext* vg) override {
 		int scale = 2, root = 0;
 		bool live = true;
+		std::string text;
 		if (module) {
 			scale = module->scale.load(std::memory_order_relaxed);
 			root = module->root.load(std::memory_order_relaxed);
 			live = module->attached();
 		}
-		std::string text = scale <= 0 ? kShortScales[0]
-			: std::string(shapes::kRootNames[clamp(root, 0, 11)]) + " " + kShortScales[clamp(scale, 0, shapes::kNumScales - 1)];
+		if (module && module->particules()) {
+			// Particules' Lock pitch: the root only for the scale modes
+			int m = clamp(module->lockMode.load(std::memory_order_relaxed), 0, Cuckoo::kLockModes - 1);
+			text = m < 3 ? kShortLocks[m] : std::string(shapes::kRootNames[clamp(root, 0, 11)]) + " " + kShortLocks[m];
+		}
+		else
+			text = scale <= 0 ? kShortScales[0]
+				: std::string(shapes::kRootNames[clamp(root, 0, 11)]) + " " + kShortScales[clamp(scale, 0, shapes::kNumScales - 1)];
 		std::shared_ptr<window::Font> font = shapeui::loadFont();
 		if (!font)
 			return;

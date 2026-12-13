@@ -1,5 +1,7 @@
 #include "BeadsModule.hpp"
 #include "host/pitch_lock.h"
+#include "Cuckoo.hpp"
+#include "shapes/StepSequence.hpp"
 
 // Particules: the granular mode of Mutable Instruments Beads. The panel is
 // Beads' own, with a CV input and trimpot for Feedback, Dry/wet and Reverb
@@ -85,6 +87,30 @@ struct Particules : BeadsModule {
 	std::atomic<bool> scaleChanged{true};
 	robotboy_beads::ScalePitchLock pitchLock;
 
+	// A Cuckoo on either side (the left one if both; not one a Mockingbird
+	// has). While attached its SCALE and ROOT set Lock pitch, which keeps
+	// them once it goes, and its RANDOM picks a chord of the Lock pitch mode
+	// (chordSeed), voiced over its RANGE/BASE window; the chord applies only
+	// while a Cuckoo is attached. Saved as "cuckooChord".
+	Cuckoo* cuckoo = nullptr;
+	uint32_t cuckooSeen = 0;
+	std::atomic<bool> cuckooLinked{false};   // for the menu
+	dsp::ClockDivider cuckooDivider;
+	bool hasChord = false;
+	uint32_t chordSeed = 0;
+	int chordLo = -6, chordHi = 6;   // semitones, from RANGE and BASE
+	// What the pitch lock was last set to, to rebuild it on a change
+	struct LockKey {
+		int scale = -1, root = -1;
+		bool chord = false;
+		uint32_t seed = 0;
+		int lo = 0, hi = 0;
+		bool operator==(const LockKey& o) const {
+			return scale == o.scale && root == o.root && chord == o.chord && seed == o.seed && lo == o.lo && hi == o.hi;
+		}
+	};
+	LockKey lockKey;
+
 	// Beads' pot and CV conditioning (cv_reader.cc), once per engine block.
 	robotboy_beads::RandomizedChannel time, size, shape, pitch;
 	robotboy_beads::PotChannel densityPot;
@@ -151,14 +177,79 @@ struct Particules : BeadsModule {
 		robotboy_beads::InitMixCv(&feedbackCv);
 		robotboy_beads::InitMixCv(&dryWetCv);
 		robotboy_beads::InitMixCv(&reverbCv);
+		cuckooDivider.setDivision(32);
+	}
+
+	// Every 32 samples: find the Cuckoo, keep its heartbeat going, and take
+	// its SCALE, ROOT and window. A newly found Cuckoo's earlier presses
+	// don't count.
+	void linkCuckoo() {
+		auto find = [](Module* m) -> Cuckoo* {
+			Cuckoo* c = dynamic_cast<Cuckoo*>(m);
+			return c && !c->mockingbirdLinked.load(std::memory_order_relaxed) ? c : nullptr;
+		};
+		Cuckoo* c = find(leftExpander.module);
+		if (!c)
+			c = find(rightExpander.module);
+		if (c != cuckoo) {
+			cuckoo = c;
+			if (c)
+				cuckooSeen = c->requests.load(std::memory_order_relaxed);
+		}
+		cuckooLinked.store(c != nullptr, std::memory_order_relaxed);
+		if (!c)
+			return;
+		c->particulesBeat.fetch_add(1, std::memory_order_relaxed);
+		int mode = c->lockMode.load(std::memory_order_relaxed);
+		int root = c->root.load(std::memory_order_relaxed);
+		if (mode != pitchScale || root != pitchRoot) {
+			pitchScale = mode;
+			pitchRoot = root;
+			scaleChanged = true;
+		}
+		double lo, hi;
+		shapes::cuckooWindow(c->rangePos.load(std::memory_order_relaxed), c->basePos.load(std::memory_order_relaxed),
+			Cuckoo::kChordLo, Cuckoo::kChordHi, lo, hi);
+		chordLo = (int) std::lround(lo);
+		chordHi = (int) std::lround(hi);
+	}
+
+	// Each sample: a RANDOM press or trigger since the last look gives a new
+	// chord (none while Lock pitch is Off). Only while that Cuckoo is still
+	// beside us: a removed one has already left the expander slots.
+	void takeCuckoo() {
+		if (!cuckoo || (leftExpander.module != cuckoo && rightExpander.module != cuckoo))
+			return;
+		uint32_t r = cuckoo->requests.load(std::memory_order_acquire);
+		if (r == cuckooSeen)
+			return;
+		cuckooSeen = r;
+		if (pitchScale == robotboy_beads::kPitchOff)
+			return;
+		chordSeed = random::u32();
+		hasChord = true;
+		cuckoo->made.fetch_add(1, std::memory_order_relaxed);
 	}
 
 	// What the Beads firmware reads from its pots and jacks each block
 	// (beads.cc), from this panel.
 	void ReadControls(robotboy_beads::BlockControls* c) override {
 		readSharedControls(c);
-		if (scaleChanged.exchange(false))
+		LockKey key;
+		key.scale = pitchScale;
+		key.root = pitchRoot;
+		key.chord = hasChord && cuckoo;
+		if (key.chord) {
+			key.seed = chordSeed;
+			key.lo = chordLo;
+			key.hi = chordHi;
+		}
+		if (scaleChanged.exchange(false) || !(key == lockKey)) {
+			lockKey = key;
 			pitchLock.Set(pitchScale, pitchRoot);
+			if (key.chord)
+				pitchLock.SetChord(chordSeed, chordLo, chordHi);
+		}
 
 		auto knob = [&](int id) { return params[id].getValue(); };
 		// The attenurandomizers (and Size) run -1..1; Beads' pots run 0..1.
@@ -194,6 +285,9 @@ struct Particules : BeadsModule {
 
 	void process(const ProcessArgs& args) override {
 		const Gates gates = processGates();
+		if (cuckooDivider.process())
+			linkCuckoo();
+		takeCuckoo();
 
 		// Seed button (ui.cc): a press unlocks it and holds; a 4 s hold
 		// locks it again (and ends the hold, though the button is still down).
@@ -241,6 +335,7 @@ struct Particules : BeadsModule {
 		pitchScale = 0;
 		pitchRoot = 0;
 		scaleChanged = true;
+		hasChord = false;
 	}
 
 	json_t* dataToJson() override {
@@ -248,6 +343,8 @@ struct Particules : BeadsModule {
 		json_object_set_new(rootJ, "seedState", json_integer(seedLocked ? 0 : 1));
 		json_object_set_new(rootJ, "pitchScale", json_integer(pitchScale));
 		json_object_set_new(rootJ, "pitchRoot", json_integer(pitchRoot));
+		if (hasChord)
+			json_object_set_new(rootJ, "cuckooChord", json_integer(chordSeed));
 		return rootJ;
 	}
 
@@ -264,6 +361,9 @@ struct Particules : BeadsModule {
 			pitchScale = clamp((int)json_integer_value(j), 0, 2);
 		j = json_object_get(rootJ, "pitchRoot");
 		pitchRoot = j ? clamp((int)json_integer_value(j), 0, 11) : 0;
+		j = json_object_get(rootJ, "cuckooChord");
+		hasChord = j != nullptr;
+		chordSeed = j ? (uint32_t)json_integer_value(j) : 0;
 		scaleChanged = true;
 		// "grainTriggerOut" (an old Out R option) is ignored: the grain gate
 		// has its own output now.
@@ -338,6 +438,17 @@ struct ParticulesWidget : ModuleWidget {
 
 		menu->addChild(new MenuSeparator);
 		appendBeadsMenu(menu, module);
+
+		// An attached Cuckoo sets these, and they stay when it goes
+		if (module->cuckooLinked.load(std::memory_order_relaxed)) {
+			int m = clamp(module->pitchScale, 0, Cuckoo::kLockModes - 1);
+			std::string text = Cuckoo::kLockNames[m];
+			if (m >= robotboy_beads::kPitchChromatic)
+				text += std::string(" on ") + shapes::kRootNames[clamp(module->pitchRoot, 0, 11)];
+			menu->addChild(createMenuLabel("Lock pitch: " + text + ", set by Cuckoo"));
+			menu->addChild(createClearBufferItem(module));
+			return;
+		}
 
 		menu->addChild(createIndexSubmenuItem("Lock pitch",
 			{"Off", "Octaves", "Octaves + 5ths", "Chromatic", "Major", "Minor", "Major pentatonic", "Minor pentatonic"},

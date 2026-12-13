@@ -13,6 +13,12 @@
 // with 0 V steps. Mockingbird does the work (Mockingbird.cpp): it looks for
 // a new request every sample, reads the scale each control block, and tells
 // Cuckoo its Range and when it made a sequence (Cuckoo.cpp has the widget).
+//
+// Beside a Particules (left or right, unless a Mockingbird has it): SCALE
+// and ROOT set Particules' Lock pitch (its own 8 modes over SCALE's travel),
+// and RANDOM picks a chord of that mode for the grains to snap to, voiced
+// over the window RANGE and BASE set inside the Pitch knob's +-24 semitones
+// (Particules.cpp does the work).
 struct Cuckoo : Module {
 	// In panel order (unreleased: no saved patches to keep)
 	enum ParamId {
@@ -39,10 +45,16 @@ struct Cuckoo : Module {
 		LIGHTS_LEN
 	};
 
+	// Particules' Lock pitch modes and the semitones its chord window spans
+	static constexpr int kLockModes = 8;
+	static constexpr float kChordLo = -24.f, kChordHi = 24.f;
+
 	// Cuckoo to Mockingbird: one more on each press or trigger
 	std::atomic<uint32_t> requests{0};
 	// Mockingbird to Cuckoo, each control block while attached: its Range in volts
 	std::atomic<int> heartbeat{0};
+	// Particules to Cuckoo, the same way (Mockingbird wins if both)
+	std::atomic<int> particulesBeat{0};
 	std::atomic<float> hostLo{-10.f}, hostHi{10.f};
 	// Mockingbird to Cuckoo: one more for each sequence it made
 	std::atomic<uint32_t> made{0};
@@ -50,6 +62,8 @@ struct Cuckoo : Module {
 	// (a shapes::kScales index, 0 Off; a semitone above C)
 	std::atomic<int> scale{0};
 	std::atomic<int> root{0};
+	// The same SCALE travel over Particules' Lock pitch modes (0 Off)
+	std::atomic<int> lockMode{0};
 	// Cuckoo to Mockingbird: RANGE and BASE plus CV / 10 (0-10 V the whole
 	// travel), 0..1, written before each request
 	std::atomic<float> rangePos{0.25f}, basePos{0.5f};
@@ -58,14 +72,20 @@ struct Cuckoo : Module {
 	dsp::SchmittTrigger trigger;
 	dsp::PulseGenerator flash;
 	uint32_t seenMade = 0;
-	int seenBeat = 0;
-	int staleSamples = 4096;
+	int seenBeat = 0, seenParticules = 0;
+	int staleSamples = 4096, staleParticules = 4096;
+	// Mockingbird attached, for Particules on the other thread
+	std::atomic<bool> mockingbirdLinked{false};
 	int lightCount = 0;
 	int scaleCount = 0;
 
 	// Attached while Mockingbird keeps refreshing the heartbeat
 	bool attached() const {
-		return staleSamples < 1024;
+		return staleSamples < 1024 || particules();
+	}
+	// Serving a Particules (and no Mockingbird)
+	bool particules() const {
+		return staleParticules < 1024 && staleSamples >= 1024;
 	}
 
 	// RANGE and BASE in volts while attached, else as percent of their travel;
@@ -74,12 +94,14 @@ struct Cuckoo : Module {
 		Cuckoo* cuckoo() {
 			return static_cast<Cuckoo*>(module);
 		}
+		// The host's window in its units: volts for Mockingbird, semitones
+		// for Particules
 		bool volts(double& lo, double& hi, double& range) {
 			Cuckoo* c = cuckoo();
 			if (!c || !c->attached())
 				return false;
-			lo = c->hostLo.load(std::memory_order_relaxed);
-			hi = c->hostHi.load(std::memory_order_relaxed);
+			lo = c->particules() ? kChordLo : c->hostLo.load(std::memory_order_relaxed);
+			hi = c->particules() ? kChordHi : c->hostHi.load(std::memory_order_relaxed);
 			range = c->params[RANGE_PARAM].getValue() * (hi - lo);
 			return true;
 		}
@@ -87,6 +109,11 @@ struct Cuckoo : Module {
 			double lo, hi, range;
 			if (!volts(lo, hi, range))
 				return string::f("%.0f%%", getValue() * 100.f);
+			if (cuckoo()->particules()) {
+				if (paramId == RANGE_PARAM)
+					return string::f("%.0f st", range);
+				return string::f("%+.0f st", lo + getValue() * (hi - lo - range));
+			}
 			if (paramId == RANGE_PARAM)
 				return string::f("%.2f V", range);
 			return string::f("%+.2f V", lo + getValue() * (hi - lo - range));
@@ -107,6 +134,22 @@ struct Cuckoo : Module {
 		}
 	};
 
+	// SCALE's tooltip names Particules' mode while serving one
+	struct ScaleQuantity : SwitchQuantity {
+		std::string getDisplayValueString() override {
+			Cuckoo* c = static_cast<Cuckoo*>(module);
+			if (c && c->particules())
+				return kLockNames[lockModeAt(getValue())];
+			return SwitchQuantity::getDisplayValueString();
+		}
+	};
+	static const char* const kLockNames[kLockModes];
+	// A SCALE position (knob plus CV, in kScales steps) on Particules' modes
+	static int lockModeAt(float s) {
+		int m = (int) std::lround(s * (kLockModes - 1) / (shapes::kNumScales - 1));
+		return clamp(m, 0, kLockModes - 1);
+	}
+
 	Cuckoo() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		configButton(RANDOM_PARAM, "Random sequence");
@@ -115,7 +158,7 @@ struct Cuckoo : Module {
 		std::vector<std::string> scales;
 		for (const shapes::QuantizeScale& sc : shapes::kScales)
 			scales.push_back(sc.name);
-		configSwitch(SCALE_PARAM, 0.f, shapes::kNumScales - 1, 0.f, "Scale", scales);
+		configSwitch<ScaleQuantity>(SCALE_PARAM, 0.f, shapes::kNumScales - 1, 0.f, "Scale", scales);
 		configSwitch(ROOT_PARAM, 0.f, 11.f, 0.f, "Root", std::vector<std::string>(shapes::kRootNames, shapes::kRootNames + 12));
 		configInput(RANDOM_INPUT, "Random sequence trigger");
 		configInput(RANGE_INPUT, "Range CV");
@@ -129,9 +172,13 @@ struct Cuckoo : Module {
 	// wrapping round the octave
 	void updateScale() {
 		int n = shapes::kNumScales;
+		float sf = params[SCALE_PARAM].getValue();
+		if (inputs[SCALE_INPUT].isConnected())
+			sf += clamp(inputs[SCALE_INPUT].getVoltage(), -10.f, 10.f) * (n - 1) / 10.f;
 		int s = (int) std::lround(params[SCALE_PARAM].getValue());
 		if (inputs[SCALE_INPUT].isConnected())
 			s += (int) std::lround(inputs[SCALE_INPUT].getVoltage() * (n - 1) / 10.f);
+		lockMode.store(lockModeAt(sf), std::memory_order_relaxed);
 		int r = (int) std::lround(params[ROOT_PARAM].getValue());
 		if (inputs[ROOT_INPUT].isConnected()) {
 			float v = clamp(inputs[ROOT_INPUT].getVoltage(), -10.f, 10.f);
@@ -156,6 +203,14 @@ struct Cuckoo : Module {
 		}
 		else if (staleSamples < 4096)
 			staleSamples++;
+		beat = particulesBeat.load(std::memory_order_relaxed);
+		if (beat != seenParticules) {
+			seenParticules = beat;
+			staleParticules = 0;
+		}
+		else if (staleParticules < 4096)
+			staleParticules++;
+		mockingbirdLinked.store(staleSamples < 1024, std::memory_order_relaxed);
 
 		rangePos.store(position(RANGE_PARAM, RANGE_INPUT), std::memory_order_relaxed);
 		basePos.store(position(BASE_PARAM, BASE_INPUT), std::memory_order_relaxed);
