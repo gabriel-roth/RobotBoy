@@ -17,7 +17,8 @@
 // Beside a Particules (left or right, unless a Mockingbird has it): SCALE
 // and ROOT set Particules' Lock pitch (its own 8 modes over SCALE's travel),
 // and RANDOM picks a chord of that mode for the grains to snap to (the
-// button clears a chord instead, back to the whole mode), voiced
+// menu picks which of button and trigger clear a chord instead, back to the
+// whole mode), voiced
 // over the window RANGE and BASE set inside the Pitch knob's +-24 semitones
 // (Particules.cpp does the work).
 struct Cuckoo : Module {
@@ -52,9 +53,13 @@ struct Cuckoo : Module {
 
 	// Cuckoo to Mockingbird: one more on each press or trigger
 	std::atomic<uint32_t> requests{0};
-	// The presses alone, counted before requests: Particules' button clears
-	// a chord where a trigger picks a new one
-	std::atomic<uint32_t> presses{0};
+	// The presses and triggers alone, counted before requests, so Particules
+	// can tell which one a request was for the menu's setting
+	std::atomic<uint32_t> presses{0}, triggers{0};
+	// Menu, shown beside a Particules: which RANDOM sources clear an active
+	// chord instead of picking a new one. Saved as "clearChord".
+	enum ClearChord { CLEAR_BUTTON, CLEAR_TRIGGER, CLEAR_BOTH, CLEAR_NEITHER };
+	std::atomic<int> clearChord{CLEAR_BUTTON};
 	// Mockingbird to Cuckoo, each control block while attached: its Range in volts
 	std::atomic<int> heartbeat{0};
 	// Particules to Cuckoo, the same way (Mockingbird wins if both)
@@ -195,6 +200,17 @@ struct Cuckoo : Module {
 		root.store(((r % 12) + 12) % 12, std::memory_order_relaxed);
 	}
 
+	// The setting stays through Initialize, like the other modules' menus
+	json_t* dataToJson() override {
+		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "clearChord", json_integer(clearChord.load()));
+		return rootJ;
+	}
+	void dataFromJson(json_t* rootJ) override {
+		json_t* j = json_object_get(rootJ, "clearChord");
+		clearChord = j ? clamp((int) json_integer_value(j), 0, 3) : (int) CLEAR_BUTTON;
+	}
+
 	float position(int param, int input) {
 		float v = params[param].getValue();
 		if (inputs[input].isConnected())
@@ -225,6 +241,8 @@ struct Cuckoo : Module {
 		bool triggered = trigger.process(inputs[RANDOM_INPUT].getVoltage(), 0.1f, 1.f);
 		if (pressed)
 			presses.fetch_add(1, std::memory_order_relaxed);
+		if (triggered)
+			triggers.fetch_add(1, std::memory_order_relaxed);
 		if (pressed || triggered)
 			requests.fetch_add(1, std::memory_order_release);
 

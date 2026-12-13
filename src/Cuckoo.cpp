@@ -100,6 +100,19 @@ struct CuckooWidget : ModuleWidget {
 		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(7.89, 107.511)), module, C::ROOT_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 107.511)), module, C::ROOT_INPUT));
 	}
+
+	// Only beside a Particules, the one place it means anything
+	void appendContextMenu(Menu* menu) override {
+		Cuckoo* module = getModule<Cuckoo>();
+		if (!module || !module->particules())
+			return;
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createIndexSubmenuItem("Second Random clears chord", {"Button", "Trigger", "Both", "Neither"},
+			[=]() { return module->clearChord.load(); },
+			[=](int i) {
+				withMenuUndo(module, "set chord clearing", [=]() { module->clearChord = i; });
+			}));
+	}
 };
 
 bool isCuckoo(Module* m) {
