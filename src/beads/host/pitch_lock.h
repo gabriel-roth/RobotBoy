@@ -120,6 +120,15 @@ class ScalePitchLock : public beads::PitchLock {
 
   void ClearChord() { chord_count_ = 0; }
 
+  // For a readout: the chord's sounding pitch classes as bits (bit 0 = C),
+  // 0 without a chord, and the lowest note's pitch class in *lowest.
+  uint16_t ChordClasses(int* lowest) const {
+    uint16_t mask = 0;
+    for (int i = 0; i < chord_count_; ++i) mask |= uint16_t(1u << (((chord_[i] % 12) + 12) % 12));
+    *lowest = chord_count_ ? ((chord_[0] % 12) + 12) % 12 : 0;
+    return mask;
+  }
+
   // Octaves and Octaves + 5ths always refer to the recording's own pitch;
   // only the scale modes use the root.
   bool active() const { return mode_ != kPitchOff; }

@@ -64,6 +64,9 @@ struct Cuckoo : Module {
 	std::atomic<int> root{0};
 	// The same SCALE travel over Particules' Lock pitch modes (0 Off)
 	std::atomic<int> lockMode{0};
+	// Particules to the readout: its chord's pitch classes (bits 0-11, bit
+	// 0 = C) and lowest one (bits 12-15); 0 = no chord
+	std::atomic<uint32_t> chordShown{0};
 	// Cuckoo to Mockingbird: RANGE and BASE plus CV / 10 (0-10 V the whole
 	// travel), 0..1, written before each request
 	std::atomic<float> rangePos{0.25f}, basePos{0.5f};

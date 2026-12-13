@@ -37,8 +37,22 @@ struct ScaleReadout : shapeui::Screen {
 		}
 		if (module && module->particules()) {
 			// Particules' Lock pitch: the root only for the scale modes
+			// A chord shows its notes, from the lowest up, e.g. "D F# A"
+			uint32_t chord = module->chordShown.load(std::memory_order_relaxed);
 			int m = clamp(module->lockMode.load(std::memory_order_relaxed), 0, Cuckoo::kLockModes - 1);
-			text = m < 3 ? kShortLocks[m] : std::string(shapes::kRootNames[clamp(root, 0, 11)]) + " " + kShortLocks[m];
+			if (chord & 0xfff) {
+				int low = (chord >> 12) & 0xf;
+				for (int i = 0; i < 12; i++) {
+					int pc = (low + i) % 12;
+					if (!(chord & (1u << pc)))
+						continue;
+					if (!text.empty())
+						text += " ";
+					text += shapes::kRootNames[pc];
+				}
+			}
+			else
+				text = m < 3 ? kShortLocks[m] : std::string(shapes::kRootNames[clamp(root, 0, 11)]) + " " + kShortLocks[m];
 		}
 		else
 			text = scale <= 0 ? kShortScales[0]

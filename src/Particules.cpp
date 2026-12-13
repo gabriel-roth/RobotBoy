@@ -110,6 +110,7 @@ struct Particules : BeadsModule {
 		}
 	};
 	LockKey lockKey;
+	uint32_t chordShown = 0;   // for Cuckoo's readout (Cuckoo::chordShown)
 
 	// Beads' pot and CV conditioning (cv_reader.cc), once per engine block.
 	robotboy_beads::RandomizedChannel time, size, shape, pitch;
@@ -200,6 +201,7 @@ struct Particules : BeadsModule {
 		if (!c)
 			return;
 		c->particulesBeat.fetch_add(1, std::memory_order_relaxed);
+		c->chordShown.store(chordShown, std::memory_order_relaxed);
 		int mode = c->lockMode.load(std::memory_order_relaxed);
 		int root = c->root.load(std::memory_order_relaxed);
 		if (mode != pitchScale || root != pitchRoot) {
@@ -249,6 +251,9 @@ struct Particules : BeadsModule {
 			pitchLock.Set(pitchScale, pitchRoot);
 			if (key.chord)
 				pitchLock.SetChord(chordSeed, chordLo, chordHi);
+			int lowest = 0;
+			uint16_t mask = pitchLock.ChordClasses(&lowest);
+			chordShown = mask ? mask | ((uint32_t)lowest << 12) : 0;
 		}
 
 		auto knob = [&](int id) { return params[id].getValue(); };
