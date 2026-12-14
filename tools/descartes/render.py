@@ -96,7 +96,7 @@ def voice(name, parity=0):
 
 
 def synth(trig):
-    """trig: (6, 16 * nbars) bool -> float audio, exactly nbars * 2 s."""
+    """trig: (6, 16 * nbars) bool -> unnormalized float audio, exactly nbars * 2 s."""
     n_steps = trig.shape[1]
     total = int(round(n_steps * STEP_S * SR))
     out = np.zeros(total + SR)
@@ -105,7 +105,7 @@ def synth(trig):
             w = voice(name, (k % 2) if name == 'P1' else 0)
             i = int(round(k * STEP_S * SR))
             out[i:i + len(w)] += w
-    return np.clip(out[:total] * 0.4, -1, 1)
+    return out[:total]
 
 
 def write_wav(path, x):
@@ -378,10 +378,14 @@ def main():
 
     # write
     for sec in sections:
-        for it in sec['items']:
+        # one gain per section, so levels stay comparable within a comparison;
+        # the loudest example peaks at -1 dBFS
+        audio = [synth(it['trig']) for it in sec['items']]
+        gain = 10 ** (-1 / 20) / max(np.abs(a).max() for a in audio)
+        for it, a in zip(sec['items'], audio):
             it['wav'] = it['name'] + '.wav'
             it['png'] = it['name'] + '.png'
-            write_wav(os.path.join(args.out, it['wav']), synth(it['trig']))
+            write_wav(os.path.join(args.out, it['wav']), a * gain)
             grid_png(os.path.join(args.out, it['png']), it['trig'], it['name'] + ': ' + it['settings'])
             it['stats'] = stats(it['trig'])
             print('%-22s perc/bar %5.2f  collisions %.2f' % (it['name'], it['stats']['perc_bar'], it['stats']['coll']))
@@ -392,7 +396,7 @@ def main():
 
 
 def verify(out, min_peak=0.05):
-    """Every WAV: 44.1 kHz mono 16-bit, non-silent, 8.0 s (the sweep 16.0 s)."""
+    """Every WAV: 44.1 kHz mono 16-bit, non-silent, never at full scale, 8.0 s (the sweep 16.0 s)."""
     ok = True
     names = sorted(f for f in os.listdir(out) if f.endswith('.wav'))
     for f in names:
@@ -401,9 +405,10 @@ def verify(out, min_peak=0.05):
             x = np.frombuffer(w.readframes(n), '<i2') / 32768.0
         want = 16.0 if f.startswith('c_sweep') else 8.0
         peak = float(np.abs(x).max())
-        good = ch == 1 and sr == SR and abs(n / sr - want) < 1e-3 and peak > min_peak
+        clipped = int((np.abs(x) >= 32767 / 32768).sum())
+        good = ch == 1 and sr == SR and abs(n / sr - want) < 1e-3 and peak > min_peak and clipped == 0
         ok &= good
-        print('%-4s %-26s %6.3f s  peak %.2f' % ('ok' if good else 'FAIL', f, n / sr, peak))
+        print('%-4s %-26s %6.3f s  peak %.3f  full-scale samples %d' % ('ok' if good else 'FAIL', f, n / sr, peak, clipped))
     print('%d WAVs checked: %s' % (len(names), 'all ok' if ok else 'FAILURES'))
     return ok
 

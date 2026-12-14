@@ -76,7 +76,8 @@ python render.py [--out DIR] [--data DIR] [--verify-only]
 ```
 
 Default output `$D/report/`: WAVs (120 BPM, 44.1 kHz mono, 4 bars = 8.0 s, the Ratio sweep 8 bars = 16.0 s), a step-grid PNG for each, and `index.html` listing every example with its audio, grid, ASCII grid, measured hits per bar and exact settings.
-It ends by checking every WAV is 16-bit mono, non-silent and the right length.
+Each section is normalized with one gain (loudest example at -1 dBFS) so levels stay comparable within a comparison.
+It ends by checking every WAV is 16-bit mono, non-silent, never at full scale and the right length.
 Map positions are A (16,16), B (128,128), C (240,240); Density 128 on all three parts.
 
 | Example | What it shows | Path |
