@@ -12,6 +12,7 @@ SOURCES += src/loooop/display/LoopWaveformRenderer.cpp
 SOURCES += $(wildcard src/mf20/*.cpp)
 SOURCES += $(wildcard src/lucarne/*.cpp)
 SOURCES += $(wildcard src/shapes/*.cpp)
+SOURCES += $(wildcard src/descartes/*.cpp)
 
 # Mutable Instruments Beads (vendored, src/beads/vendor/NOTICE.md) and the
 # RobotBoy host adapter around it: Particules, Retours and Ondes run on it.
@@ -29,8 +30,9 @@ SOURCES += src/beads/vendor/beads/dsp/delay_clock.cc \
 SOURCES += $(wildcard src/beads/host/*.cpp)
 
 DISTRIBUTABLES += res
-# The licences: Robot Boy's, and the Beads and CV Funk code's
+# The licences: Robot Boy's, and the Beads, CV Funk and Grids code's
 DISTRIBUTABLES += LICENSE src/beads/vendor/LICENSE src/beads/vendor/NOTICE.md src/tune/NOTICE.md
+DISTRIBUTABLES += src/descartes/NOTICE.md src/descartes/LICENSE
 
 include $(RACK_DIR)/plugin.mk
 

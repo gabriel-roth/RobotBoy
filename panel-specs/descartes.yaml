@@ -1,0 +1,77 @@
+# Descartes panel spec (vcv-panel-gen) — generates res/Descartes.svg. Regenerate with
+# (see panel-specs/README.md for setup):
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/descartes.yaml --out res/Descartes.svg
+#
+# Scratch panel: black and white, 12 HP, a plain 4 x 7 grid with text labels
+# under each control. The real panel design comes later. Keep every position
+# in sync with src/Descartes.cpp.
+#  - Columns as Tune's: 8.745 / 23.235 / 37.725 / 52.215.
+#  - Rows 15.5 mm apart from 21 to 114; labels (2.0) 7.5 below each control.
+#  - Each output's light sits up and right of its jack (+5.2, -4.2).
+#  - MODE (CKSS) is down = MAP (value 0), up = EUCLID.
+slug: Descartes
+name: DESCARTES
+hp: 12
+
+theme:
+  background: "#000000"
+  text_color: "#ffffff"
+  title_color: "#ffffff"
+  screws: none    # the module widget draws its own ScrewBlack corners.
+
+title:
+  size: 6.0
+
+grids:
+  main:
+    cols: [8.745, 23.235, 37.725, 52.215]
+    rows: {from: 21, to: 114, count: 7, names: [knobs, fills, cv, fillcv, clock, outs, accs]}
+  labels:
+    cols: [8.745, 23.235, 37.725, 52.215]
+    rows: {from: 28.5, to: 121.5, count: 7, names: [knobs, fills, cv, fillcv, clock, outs, accs]}
+  lights:
+    cols: [13.945, 28.435, 42.925, 57.415]
+    rows: {from: 16.8, to: 109.8, count: 7, names: [knobs, fills, cv, fillcv, clock, outs, accs]}
+
+elements:
+  - row: {grid: main, at: knobs}
+    place: [{name: X_PARAM}, {name: Y_PARAM}, {name: CHAOS_PARAM}, {name: RATIO_PARAM}]
+  - row: {grid: labels, at: knobs, size: 2.0}
+    place: [X, Y, CHAOS, RATIO]
+
+  - row: {grid: main, at: fills}
+    place: [{name: FILL_K_PARAM}, {name: FILL_S_PARAM}, {name: FILL_H_PARAM}, {name: MODE_PARAM, widget: CKSS}]
+  - row: {grid: labels, at: fills, size: 2.0}
+    place: [FILL K, FILL S, FILL H, MAP]
+  - {text: EUCLID, grid: main, col: 4, row: fills, dy: -4.3, size: 2.0}
+
+  - row: {grid: main, at: cv}
+    place: [{name: X_INPUT}, {name: Y_INPUT}, {name: CHAOS_INPUT}, {name: RATIO_INPUT}]
+  - row: {grid: labels, at: cv, size: 2.0}
+    place: [X CV, Y CV, CHAOS CV, RATIO CV]
+
+  - row: {grid: main, at: fillcv}
+    place: [{name: FILL_K_INPUT}, {name: FILL_S_INPUT}, {name: FILL_H_INPUT}, {name: CLOCK_INPUT}]
+  - row: {grid: labels, at: fillcv, size: 2.0}
+    place: [K CV, S CV, H CV, CLOCK]
+
+  - row: {grid: main, at: clock}
+    place: [{name: RESET_INPUT}, {name: P1_OUTPUT}, {name: P2_OUTPUT}, {name: P3_OUTPUT}]
+  - row: {grid: labels, at: clock, size: 2.0}
+    place: [RESET, P1, P2, P3]
+  - row: {grid: lights, at: clock, widget: SmallLight}
+    place: [~, {name: P1_LIGHT}, {name: P2_LIGHT}, {name: P3_LIGHT}]
+
+  - row: {grid: main, at: outs}
+    place: [{name: K_OUTPUT}, {name: S_OUTPUT}, {name: H_OUTPUT}]
+  - row: {grid: labels, at: outs, size: 2.0}
+    place: [K, S, H]
+  - row: {grid: lights, at: outs, widget: SmallLight}
+    place: [{name: K_LIGHT}, {name: S_LIGHT}, {name: H_LIGHT}]
+
+  - row: {grid: main, at: accs}
+    place: [{name: ACC_K_OUTPUT}, {name: ACC_S_OUTPUT}, {name: ACC_H_OUTPUT}]
+  - row: {grid: labels, at: accs, size: 2.0}
+    place: [ACC K, ACC S, ACC H]
+  - row: {grid: lights, at: accs, widget: SmallLight}
+    place: [{name: ACC_K_LIGHT}, {name: ACC_S_LIGHT}, {name: ACC_H_LIGHT}]
