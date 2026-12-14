@@ -23,6 +23,7 @@ extern Model* modelMockingbird;
 extern Model* modelMockingbirdChick;
 extern Model* modelTune;
 extern Model* modelDescartes;
+extern Model* modelCalque;
 
 // Mockingbird's Color-blind mode (VCV), saved in Rack's settings.json
 extern bool mockingbirdColorBlind;

@@ -1,0 +1,27 @@
+# Calque panel spec (vcv-panel-gen) — generates res/Calque.svg. Regenerate with
+# (see panel-specs/README.md for setup):
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/calque.yaml --out res/Calque.svg
+#
+# Scratch panel, like descartes.yaml: black and white, 20 HP (101.6 mm). The
+# real panel design comes later. Keep every position in sync with
+# src/Calque.cpp (kScreen* and the Zoom knob).
+#  - Screen: 3.5 mm from each side (w 94.6), y 14 to 96 (h 82).
+#  - Zoom knob centered (50.8), 10.5 below the screen's bottom edge (5.7 mm
+#    clear of it); label 7.5 below the knob, as Descartes's.
+slug: Calque
+name: CALQUE
+hp: 20
+
+theme:
+  background: "#000000"
+  text_color: "#ffffff"
+  title_color: "#ffffff"
+  screws: none    # the module widget draws its own ScrewBlack corners.
+
+title:
+  size: 6.0
+
+elements:
+  - {name: SCREEN, kind: widget, rect: {x: 3.5, y: 14, w: 94.6, h: 82}}
+  - {name: ZOOM_PARAM, x: 50.8, y: 106.5}
+  - {text: ZOOM, x: 50.8, y: 114.0, size: 2.0}

@@ -1,4 +1,5 @@
 #include "plugin.hpp"
+#include "Calque.hpp"
 #include "descartes/Transport.hpp"
 #include <atomic>
 
@@ -6,8 +7,10 @@
 // src/descartes/NOTICE.md) with three learned percussion parts behind RATIO.
 // The engine and transport are Rack-free (src/descartes/); this reads the
 // knobs once per clock, detects the edges and drives the jacks and lights.
+// While a Calque shows it, it also publishes a preview of the bar with the
+// knobs as they are now (CalqueSnapshot).
 
-struct Descartes : Module {
+struct Descartes : Module, CalqueSource {
 	enum ParamId {
 		X_PARAM,
 		Y_PARAM,
@@ -60,12 +63,28 @@ struct Descartes : Module {
 	// would be invisible)
 	static constexpr float kLightHold = 0.05f;
 	static constexpr int kLightDivision = 16;
+	// Samples between checks for a Calque, and between previews while one
+	// is attached
+	static constexpr int kExpanderDivision = 256;
+	static constexpr int kPreviewDivision = 32;
 
 	descartes::Transport transport;
 	descartes::Settings settings;
 	dsp::SchmittTrigger clockTrigger;
 	dsp::SchmittTrigger resetTrigger;
 	dsp::ClockDivider lightDivider;
+	dsp::ClockDivider expanderDivider;
+	dsp::ClockDivider previewDivider;
+	bool calqueAttached = false;
+	// The knobs as they are now, for the preview (playback reads `settings`,
+	// latched on the clock)
+	descartes::Settings liveSettings;
+	// Step timing for Calque's cursor
+	int8_t prevStep = -1;          // the step evaluated before lastStep(); -1 none
+	bool haveStepFrame = false;
+	int64_t lastStepFrame = 0;
+	int64_t stepInterval = 0;
+	uint8_t stepDelta = 1;
 	float lightTimer[OUTPUTS_LEN] = {};
 
 	// Context menu settings, saved with the patch. Written by the UI thread,
@@ -105,6 +124,8 @@ struct Descartes : Module {
 		configOutput(P3_OUTPUT, "P3");
 
 		lightDivider.setDivision(kLightDivision);
+		expanderDivider.setDivision(kExpanderDivision);
+		previewDivider.setDivision(kPreviewDivision);
 
 		// Both generators are 16-bit LFSRs, which stick at 0
 		uint32_t r = rack::random::u32();
@@ -139,15 +160,56 @@ struct Descartes : Module {
 		return (uint8_t) std::round(v * 255.f);
 	}
 
-	void readSettings() {
-		settings.x = readControl(X_PARAM, X_INPUT);
-		settings.y = readControl(Y_PARAM, Y_INPUT);
-		settings.chaos = readControl(CHAOS_PARAM, CHAOS_INPUT);
-		settings.fill[0] = readControl(FILL_K_PARAM, FILL_K_INPUT);
-		settings.fill[1] = readControl(FILL_S_PARAM, FILL_S_INPUT);
-		settings.fill[2] = readControl(FILL_H_PARAM, FILL_H_INPUT);
-		settings.ratio = readControl(RATIO_PARAM, RATIO_INPUT);
-		settings.euclidean = params[MODE_PARAM].getValue() > 0.5f;
+	void readSettings(descartes::Settings& s) {
+		s.x = readControl(X_PARAM, X_INPUT);
+		s.y = readControl(Y_PARAM, Y_INPUT);
+		s.chaos = readControl(CHAOS_PARAM, CHAOS_INPUT);
+		s.fill[0] = readControl(FILL_K_PARAM, FILL_K_INPUT);
+		s.fill[1] = readControl(FILL_S_PARAM, FILL_S_INPUT);
+		s.fill[2] = readControl(FILL_H_PARAM, FILL_H_INPUT);
+		s.ratio = readControl(RATIO_PARAM, RATIO_INPUT);
+		s.euclidean = params[MODE_PARAM].getValue() > 0.5f;
+	}
+
+	// Is a Calque on either side showing this module, and not bypassed? (A
+	// Calque between two Descartes shows the left one.)
+	void checkCalque() {
+		auto shows = [this](Module* m) {
+			Calque* c = dynamic_cast<Calque*>(m);
+			return c && !c->isBypassed() && c->source() == static_cast<CalqueSource*>(this);
+		};
+		bool attached = shows(rightExpander.module) || shows(leftExpander.module);
+		// Publish at once on attaching, not up to 32 samples later
+		if (attached && !calqueAttached)
+			previewDivider.reset();
+		calqueAttached = attached;
+	}
+
+	// A tick evaluated step `step` at `frame`: keep the timing Calque's
+	// cursor glides with
+	void stepEvaluated(int8_t step, int64_t frame) {
+		if (haveStepFrame)
+			stepInterval = frame - lastStepFrame;
+		if (prevStep >= 0) {
+			int d = (step - prevStep + 32) % 32;
+			stepDelta = uint8_t(d >= 1 && d <= 2 ? d : 1);
+		}
+		prevStep = step;
+		lastStepFrame = frame;
+		haveStepFrame = true;
+	}
+
+	void publishPreview() {
+		readSettings(liveSettings);
+		snapshot.begin();
+		CalqueSnapshot& p = snapshot.data;
+		transport.engine().preview(liveSettings, p.preview);
+		p.playStep = transport.engine().lastStep();
+		p.euclidean = liveSettings.euclidean;
+		p.lastStepFrame = lastStepFrame;
+		p.stepInterval = stepInterval;
+		p.stepDelta = stepDelta;
+		snapshot.end();
 	}
 
 	void process(const ProcessArgs& args) override {
@@ -160,9 +222,23 @@ struct Descartes : Module {
 		bool clockFall = clock == dsp::SchmittTrigger::UNTRIGGERED;
 		// The knobs are read once per clock, when a step may be evaluated
 		if (clockRise)
-			readSettings();
+			readSettings(settings);
 
+		// A clock evaluated a step if lastStep changed (consecutive evaluated
+		// steps differ), or if it came with Reset (which always plays step 0,
+		// even straight after step 0).
+		const int8_t stepBefore = transport.engine().lastStep();
 		descartes::TransportOut o = transport.process(clockRise, clockFall, resetRise, settings);
+		const int8_t stepAfter = transport.engine().lastStep();
+		if (resetRise)
+			prevStep = -1;
+		if (clockRise && stepAfter >= 0 && (stepAfter != stepBefore || resetRise))
+			stepEvaluated(stepAfter, args.frame);
+
+		if (expanderDivider.process())
+			checkCalque();
+		if (calqueAttached && previewDivider.process())
+			publishPreview();
 
 		// Engine bits: triggers 0-5 = K, S, H, P1, P2, P3; accents 0-2 = K, S, H
 		const bool high[OUTPUTS_LEN] = {
