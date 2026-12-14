@@ -42,6 +42,16 @@ struct StepOutput {
 	uint8_t accents;
 };
 
+// Percussion layer, as tools/descartes/engine.py (effective_fill, perc_amount,
+// perc_threshold).
+// K/S/H fill faded toward `floor` by Ratio; Ratio 0 leaves it untouched.
+uint8_t effectiveFill(uint8_t fill, uint8_t floor, uint8_t ratio);
+// Percussion amount 0..255: full at Ratio max, less room over busy fills.
+uint8_t percAmount(uint8_t ratio, const uint8_t fill[3]);
+// Threshold for percussion slot 0..2 at skeleton fill and amount, blended
+// over the four drum-map nodes around x, y like the levels.
+int percThreshold(int slot, uint8_t fill, uint8_t amount, uint8_t x, uint8_t y);
+
 // Clock resolution 0/1/2 (4, 8, 24 PPQN) -> ticks per clock (grids.cc
 // ticks_granularity).
 uint8_t ticksPerClock(int resolution);
@@ -74,6 +84,7 @@ private:
 	uint8_t step_ = 0;
 	uint8_t euclideanStep_[3] = {};
 	uint8_t perturbation_[3] = {};
+	int8_t jitter_[3][16] = {};  // percussion slot x sixteenth, drawn at step 0
 };
 
 }  // namespace descartes

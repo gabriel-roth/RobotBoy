@@ -124,20 +124,27 @@ class Engine:
                 trig[i] = 1
                 if level > 192:
                     acc[i] = 1
-        if step % 2 == 0:
+        amount = perc_amount(ratio, densities)
+        # Amount 0 (always at Ratio 0): no percussion at all. A threshold of 255
+        # is not enough, since jitter can push a level above 255.
+        if step % 2 == 0 and amount > 0:
             ksh = trig[0] | (trig[1] << 1) | (trig[2] << 2)
             six = step >> 1
-            amount = perc_amount(ratio, densities)
             fill = sum(eff) // 3
             fired_lower = 0
             for s in range(3):
                 ctx = ksh + 8 * six
                 level = self.perc_level(s, ctx, x, y) + int(self.jitter[s, six]) - PERC_PENALTY * fired_lower
-                thr = 255 if amount == 0 else perc_threshold(self.thresholds, s, fill, amount, x, y)
+                thr = perc_threshold(self.thresholds, s, fill, amount, x, y)
                 f = 1 if level > thr else 0
                 trig[3 + s] = f
                 fired_lower += f
         return trig, acc
+
+    def seed(self, seed, perc_seed):
+        """Both generators' states (C++ Engine::seed)."""
+        self.rng.state = seed
+        self.perc_rng.state = perc_seed
 
     def reset(self):
         self.step = 0

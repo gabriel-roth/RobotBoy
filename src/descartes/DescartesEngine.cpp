@@ -18,6 +18,7 @@
 
 #include "DescartesEngine.hpp"
 #include "GridsResources.hpp"
+#include "PercTables.hpp"
 
 namespace descartes {
 
@@ -26,6 +27,10 @@ namespace {
 constexpr uint8_t kNumParts = 3;
 constexpr uint8_t kPulsesPerStep = 3;  // 24 PPQN: 8 steps per quarter note
 constexpr uint8_t kStepsPerPattern = 32;
+// K/S/H fill that Ratio fades toward, and the level taken off a percussion
+// slot per lower slot already firing on the step (engine.py).
+constexpr uint8_t kSparseFloor[kNumParts] = {77, 64, 64};
+constexpr int kPercPenalty = 60;
 
 // avrlib op.h
 inline uint8_t u8Mix(uint8_t a, uint8_t b, uint8_t balance) {
@@ -60,7 +65,73 @@ uint8_t readDrumMap(uint8_t step, uint8_t part, uint8_t x, uint8_t y) {
 	return u8Mix(u8Mix(aMap[offset], bMap[offset], fx), u8Mix(cMap[offset], dMap[offset], fx), fy);
 }
 
+// engine.py interp_index: v 0..255 over `points` evenly spaced points ->
+// index and weight 0..256.
+inline void interpIndex(int v, int points, int& i, int& w) {
+	int num = v * (points - 1);
+	i = num / 255;
+	w = (num % 255) * 256 / 255;
+	if (i >= points - 1) {
+		i = points - 2;
+		w = 256;
+	}
+}
+
+inline int lerp256(int p, int q, int w) {
+	return (p * (256 - w) + q * w) >> 8;
+}
+
+// One node's threshold, bilinear over skeleton fill and amount.
+uint8_t nodeThreshold(int node, int slot, uint8_t fill, uint8_t amount) {
+	int fi, fw, ai, aw;
+	interpIndex(fill, kThresholdFills, fi, fw);
+	interpIndex(amount, kThresholdAmounts, ai, aw);
+	const uint8_t(*t)[kThresholdAmounts] = kPercThreshold[node][slot];
+	int lo = lerp256(t[fi][ai], t[fi][ai + 1], aw);
+	int hi = lerp256(t[fi + 1][ai], t[fi + 1][ai + 1], aw);
+	return lerp256(lo, hi, fw);
+}
+
+// Percussion level for a slot and context, the four nodes blended like
+// ReadDrumMap.
+uint8_t percLevel(int slot, int context, uint8_t x, uint8_t y) {
+	uint8_t i = x >> 6;
+	uint8_t j = y >> 6;
+	uint8_t fx = x << 2;
+	uint8_t fy = y << 2;
+	uint8_t a = kPercTable[i * 5 + j][slot][context];
+	uint8_t b = kPercTable[(i + 1) * 5 + j][slot][context];
+	uint8_t c = kPercTable[i * 5 + j + 1][slot][context];
+	uint8_t d = kPercTable[(i + 1) * 5 + j + 1][slot][context];
+	return u8Mix(u8Mix(a, b, fx), u8Mix(c, d, fx), fy);
+}
+
 }  // namespace
+
+uint8_t effectiveFill(uint8_t fill, uint8_t floor, uint8_t ratio) {
+	if (ratio == 0)
+		return fill;
+	// Truncates toward zero, like engine.py's int(x / 255).
+	return fill + (int(floor) - int(fill)) * ratio / 255;
+}
+
+uint8_t percAmount(uint8_t ratio, const uint8_t fill[3]) {
+	int mean = (fill[0] + fill[1] + fill[2]) / 3;
+	int room = (65025 - mean * (255 - ratio)) * 255 / 65025;  // 1 - D (1 - r), 0..255
+	return ratio * room * room / 65025;
+}
+
+int percThreshold(int slot, uint8_t fill, uint8_t amount, uint8_t x, uint8_t y) {
+	uint8_t i = x >> 6;
+	uint8_t j = y >> 6;
+	uint8_t fx = x << 2;
+	uint8_t fy = y << 2;
+	uint8_t a = nodeThreshold(i * 5 + j, slot, fill, amount);
+	uint8_t b = nodeThreshold((i + 1) * 5 + j, slot, fill, amount);
+	uint8_t c = nodeThreshold(i * 5 + j + 1, slot, fill, amount);
+	uint8_t d = nodeThreshold((i + 1) * 5 + j + 1, slot, fill, amount);
+	return u8Mix(u8Mix(a, b, fx), u8Mix(c, d, fx), fy);
+}
 
 uint8_t ticksPerClock(int resolution) {
 	static const uint8_t kTicks[3] = {6, 3, 1};
@@ -132,7 +203,7 @@ void Engine::evaluateDrums(const Settings& s, StepOutput& out) {
 			level += perturbation_[i];
 		else
 			level = 255;
-		uint8_t threshold = ~s.fill[i];
+		uint8_t threshold = ~effectiveFill(s.fill[i], kSparseFloor[i], s.ratio);
 		if (level > threshold) {
 			out.triggers |= 1 << i;
 			if (level > 192)
@@ -162,9 +233,37 @@ void Engine::evaluateEuclidean(const Settings& s, StepOutput& out) {
 }
 
 void Engine::evaluatePercussion(const Settings& s, StepOutput& out) {
-	// Percussion layer: Task 2. No hits yet.
-	(void)s;
-	(void)out;
+	// At the start of a pattern, a jitter per slot and sixteenth for the cycle,
+	// from the percussion generator, whatever Ratio is (the K/S/H stream is
+	// separate and unaffected).
+	if (step_ == 0) {
+		int spread = s.chaos >> 2;
+		for (int slot = 0; slot < kNumPercParts; slot++)
+			for (int k = 0; k < 16; k++)
+				jitter_[slot][k] = ((lfsrByte(percRng_) * spread) >> 8) - (spread >> 1);
+	}
+
+	// Sixteenth notes only; amount 0 (always at Ratio 0) plays no percussion.
+	if (step_ & 1)
+		return;
+	uint8_t amount = percAmount(s.ratio, s.fill);
+	if (amount == 0)
+		return;
+
+	int fillSum = 0;
+	for (uint8_t i = 0; i < kNumParts; i++)
+		fillSum += effectiveFill(s.fill[i], kSparseFloor[i], s.ratio);
+	uint8_t fill = fillSum / 3;
+	int sixteenth = step_ >> 1;
+	int context = (out.triggers & 0x07) + 8 * sixteenth;
+	int firedLower = 0;
+	for (int slot = 0; slot < kNumPercParts; slot++) {
+		int level = percLevel(slot, context, s.x, s.y) + jitter_[slot][sixteenth] - kPercPenalty * firedLower;
+		if (level > percThreshold(slot, fill, amount, s.x, s.y)) {
+			out.triggers |= 1 << (3 + slot);
+			firedLower++;
+		}
+	}
 }
 
 }  // namespace descartes
