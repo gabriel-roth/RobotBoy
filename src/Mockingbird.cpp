@@ -15,6 +15,7 @@
 #include "shapes/StepSequence.hpp"
 #include "shapes/StepView.hpp"
 #include "shapes/TriggerTempo.hpp"
+#include "shared/Published.hpp"
 #include "shapes/Timebase.hpp"
 
 #include <osdialog.h>
@@ -28,13 +29,6 @@
 
 #include <atomic>
 #include <vector>
-
-// Gives a spinning thread's core away where there are threads to give it to
-static inline void spinYield() {
-#ifndef METAMODULE
-	std::this_thread::yield();
-#endif
-}
 
 // Color-blind mode, for every Mockingbird: kept in Rack's settings.json (VCV;
 // MetaModule has none, so there each module saves its own)
@@ -66,38 +60,6 @@ static const float kThresholds[] = {0.010f, 1.f / 48.f, 1.f / 24.f, 1.f / 12.f, 
 static constexpr int kDefaultThreshold = 3;
 // While recording, the log is analysed for a loop this often (recording time)
 static constexpr double kLiveSeconds = 0.25;
-
-// A value one thread writes and others read whole: readers retry while a
-// write is under way.
-template <typename T>
-struct Published {
-	std::atomic<uint32_t> version{0};
-	T data;
-
-	// Writer only: write data between begin() and end()
-	void begin() {
-		version.store(version.load(std::memory_order_relaxed) + 1, std::memory_order_relaxed);
-		std::atomic_thread_fence(std::memory_order_release);
-	}
-	void end() {
-		version.store(version.load(std::memory_order_relaxed) + 1, std::memory_order_release);
-	}
-	// False when every try met a write in progress
-	bool read(T& out) const {
-		for (int tries = 0; tries < 1000; tries++) {
-			uint32_t v0 = version.load(std::memory_order_acquire);
-			if (v0 & 1) {
-				spinYield();
-				continue;
-			}
-			out = data;
-			std::atomic_thread_fence(std::memory_order_acquire);
-			if (version.load(std::memory_order_relaxed) == v0)
-				return true;
-		}
-		return false;
-	}
-};
 
 // What a sequence was built from: one recording's log and the two other
 // ways of reading it, for the rebuild items
