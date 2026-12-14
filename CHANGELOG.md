@@ -2,6 +2,17 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
+## Unreleased
+
+- New module: Cuckoo, an expander for Mockingbird that makes random sequences and sets its quantizer.
+- Mockingbird has a new SEQUENCE input that steps to the next or previous saved sequence.
+- Mockingbird has a new EOC output.
+- Mockingbird can wait for the next clock before changing sequences, and does by default.
+- Loading a sequence in Mockingbird restarts playback at step 1.
+- Mockingbird's options menu can rename and duplicate sequences.
+- With TRIGGER patched, Mockingbird's TEMPO follows the incoming triggers, so playback carries on at their tempo if they stop.
+- Previous on an edited saved sequence in Mockingbird goes back to the saved version.
+
 ## [2.6.0] — 2026-12-06
 
 On MetaModule, firmware 2.4.2 or later is recommended.
