@@ -1,0 +1,93 @@
+"""Calibrate the percussion thresholds per node, slot, skeleton fill and amount.
+
+Percussion conditioned on K/S/H fires more over a busy skeleton, and each
+region's levels sit differently, so the threshold depends on the map node,
+the K/S/H effective fill and the amount. For each node (averaged over a 3 x 3
+patch of positions around it), each of FILL_POINTS skeleton fills (all
+three parts at that effective fill) and AMOUNT_POINTS amounts, find the
+per-slot thresholds that give amount / 255 * MAX_HITS hits per bar. Slots
+interact through the collision penalty, so the three are solved together.
+The engine blends nodes like the levels and interpolates fill and amount.
+"""
+import numpy as np
+
+import engine
+import gridsmap
+
+POS = [(x, y) for x in np.linspace(0, 255, 17).astype(int) for y in np.linspace(0, 255, 17).astype(int)]
+AMOUNT_POINTS = 17
+FILL_POINTS = 9
+
+
+def blended_tables(tables, positions):
+    """(P, 3, 256) levels per position, interpolated like ReadDrumMap."""
+    out = np.zeros((len(positions), 3, tables.shape[2]), np.int64)
+    t = tables.astype(np.int64)
+    for p, (x, y) in enumerate(positions):
+        i, j = x >> 6, y >> 6
+        fx, fy = (x << 2) & 0xFF, (y << 2) & 0xFF
+        a, b = t[i * 5 + j], t[(i + 1) * 5 + j]
+        c, d = t[i * 5 + j + 1], t[(i + 1) * 5 + j + 1]
+        out[p] = engine.u8mix(engine.u8mix(a, b, fx), engine.u8mix(c, d, fx), fy)
+    return out
+
+
+def skeleton(positions, densities, ratio):
+    """(P, 16) K/S/H bits fired on the sixteenths (no chaos)."""
+    lv = gridsmap.sixteenth_levels(positions)                       # (P, 3, 16)
+    eff = np.array([engine.effective_fill(densities[i], engine.SPARSE_FLOOR[i], ratio) for i in range(3)])
+    fired = lv > (255 - eff)[None, :, None]
+    return fired[:, 0] * 1 + fired[:, 1] * 2 + fired[:, 2] * 4
+
+
+def simulate(blend, ksh, thr):
+    """One bar. thr: (3,) or (P, 3). Returns (P, 3, 16) hits."""
+    P = blend.shape[0]
+    thr = np.broadcast_to(np.asarray(thr, float), (P, 3))
+    out = np.zeros((P, 3, 16), bool)
+    rows = np.arange(P)
+    for k in range(16):
+        lower = np.zeros(P, int)
+        for s in range(3):
+            ctx = ksh[:, k] + 8 * k
+            level = blend[rows, s, ctx] - engine.PERC_PENALTY * lower
+            f = level > thr[:, s]
+            out[:, s, k] = f
+            lower += f
+    return out
+
+
+def node_patches():
+    """(25 * 9) positions: a 3 x 3 patch around each node, node-major."""
+    pos = []
+    for i in range(5):
+        for j in range(5):
+            for di in (-16, 0, 16):
+                for dj in (-16, 0, 16):
+                    pos.append((int(np.clip(64 * i + di, 0, 255)), int(np.clip(64 * j + dj, 0, 255))))
+    return pos
+
+
+def calibrate(tables):
+    """Returns uint8 (25, 3, FILL_POINTS, AMOUNT_POINTS)."""
+    positions = node_patches()
+    group = np.repeat(np.arange(25), 9)
+    blend = blended_tables(tables, positions)
+    out = np.zeros((25, 3, FILL_POINTS, AMOUNT_POINTS))
+    for f in range(FILL_POINTS):
+        fill = int(round(255 * f / (FILL_POINTS - 1)))
+        ksh = skeleton(positions, (fill,) * 3, 0)
+        out[:, :, f, 0] = 255
+        for n in range(1, AMOUNT_POINTS):
+            target = np.array(engine.MAX_HITS) * n / (AMOUNT_POINTS - 1)
+            lo, hi = np.zeros((25, 3)), np.full((25, 3), 255.0)
+            for _ in range(10):
+                mid = (lo + hi) / 2
+                hits = simulate(blend, ksh, np.floor(mid)[group]).sum(2)      # (225, 3)
+                mean = np.array([hits[group == g].mean(0) for g in range(25)])
+                above = mean > target[None, :]
+                lo = np.where(above, mid, lo)
+                hi = np.where(above, hi, mid)
+            out[:, :, f, n] = np.floor((lo + hi) / 2)
+    out = np.minimum.accumulate(out, 3)                              # monotone in amount
+    return out.astype(np.uint8)

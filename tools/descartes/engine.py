@@ -1,0 +1,149 @@
+"""Reference model of the Descartes engine, step for step what the C++ does.
+
+Integer arithmetic throughout so the C++ can be checked against it exactly
+(tools/descartes/golden.py writes test vectors from this file).
+"""
+import numpy as np
+
+import gridsmap
+
+# K/S/H fill that Ratio fades toward (0..255): a sparse backbone
+SPARSE_FLOOR = (77, 64, 64)
+MAX_HITS = (6, 4, 8)      # percussion hits per bar at full amount (calibration target)
+PERC_PENALTY = 60         # level taken off a slot per lower slot already firing on the step
+
+
+class Lfsr:
+    """avrlib Random: 16-bit Galois LFSR, x^16 + x^14 + x^13 + x^11."""
+
+    def __init__(self, seed=0x21):
+        self.state = seed
+
+    def byte(self):
+        s = self.state
+        s = (s >> 1) ^ (-(s & 1) & 0xB400)
+        self.state = s & 0xFFFF
+        return self.state >> 8
+
+
+def u8mix(a, b, bal):
+    return (a * (255 - bal) + b * bal) >> 8
+
+
+def effective_fill(density, floor, ratio):
+    if ratio == 0:
+        return density
+    return density + int((floor - density) * ratio / 255)       # truncates toward zero, like C
+
+
+def perc_amount(ratio, densities):
+    """0..255. Full at Ratio max; at lower Ratio, busier fills leave less room."""
+    mean = sum(densities) // 3
+    room = (65025 - mean * (255 - ratio)) * 255 // 65025          # 1 - D (1 - r), 0..255
+    return ratio * room * room // 65025
+
+
+def interp_index(v, points):
+    """0..255 -> (index, weight 0..256) over `points` evenly spaced points."""
+    num = v * (points - 1)
+    i, w = num // 255, (num % 255) * 256 // 255
+    if i >= points - 1:
+        i, w = points - 2, 256
+    return i, w
+
+
+def lerp256(p, q, w):
+    return (p * (256 - w) + q * w) >> 8
+
+
+def node_threshold(table, node, slot, fill, amount):
+    """One node's threshold, bilinear over skeleton fill and amount."""
+    fi, fw = interp_index(fill, table.shape[2])
+    ai, aw = interp_index(amount, table.shape[3])
+    t = table[node, slot].astype(int)
+    lo = lerp256(t[fi, ai], t[fi, ai + 1], aw)
+    hi = lerp256(t[fi + 1, ai], t[fi + 1, ai + 1], aw)
+    return lerp256(lo, hi, fw)
+
+
+def perc_threshold(table, slot, fill, amount, x, y):
+    """Threshold at map position x, y: the four nodes blended like ReadDrumMap."""
+    i, j = x >> 6, y >> 6
+    fx, fy = (x << 2) & 0xFF, (y << 2) & 0xFF
+    a = node_threshold(table, i * 5 + j, slot, fill, amount)
+    b = node_threshold(table, (i + 1) * 5 + j, slot, fill, amount)
+    c = node_threshold(table, i * 5 + j + 1, slot, fill, amount)
+    d = node_threshold(table, (i + 1) * 5 + j + 1, slot, fill, amount)
+    return u8mix(u8mix(a, b, fx), u8mix(c, d, fx), fy)
+
+
+class Engine:
+    def __init__(self, tables, thresholds=None, seed=0x21):
+        self.tables = tables            # (25, 3, 128) uint8
+        self.thresholds = thresholds    # (25, 3, 9, 17) uint8: node, slot, skeleton fill, amount
+        self.rng = Lfsr(seed)
+        self.step = 0
+        self.perturb = [0, 0, 0]
+        self.jitter = np.zeros((3, 16), int)
+
+    def perc_level(self, slot, ctx, x, y):
+        i, j = x >> 6, y >> 6
+        fx, fy = (x << 2) & 0xFF, (y << 2) & 0xFF
+        t = self.tables
+        a = int(t[i * 5 + j, slot, ctx]); b = int(t[(i + 1) * 5 + j, slot, ctx])
+        c = int(t[i * 5 + j + 1, slot, ctx]); d = int(t[(i + 1) * 5 + j + 1, slot, ctx])
+        return u8mix(u8mix(a, b, fx), u8mix(c, d, fx), fy)
+
+    def evaluate(self, x, y, chaos, densities, ratio):
+        """One Grids step (32nd note). Returns (triggers[6], accents[3])."""
+        step = self.step
+        if step == 0:
+            randomness = chaos >> 2
+            for i in range(3):
+                self.perturb[i] = (self.rng.byte() * randomness) >> 8
+            spread = chaos >> 2
+            for s in range(3):
+                for k in range(16):
+                    self.jitter[s, k] = ((self.rng.byte() * spread) >> 8) - (spread >> 1)
+        trig = [0] * 6
+        acc = [0] * 3
+        lv = gridsmap.levels(x, y)
+        eff = [effective_fill(densities[i], SPARSE_FLOOR[i], ratio) for i in range(3)]
+        for i in range(3):
+            level = int(lv[i, step])
+            if level < 255 - self.perturb[i]:
+                level += self.perturb[i]
+            else:
+                level = 255
+            if level > 255 - eff[i]:
+                trig[i] = 1
+                if level > 192:
+                    acc[i] = 1
+        if step % 2 == 0:
+            ksh = trig[0] | (trig[1] << 1) | (trig[2] << 2)
+            six = step >> 1
+            amount = perc_amount(ratio, densities)
+            fill = sum(eff) // 3
+            fired_lower = 0
+            for s in range(3):
+                ctx = ksh + 8 * six
+                level = self.perc_level(s, ctx, x, y) + int(self.jitter[s, six]) - PERC_PENALTY * fired_lower
+                thr = 255 if amount == 0 else perc_threshold(self.thresholds, s, fill, amount, x, y)
+                f = 1 if level > thr else 0
+                trig[3 + s] = f
+                fired_lower += f
+        return trig, acc
+
+    def tick(self, x, y, chaos, densities, ratio, steps_per_tick=2):
+        """One clock (default 4 PPQN: two 32nd-note steps per clock, the odd one skipped)."""
+        out = self.evaluate(x, y, chaos, densities, ratio)
+        self.step = (self.step + steps_per_tick) % 32
+        return out
+
+    def bar(self, x, y, chaos, densities, ratio):
+        """16 sixteenth-note steps: (6, 16) triggers."""
+        rows = []
+        for _ in range(16):
+            t, _ = self.tick(x, y, chaos, densities, ratio)
+            rows.append(t)
+        return np.array(rows).T
