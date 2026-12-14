@@ -1,0 +1,90 @@
+# Descartes offline pipeline
+
+Everything that produces the percussion tables in `src/descartes/PercTables.cpp`, the golden vectors in `tests/descartes/golden_vectors.hpp`, and the listening examples.
+None of it runs at build time: the module only needs the generated C++.
+Python is the venv at `~/Dev/python-scripts/.venv/` (numpy, scipy, matplotlib, mido).
+Run everything from this directory.
+
+Data lives outside the repo in the git-ignored `local/descartes/`: `corpus/` (downloads), `data/` (npz intermediates), `results/` (plots), `report/` (listening examples).
+`D=~/Dev/RobotBoy/local/descartes` below.
+
+## Corpus
+
+Only aggregate step statistics are stored in the module, never a corpus pattern.
+
+| Corpus | Source used | File | SHA-256 |
+|---|---|---|---|
+| Groove MIDI Dataset v1.0.0 (Magenta, CC BY 4.0), MIDI-only zip | `https://storage.googleapis.com/magentadata/datasets/groove/groove-v1.0.0-midionly.zip` | `$D/corpus/gmd/gmd.zip` | `651cbc524ffb891be1a3e46d89dc82a1cecb09a57c748c7b45b844c4841dcc1e` |
+| Lakh MIDI Dataset, clean_midi (Colin Raffel, CC BY 4.0) | `http://hog.ee.columbia.edu/craffel/lmd/clean_midi.tar.gz` | `$D/corpus/lmd/clean_midi.tar.gz` | `de1bb64cbc0cf35545a05b5c3e786aa6890cfa144edffc4b827ff41bf8c33dc5` |
+
+The checksums are of the files used (`shasum -a 256`); the GMD one was also compared with the value Magenta publishes.
+Unpack the zip to `$D/corpus/gmd/` (it creates `groove/`) and the tarball to `$D/corpus/lmd/` (it creates `clean_midi/`).
+WaivOps (`$D/corpus/waivops/`) was downloaded and rejected: audio only, no note timing.
+
+## Pipeline, in order
+
+```
+python corpus.py gmd $D/corpus/gmd/groove       $D/data/gmd.npz
+python corpus.py lmd $D/corpus/lmd/clean_midi   $D/data/lmd.npz
+python dataset.py    $D/data/bars.npz $D/data/gmd.npz $D/data/lmd.npz
+python project.py    $D/data/bars.npz $D/data/proj.npz
+python train.py      $D/data ../../src/descartes/PercTables.cpp $D/data/tables.npz
+python plot_mapping.py $D/data $D/data/tables.npz $D/results/ratio-density.png
+python exp_context.py    $D/data $D/results/context.npy
+python exp_collisions.py $D/data
+python exp_variety.py    $D/data
+python golden.py         $D/data/tables.npz
+python render.py
+```
+
+(`train.py`'s second argument is the output `.cpp`, here the repo's `src/descartes/PercTables.cpp`.)
+
+1. `corpus.py` reads MIDI, keeps 4/4 bars whose onsets sit within a quarter of a sixteenth of the grid (at most 15% off) and with at least 3 drum onsets, and writes onsets (bar, step, GM note, velocity).
+   GMD's Roland TD-11 pitches are remapped to General MIDI.
+2. `dataset.py` merges both corpora into per-bar bitmasks: K (35, 36), S (38, 40), H (hats and ride) and 32 percussion classes.
+   Each song counts a given bar pattern once, so one-loop songs don't dominate.
+3. `project.py` assigns every bar a Grids map position (33 x 33 candidates): the one where Grids' K/S/H, at the best fill per part, differs least from the bar's K/S/H.
+4. `train.py` learns P(slot hits | K/S/H on this step, sixteenth position, region) for the three percussion slots, 25 regions (one per Grids node), turns it into 0-255 levels (`levels.py`: lift 1, per-region quantile mapping, per-slot density), calibrates the threshold table (`calibrate.py`) and writes `PercTables.cpp` plus `tables.npz`.
+   `model.py` has the tables, smoothing and the slot role definitions; `gridsmap.py` is the Grids drum map in numpy.
+5. `plot_mapping.py` plots K/S/H and percussion hits per bar over Ratio x Density.
+6. `golden.py` runs `engine.py` (the reference model of the C++ engine) and writes the golden vectors; it aborts if `tables.npz` differs from the committed `PercTables.cpp`.
+7. `render.py` makes the listening examples (below).
+
+`engine.py` is the authoritative reference for the shipped model: per-tick Grids, per-node thresholds, the sparse floor, the amount curve, collision penalty 60 and a separate percussion LFSR for Chaos jitter.
+
+## Experiments
+
+All figures are on held-out songs (one in five, by hash).
+Results and the decisions they led to are in the design spec's research section.
+
+- `exp_context.py`: which context features predict a slot's hits, and how many regions (1, 4, 9, 25).
+  Reports held-out log-loss, rank AUC and sparsity (share of steps whose region cell saw fewer than 10 cases).
+  Chose step x K/S/H over 25 regions; the slot's own previous step predicts best but makes parts bistable under fixed thresholds.
+- `exp_collisions.py` (with `generate.py`): how to stop the three slots hitting together too often.
+  Compares independent, sequential conditioning, single voice, cap at two and soft suppression at several penalties, by the share of percussion steps where two or more slots hit versus the corpus, calibrated to the corpus hit counts.
+  Chose a penalty on the level, now 60 per lower slot already firing.
+  (It predates the final model, which has no previous-step context and uses the calibrated threshold table.)
+- `exp_variety.py`: how lift and quantile calibration change the patterns.
+  Runs the reference engine over a grid of positions and reports hits per bar, variety between positions, off-beat share and distance to the nearest corpus bar.
+  Chose lift 1 and per-region quantiles.
+- `calibrate.py` is imported by `train.py`, not run alone: it solves the threshold table for each node, skeleton fill and amount so that amount / 255 x (6, 4, 8) hits per bar come out.
+
+## Listening examples: `render.py`
+
+```
+python render.py [--out DIR] [--data DIR] [--verify-only]
+```
+
+Default output `$D/report/`: WAVs (120 BPM, 44.1 kHz mono, 4 bars = 8.0 s, the Ratio sweep 8 bars = 16.0 s), a step-grid PNG for each, and `index.html` listing every example with its audio, grid, ASCII grid, measured hits per bar and exact settings.
+It ends by checking every WAV is 16-bit mono, non-silent and the right length.
+Map positions are A (16,16), B (128,128), C (240,240); Density 128 on all three parts.
+
+| Example | What it shows | Path |
+|---|---|---|
+| a | Collision methods (independent, sequential, single voice, cap 2, penalty 60) at Ratio 255, same K/S/H and same hits per bar | penalty 60 from `engine.py`; the others compute percussion in `render.py` with thresholds re-calibrated at the rendered position (sequential also retrains its tables in memory) |
+| b | 1 region vs 25 regions at Ratio 128 | both computed in `render.py` with penalty 60 (1-region tables built in memory with the `train.py` pipeline) |
+| c | Ratio 0 to 255 over 8 bars | `engine.py` |
+| d | Chaos 0 vs 160 at Ratio 128 | `engine.py` |
+
+The alternatives can't run in `engine.py`, which has only the shipped design, so they are not bit-identical to it; each is calibrated to the same hits per bar so the comparison is about pattern, not density.
+Nothing the renderer builds is written to `src/` or `data/`.
