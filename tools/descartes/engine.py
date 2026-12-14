@@ -78,11 +78,16 @@ def perc_threshold(table, slot, fill, amount, x, y):
 
 
 class Engine:
-    def __init__(self, tables, thresholds=None, seed=0x21):
+    def __init__(self, tables, thresholds=None, seed=0x21, perc_seed=0x5A5A):
         self.tables = tables            # (25, 3, 128) uint8
         self.thresholds = thresholds    # (25, 3, 9, 17) uint8: node, slot, skeleton fill, amount
+        # K/S/H use the firmware's generator, advanced on every tick as Evaluate()
+        # does; percussion jitter has its own, so K/S/H's random stream is the
+        # firmware's whatever Ratio is.
         self.rng = Lfsr(seed)
+        self.perc_rng = Lfsr(perc_seed)
         self.step = 0
+        self.pulse = 0
         self.perturb = [0, 0, 0]
         self.jitter = np.zeros((3, 16), int)
 
@@ -104,7 +109,7 @@ class Engine:
             spread = chaos >> 2
             for s in range(3):
                 for k in range(16):
-                    self.jitter[s, k] = ((self.rng.byte() * spread) >> 8) - (spread >> 1)
+                    self.jitter[s, k] = ((self.perc_rng.byte() * spread) >> 8) - (spread >> 1)
         trig = [0] * 6
         acc = [0] * 3
         lv = gridsmap.levels(x, y)
@@ -134,11 +139,26 @@ class Engine:
                 fired_lower += f
         return trig, acc
 
-    def tick(self, x, y, chaos, densities, ratio, steps_per_tick=2):
-        """One clock (default 4 PPQN: two 32nd-note steps per clock, the odd one skipped)."""
-        out = self.evaluate(x, y, chaos, densities, ratio)
-        self.step = (self.step + steps_per_tick) % 32
+    def reset(self):
+        self.step = 0
+        self.pulse = 0
+
+    def tick_clock(self, x, y, chaos, densities, ratio, num_ticks):
+        """Firmware TickClock: Evaluate (random update every tick; a step only
+        when pulse == 0), then advance. Returns (triggers, accents) or None."""
+        self.rng.state = ((self.rng.state >> 1) ^ (-(self.rng.state & 1) & 0xB400)) & 0xFFFF
+        out = self.evaluate(x, y, chaos, densities, ratio) if self.pulse == 0 else None
+        self.pulse += num_ticks
+        while self.pulse >= 3:
+            self.pulse -= 3
+            self.step += 1
+        if self.step >= 32:
+            self.step -= 32
         return out
+
+    def tick(self, x, y, chaos, densities, ratio):
+        """One 4 PPQN clock (a sixteenth: two 32nd-note steps, the odd one skipped)."""
+        return self.tick_clock(x, y, chaos, densities, ratio, 6)
 
     def bar(self, x, y, chaos, densities, ratio):
         """16 sixteenth-note steps: (6, 16) triggers."""
