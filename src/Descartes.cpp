@@ -79,12 +79,6 @@ struct Descartes : Module, CalqueSource {
 	// The knobs as they are now, for the preview (playback reads `settings`,
 	// latched on the clock)
 	descartes::Settings liveSettings;
-	// Step timing for Calque's cursor
-	int8_t prevStep = -1;          // the step evaluated before lastStep(); -1 none
-	bool haveStepFrame = false;
-	int64_t lastStepFrame = 0;
-	int64_t stepInterval = 0;
-	uint8_t stepDelta = 1;
 	float lightTimer[OUTPUTS_LEN] = {};
 
 	// Context menu settings, saved with the patch. Written by the UI thread,
@@ -185,30 +179,15 @@ struct Descartes : Module, CalqueSource {
 		calqueAttached = attached;
 	}
 
-	// A tick evaluated step `step` at `frame`: keep the timing Calque's
-	// cursor glides with
-	void stepEvaluated(int8_t step, int64_t frame) {
-		if (haveStepFrame)
-			stepInterval = frame - lastStepFrame;
-		if (prevStep >= 0) {
-			int d = (step - prevStep + 32) % 32;
-			stepDelta = uint8_t(d >= 1 && d <= 2 ? d : 1);
-		}
-		prevStep = step;
-		lastStepFrame = frame;
-		haveStepFrame = true;
-	}
-
 	void publishPreview() {
 		readSettings(liveSettings);
-		snapshot.begin();
-		CalqueSnapshot& p = snapshot.data;
+		// Worked out first, so the seqlock's write window is only the copy
+		CalqueSnapshot p;
 		transport.engine().preview(liveSettings, p.preview);
 		p.playStep = transport.engine().lastStep();
 		p.euclidean = liveSettings.euclidean;
-		p.lastStepFrame = lastStepFrame;
-		p.stepInterval = stepInterval;
-		p.stepDelta = stepDelta;
+		snapshot.begin();
+		snapshot.data = p;
 		snapshot.end();
 	}
 
@@ -224,16 +203,7 @@ struct Descartes : Module, CalqueSource {
 		if (clockRise)
 			readSettings(settings);
 
-		// A clock evaluated a step if lastStep changed (consecutive evaluated
-		// steps differ), or if it came with Reset (which always plays step 0,
-		// even straight after step 0).
-		const int8_t stepBefore = transport.engine().lastStep();
 		descartes::TransportOut o = transport.process(clockRise, clockFall, resetRise, settings);
-		const int8_t stepAfter = transport.engine().lastStep();
-		if (resetRise)
-			prevStep = -1;
-		if (clockRise && stepAfter >= 0 && (stepAfter != stepBefore || resetRise))
-			stepEvaluated(stepAfter, args.frame);
 
 		if (expanderDivider.process())
 			checkCalque();

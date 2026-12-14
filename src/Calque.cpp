@@ -1,36 +1,18 @@
 #include "Calque.hpp"
-#include "descartes/ZoomView.hpp"
 
 #include <algorithm>
 #include <cmath>
 
 // Calque: Descartes's pattern display. Six rows (K, S, H, P1, P2, P3), one
-// column per 32nd-note step of the bar, a play cursor, and a Zoom knob from
-// the whole bar (32 steps) to 8 steps scrolling with the cursor
-// (descartes/ZoomView.hpp).
+// column per 32nd-note step of the whole bar, and the play cursor: the column
+// of the step most recently evaluated.
 
 // Display rect (mm): the SCREEN rect in res/Calque.svg
 // (panel-specs/calque.yaml).
-static constexpr float kScreenX = 3.5f, kScreenY = 14.f, kScreenW = 94.6f, kScreenH = 82.f;
-
-// Zoom's tooltip shows the steps on screen, e.g. "Zoom: 16.0 steps"
-struct ZoomQuantity : ParamQuantity {
-	float getDisplayValue() override {
-		return descartes::visibleSteps(getValue());
-	}
-	void setDisplayValue(float steps) override {
-		// visibleSteps inverted: zoom = log4(32 / steps)
-		steps = clamp(steps, 8.f, 32.f);
-		setValue(std::log(descartes::kBarSteps / steps) / std::log(4.f));
-	}
-	std::string getDisplayValueString() override {
-		return string::f("%.1f", getDisplayValue());
-	}
-};
+static constexpr float kScreenX = 3.5f, kScreenY = 14.f, kScreenW = 94.6f, kScreenH = 107.f;
 
 Calque::Calque() {
-	config(PARAMS_LEN, 0, 0, 0);
-	configParam<ZoomQuantity>(ZOOM_PARAM, 0.f, 1.f, 0.f, "Zoom", " steps");
+	config(0, 0, 0, 0);
 }
 
 CalqueSource* Calque::source() const {
@@ -45,6 +27,7 @@ struct CalqueDisplay : widget::Widget {
 	bool demoReady = false;
 
 	static constexpr int kRows = 6;
+	static constexpr int kSteps = 32;
 
 	void drawLayer(const DrawArgs& args, int layer) override {
 		if (layer == 1) {
@@ -64,35 +47,23 @@ struct CalqueDisplay : widget::Widget {
 					snap.playStep = -1;
 					demoReady = true;
 				}
-				drawPattern(args, 0.f, -1, 0.f);
+				drawPattern(args);
 			}
 			else if (!module->isBypassed()) {
 				CalqueSource* src = module->source();
 				if (!src)
 					drawMessage(args, "Place next to Descartes");
 				else {
-					// A failed read keeps the last snapshot
-					src->snapshot.read(snap);
-					drawPattern(args, module->params[Calque::ZOOM_PARAM].getValue(), snap.playStep, cursor());
+					// A read that keeps meeting a write keeps the last snapshot
+					CalqueSnapshot fresh;
+					if (src->snapshot.read(fresh))
+						snap = fresh;
+					drawPattern(args);
 				}
 			}
 			nvgRestore(vg);
 		}
 		Widget::drawLayer(args, layer);
-	}
-
-	// The fractional play position: the last evaluated step plus how far the
-	// clock has got towards the next, scaled by the steps per clock so the
-	// cursor glides through a skipped odd step. 0 with no cursor.
-	float cursor() const {
-		if (snap.playStep < 0)
-			return 0.f;
-		float phase = 0.f;
-		if (snap.stepInterval > 0) {
-			int64_t now = APP->engine->getFrame();
-			phase = clamp(float(now - snap.lastStepFrame) / float(snap.stepInterval), 0.f, 1.f);
-		}
-		return descartes::wrapStep(snap.playStep + phase * snap.stepDelta);
 	}
 
 	std::shared_ptr<window::Font> font() {
@@ -110,7 +81,7 @@ struct CalqueDisplay : widget::Widget {
 		nvgText(args.vg, box.size.x * 0.5f, box.size.y * 0.5f, text, nullptr);
 	}
 
-	void drawPattern(const DrawArgs& args, float zoom, int playStep, float cursorPos) {
+	void drawPattern(const DrawArgs& args) {
 		NVGcontext* vg = args.vg;
 		const float w = box.size.x, h = box.size.y;
 		const float pad = w * 0.02f;
@@ -120,13 +91,8 @@ struct CalqueDisplay : widget::Widget {
 		const float gw = w - labelW - pad, gh = h - headerH - pad;
 		const float rowH = gh / kRows;
 
-		const float visible = descartes::visibleSteps(zoom);
-		const float start = descartes::windowStart(cursorPos, visible);
-		const float colW = gw / visible;
-		// Screen x of step position p (unwrapped, from floor(start))
-		auto xOf = [&](float p) { return gx + (p - start) * colW; };
-		const int first = int(std::floor(start));
-		const int count = int(std::ceil(visible)) + 2;
+		const float colW = gw / kSteps;
+		auto xOf = [&](int step) { return gx + step * colW; };
 
 		std::shared_ptr<window::Font> f = font();
 		if (f) {
@@ -148,23 +114,16 @@ struct CalqueDisplay : widget::Widget {
 		nvgIntersectScissor(vg, gx, gy, gw, gh);
 
 		// Play cursor: the column of the step most recently evaluated
-		if (playStep >= 0) {
-			for (int k = 0; k < count; k++) {
-				if (((first + k) % 32 + 32) % 32 != playStep)
-					continue;
-				nvgBeginPath(vg);
-				nvgRect(vg, xOf(float(first + k)), gy, colW, gh);
-				nvgFillColor(vg, nvgRGBA(255, 255, 255, 48));
-				nvgFill(vg);
-			}
+		if (snap.playStep >= 0 && snap.playStep < kSteps) {
+			nvgBeginPath(vg);
+			nvgRect(vg, xOf(snap.playStep), gy, colW, gh);
+			nvgFillColor(vg, nvgRGBA(255, 255, 255, 48));
+			nvgFill(vg);
 		}
 
 		// Beat lines: faint every 2 steps, strong every 8, strongest at step 0
-		for (int k = 0; k < count; k++) {
-			const int step = ((first + k) % 32 + 32) % 32;
-			if (step % 2)
-				continue;
-			const float x = xOf(float(first + k));
+		for (int step = 0; step < kSteps; step += 2) {
+			const float x = xOf(step);
 			nvgBeginPath(vg);
 			nvgMoveTo(vg, x, gy);
 			nvgLineTo(vg, x, gy + gh);
@@ -185,9 +144,8 @@ struct CalqueDisplay : widget::Widget {
 
 		// Cells: accent full white, plain hit dimmer, no hit a faint outline
 		const float insetX = std::min(colW * 0.15f, 3.f), insetY = rowH * 0.15f;
-		for (int k = 0; k < count; k++) {
-			const int step = ((first + k) % 32 + 32) % 32;
-			const float x = xOf(float(first + k)) + insetX;
+		for (int step = 0; step < kSteps; step++) {
+			const float x = xOf(step) + insetX;
 			const float cw = colW - 2.f * insetX;
 			for (int r = 0; r < kRows; r++) {
 				const float y = gy + r * rowH + insetY;
@@ -225,9 +183,6 @@ struct CalqueWidget : ModuleWidget {
 		display->box.size = mm2px(Vec(kScreenW, kScreenH));
 		display->module = module;
 		addChild(display);
-
-		// Position from panel-specs/calque.yaml
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(50.8, 106.5)), module, Calque::ZOOM_PARAM));
 	}
 };
 

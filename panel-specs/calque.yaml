@@ -4,10 +4,9 @@
 #
 # Scratch panel, like descartes.yaml: black and white, 20 HP (101.6 mm). The
 # real panel design comes later. Keep every position in sync with
-# src/Calque.cpp (kScreen* and the Zoom knob).
-#  - Screen: 3.5 mm from each side (w 94.6), y 14 to 96 (h 82).
-#  - Zoom knob centered (50.8), 10.5 below the screen's bottom edge (5.7 mm
-#    clear of it); label 7.5 below the knob, as Descartes's.
+# src/Calque.cpp (kScreen*). No controls: the screen always shows the whole bar.
+#  - Screen: 3.5 mm from each side (w 94.6), y 14 to 121 (h 107): it ends about
+#    2 mm above the bottom screws' drawn tops (125.5 - 2.54 = 122.96).
 slug: Calque
 name: CALQUE
 hp: 20
@@ -22,6 +21,4 @@ title:
   size: 6.0
 
 elements:
-  - {name: SCREEN, kind: widget, rect: {x: 3.5, y: 14, w: 94.6, h: 82}}
-  - {name: ZOOM_PARAM, x: 50.8, y: 106.5}
-  - {text: ZOOM, x: 50.8, y: 114.0, size: 2.0}
+  - {name: SCREEN, kind: widget, rect: {x: 3.5, y: 14, w: 94.6, h: 107}}
