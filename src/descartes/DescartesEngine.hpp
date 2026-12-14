@@ -52,6 +52,14 @@ uint8_t percAmount(uint8_t ratio, const uint8_t fill[3]);
 // over the four drum-map nodes around x, y like the levels.
 int percThreshold(int slot, uint8_t fill, uint8_t amount, uint8_t x, uint8_t y);
 
+// A const picture of the 32-step bar: StepOutput's trigger and accent bits for
+// every step, as the engine would play it with the settings given and the
+// current bar's random draws. In Euclidean mode the odd steps are empty.
+struct Preview {
+	uint8_t triggers[32];
+	uint8_t accents[32];
+};
+
 // Clock resolution 0/1/2 (4, 8, 24 PPQN) -> ticks per clock (grids.cc
 // ticks_granularity).
 uint8_t ticksPerClock(int resolution);
@@ -72,16 +80,23 @@ public:
 	// read at evaluation time.
 	StepOutput tick(const Settings& s, uint8_t numTicks);
 	uint8_t step() const { return step_; }
+	// The step most recently evaluated by tick(); -1 after construction and
+	// reset().
+	int8_t lastStep() const { return lastStep_; }
+	// The whole bar with settings `s`, from the draws stored at the last step 0
+	// (zeros before any); Euclidean counters are projected forward from the
+	// next step and backward for earlier ones. Advances nothing.
+	void preview(const Settings& s, Preview& out) const;
 
 private:
-	void evaluateDrums(const Settings& s, StepOutput& out);
+	void drawBarRandomness(const Settings& s);
 	void evaluateEuclidean(const Settings& s, StepOutput& out);
-	void evaluatePercussion(const Settings& s, StepOutput& out);
 
 	uint16_t kshRng_;
 	uint16_t percRng_;
 	uint8_t pulse_ = 0;
 	uint8_t step_ = 0;
+	int8_t lastStep_ = -1;
 	uint8_t euclideanStep_[3] = {};
 	uint8_t perturbation_[3] = {};
 	int8_t jitter_[3][16] = {};  // percussion slot x sixteenth, drawn at step 0

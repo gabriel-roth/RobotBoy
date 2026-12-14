@@ -133,6 +133,71 @@ int percThreshold(int slot, uint8_t fill, uint8_t amount, uint8_t x, uint8_t y) 
 	return u8Mix(u8Mix(a, b, fx), u8Mix(c, d, fx), fy);
 }
 
+namespace {
+
+// Step evaluation shared by tick() and preview(): pure functions of the step,
+// the settings and the bar's random draws.
+void evalDrums(uint8_t step, const Settings& s, const uint8_t perturbation[3], StepOutput& out) {
+	for (uint8_t i = 0; i < kNumParts; i++) {
+		uint8_t level = readDrumMap(step, i, s.x, s.y);
+		if (level < 255 - perturbation[i])
+			level += perturbation[i];
+		else
+			level = 255;
+		uint8_t threshold = ~effectiveFill(s.fill[i], kSparseFloor[i], s.ratio);
+		if (level > threshold) {
+			out.triggers |= 1 << i;
+			if (level > 192)
+				out.accents |= 1 << i;
+		}
+	}
+}
+
+// Euclidean part i at counter value `counter` (reduced modulo the length here;
+// the engine's own wrap is lazy). Even steps only.
+void evalEuclidean(uint8_t step, const Settings& s, const int counters[3], StepOutput& out) {
+	if (step & 1)
+		return;
+	const uint8_t lengths[kNumParts] = {s.x, s.y, s.chaos};
+	for (uint8_t i = 0; i < kNumParts; i++) {
+		int length = (lengths[i] >> 3) + 1;
+		uint8_t density = s.fill[i] >> 3;
+		uint16_t address = (length - 1) * 32 + density;
+		int c = ((counters[i] % length) + length) % length;
+		uint32_t stepMask = uint32_t(1) << c;
+		if (grids::lut_res_euclidean[address] & stepMask)
+			out.triggers |= 1 << i;
+		if (c == 0)
+			out.accents |= 1 << i;
+	}
+}
+
+void evalPercussion(uint8_t step, const Settings& s, const int8_t jitter[3][16], StepOutput& out) {
+	// Sixteenth notes only; amount 0 (always at Ratio 0) plays no percussion.
+	if (step & 1)
+		return;
+	uint8_t amount = percAmount(s.ratio, s.fill);
+	if (amount == 0)
+		return;
+
+	int fillSum = 0;
+	for (uint8_t i = 0; i < kNumParts; i++)
+		fillSum += effectiveFill(s.fill[i], kSparseFloor[i], s.ratio);
+	uint8_t fill = fillSum / 3;
+	int sixteenth = step >> 1;
+	int context = (out.triggers & 0x07) + 8 * sixteenth;
+	int firedLower = 0;
+	for (int slot = 0; slot < kNumPercParts; slot++) {
+		int level = percLevel(slot, context, s.x, s.y) + jitter[slot][sixteenth] - kPercPenalty * firedLower;
+		if (level > percThreshold(slot, fill, amount, s.x, s.y)) {
+			out.triggers |= 1 << (3 + slot);
+			firedLower++;
+		}
+	}
+}
+
+}  // namespace
+
 uint8_t ticksPerClock(int resolution) {
 	static const uint8_t kTicks[3] = {6, 3, 1};
 	if (resolution < 0)
@@ -156,6 +221,7 @@ void Engine::reset() {
 	pulse_ = 0;
 	for (uint8_t i = 0; i < kNumParts; i++)
 		euclideanStep_[i] = 0;
+	lastStep_ = -1;
 }
 
 StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
@@ -166,11 +232,13 @@ StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
 	kshRng_ = lfsrUpdate(kshRng_);
 	if (pulse_ == 0) {
 		out.evaluated = true;
+		lastStep_ = step_;
 		if (s.euclidean) {
 			evaluateEuclidean(s, out);
 		} else {
-			evaluateDrums(s, out);
-			evaluatePercussion(s, out);
+			drawBarRandomness(s);
+			evalDrums(step_, s, perturbation_, out);
+			evalPercussion(step_, s, jitter_, out);
 		}
 	}
 
@@ -189,80 +257,67 @@ StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
 	return out;
 }
 
-void Engine::evaluateDrums(const Settings& s, StepOutput& out) {
-	// At the start of a pattern, one random boost per part for the cycle.
-	if (step_ == 0) {
-		uint8_t randomness = s.chaos >> 2;
-		for (uint8_t i = 0; i < kNumParts; i++)
-			perturbation_[i] = u8u8MulShift8(lfsrByte(kshRng_), randomness);
-	}
-
-	for (uint8_t i = 0; i < kNumParts; i++) {
-		uint8_t level = readDrumMap(step_, i, s.x, s.y);
-		if (level < 255 - perturbation_[i])
-			level += perturbation_[i];
-		else
-			level = 255;
-		uint8_t threshold = ~effectiveFill(s.fill[i], kSparseFloor[i], s.ratio);
-		if (level > threshold) {
-			out.triggers |= 1 << i;
-			if (level > 192)
-				out.accents |= 1 << i;
-		}
-	}
+void Engine::drawBarRandomness(const Settings& s) {
+	if (step_ != 0)
+		return;
+	// One random boost per part for the cycle (K/S/H generator), and a jitter
+	// per percussion slot and sixteenth (the percussion generator, whatever
+	// Ratio is; the K/S/H stream is separate and unaffected).
+	uint8_t randomness = s.chaos >> 2;
+	for (uint8_t i = 0; i < kNumParts; i++)
+		perturbation_[i] = u8u8MulShift8(lfsrByte(kshRng_), randomness);
+	int spread = s.chaos >> 2;
+	for (int slot = 0; slot < kNumPercParts; slot++)
+		for (int k = 0; k < 16; k++)
+			jitter_[slot][k] = ((lfsrByte(percRng_) * spread) >> 8) - (spread >> 1);
 }
 
 void Engine::evaluateEuclidean(const Settings& s, StepOutput& out) {
-	// Refresh only on sixteenth notes.
+	// Refresh only on sixteenth notes; wrap the counters in place, as the
+	// firmware does (they are uint8_t and would otherwise overflow unevenly).
 	if (step_ & 1)
 		return;
-
 	const uint8_t lengths[kNumParts] = {s.x, s.y, s.chaos};
+	int counters[kNumParts];
 	for (uint8_t i = 0; i < kNumParts; i++) {
 		uint8_t length = (lengths[i] >> 3) + 1;
-		uint8_t density = s.fill[i] >> 3;
-		uint16_t address = (length - 1) * 32 + density;
 		while (euclideanStep_[i] >= length)
 			euclideanStep_[i] -= length;
-		uint32_t stepMask = uint32_t(1) << euclideanStep_[i];
-		if (grids::lut_res_euclidean[address] & stepMask)
-			out.triggers |= 1 << i;
-		if (euclideanStep_[i] == 0)
-			out.accents |= 1 << i;
+		counters[i] = euclideanStep_[i];
 	}
+	evalEuclidean(step_, s, counters, out);
 }
 
-void Engine::evaluatePercussion(const Settings& s, StepOutput& out) {
-	// At the start of a pattern, a jitter per slot and sixteenth for the cycle,
-	// from the percussion generator, whatever Ratio is (the K/S/H stream is
-	// separate and unaffected).
-	if (step_ == 0) {
-		int spread = s.chaos >> 2;
-		for (int slot = 0; slot < kNumPercParts; slot++)
-			for (int k = 0; k < 16; k++)
-				jitter_[slot][k] = ((lfsrByte(percRng_) * spread) >> 8) - (spread >> 1);
-	}
-
-	// Sixteenth notes only; amount 0 (always at Ratio 0) plays no percussion.
-	if (step_ & 1)
-		return;
-	uint8_t amount = percAmount(s.ratio, s.fill);
-	if (amount == 0)
-		return;
-
-	int fillSum = 0;
-	for (uint8_t i = 0; i < kNumParts; i++)
-		fillSum += effectiveFill(s.fill[i], kSparseFloor[i], s.ratio);
-	uint8_t fill = fillSum / 3;
-	int sixteenth = step_ >> 1;
-	int context = (out.triggers & 0x07) + 8 * sixteenth;
-	int firedLower = 0;
-	for (int slot = 0; slot < kNumPercParts; slot++) {
-		int level = percLevel(slot, context, s.x, s.y) + jitter_[slot][sixteenth] - kPercPenalty * firedLower;
-		if (level > percThreshold(slot, fill, amount, s.x, s.y)) {
-			out.triggers |= 1 << (3 + slot);
-			firedLower++;
+void Engine::preview(const Settings& s, Preview& out) const {
+	for (uint8_t k = 0; k < kStepsPerPattern; k++) {
+		StepOutput o = {true, 0, 0};
+		if (s.euclidean) {
+			const uint8_t lengths[kNumParts] = {s.x, s.y, s.chaos};
+			int counters[kNumParts];
+			for (uint8_t i = 0; i < kNumParts; i++) {
+				int length = (lengths[i] >> 3) + 1;
+				int c = euclideanStep_[i] % length;
+				int n = 0;
+				if (k >= step_) {
+					for (int e = step_; e < k; e++)
+						if (!(e & 1))
+							n++;
+					c += n;
+				} else {
+					for (int e = k; e < step_; e++)
+						if (!(e & 1))
+							n++;
+					c -= n;
+				}
+				counters[i] = c;
+			}
+			evalEuclidean(k, s, counters, o);
+		} else {
+			evalDrums(k, s, perturbation_, o);
+			evalPercussion(k, s, jitter_, o);
 		}
+		out.triggers[k] = o.triggers;
+		out.accents[k] = o.accents;
 	}
 }
 
