@@ -9,13 +9,18 @@ P(hit | context, region) is learned from the bars where the slot plays,
 then turned into levels by levels.make_levels (lift + quantile calibration),
 and the per-slot threshold-by-amount table is calibrated by calibrate.py.
 
-Usage: python train.py <data dir> <out .cpp> <out .npz>
+Usage: python train.py <data dir> <out .cpp> <out .npz> [--model 3out|4out]
+
+--model 4out trains the four data-driven outputs (not shipped): the .cpp
+argument must then be '-' (no C++ is written; the shipped PercTables.cpp has
+three slots) and the penalties come from engine.FOUR.
 """
 import sys
 
 import numpy as np
 
 import calibrate
+import engine
 import levels as lv
 import model
 
@@ -30,10 +35,11 @@ N_REGIONS = 5      # per side: one region per Grids node
 def train_tables(d, alpha=20.0, feature=FEATURE):
     rw = model.region_weights(d['xy'], N_REGIONS)
     nctx = 256 if feature == 'prev_self' else 128
-    levels = np.zeros((N_REGIONS * N_REGIONS, 3, nctx), np.uint8)
-    probs = np.zeros((N_REGIONS * N_REGIONS, 3, nctx))
-    counts = np.zeros((N_REGIONS * N_REGIONS, 3, nctx))
-    for s in range(3):
+    n_slots = d['P'].shape[1]
+    levels = np.zeros((N_REGIONS * N_REGIONS, n_slots, nctx), np.uint8)
+    probs = np.zeros((N_REGIONS * N_REGIONS, n_slots, nctx))
+    counts = np.zeros((N_REGIONS * N_REGIONS, n_slots, nctx))
+    for s in range(n_slots):
         act = d['P'][:, s].any(1)
         c, nc, b, nb = model.ctx_features(d, feature, slot=s)
         t = model.Table(c[act], nc, b[act], nb, d['P'][act, s], rw[act], alpha=alpha)
@@ -88,12 +94,26 @@ def export_cpp(levels, thresholds, path):
     open(path, 'w').write(''.join(lines))
 
 
-if __name__ == '__main__':
-    d = model.load(sys.argv[1])
+def train_levels(d):
     _, probs, counts = train_tables(d)
     levels = lv.make_levels(d, probs, LIFT, per_region=PER_REGION, feature=FEATURE)
-    thresholds = calibrate.calibrate(levels)
-    export_cpp(levels, thresholds, sys.argv[2])
-    np.savez_compressed(sys.argv[3], levels=levels, thresholds=thresholds, probs=probs, counts=counts)
-    print('exported', levels.shape, 'bytes', levels.size,
+    return levels, probs, counts
+
+
+if __name__ == '__main__':
+    args = [a for a in sys.argv[1:] if not a.startswith('--')]
+    name = sys.argv[sys.argv.index('--model') + 1] if '--model' in sys.argv else '3out'
+    if name != '3out':
+        args = [a for a in args if a != name]
+    config = engine.CONFIGS[name]
+    d = model.load(args[0], slots=name)
+    levels, probs, counts = train_levels(d)
+    thresholds = calibrate.calibrate(levels, config)
+    if args[1] != '-':
+        if config is not engine.THREE:
+            sys.exit('train.py: only the shipped 3out model is exported to C++')
+        export_cpp(levels, thresholds, args[1])
+    np.savez_compressed(args[2], levels=levels, thresholds=thresholds, probs=probs, counts=counts,
+                        model=name, max_hits=np.array(config.max_hits), pair=config.pair, ksh=config.ksh)
+    print('trained', name, levels.shape, 'bytes', levels.size,
           'min cell count', counts.min().round(1), 'cells < 10 cases', (counts < 10).mean().round(3))

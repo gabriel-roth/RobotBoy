@@ -10,18 +10,31 @@ import numpy as np
 
 from dataset import bits, PERC
 
-# Slot roles (see the design doc for the profiles that motivated them).
-SLOTS = [
-    ('drums', [60, 61, 62, 63, 64, 65, 66]),                        # bongos, congas, timbales
-    ('accents', [37, 39, 53, 56, 67, 68, 75, 76, 77, 81]),           # rim, clap, bells, wood, claves, agogo, open tri
-    ('shakers', [54, 69, 70, 73, 74, 80, 82]),                       # tambourine, cabasa, maracas, guiro, mute tri, shaker
-]
+# Slot definitions (see the design doc for the profiles that motivated them).
+# '3out' is the shipped model (role clusters); '4out' learns each output from
+# its own instruments' hits (design doc, "Four percussion outputs"). The order
+# is the evaluation order: collision penalties apply to later slots.
+SLOT_SETS = {
+    '3out': [
+        ('drums', [60, 61, 62, 63, 64, 65, 66]),                    # bongos, congas, timbales
+        ('accents', [37, 39, 53, 56, 67, 68, 75, 76, 77, 81]),       # rim, clap, bells, wood, claves, agogo, open tri
+        ('shakers', [54, 69, 70, 73, 74, 80, 82]),                   # tambourine, cabasa, maracas, guiro, mute tri, shaker
+    ],
+    '4out': [
+        ('HAND HI', [60, 62, 63, 65]),                               # hi bongo, mute/open hi conga, hi timbale
+        ('HAND LO', [61, 64, 66]),                                   # lo bongo, low conga, lo timbale
+        ('BELL', [56, 67, 68, 75, 76, 77]),                          # cowbell, agogos, claves, wood blocks
+        ('SHAKER', [54, 69, 70, 82, 73, 74, 80, 81]),                # tambourine, cabasa, maracas, shaker, guiros, triangles
+    ],
+}
+SLOTS = SLOT_SETS['3out']
 
 METRIC = np.array([0, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3, 1, 3, 2, 3])   # downbeat, beat, 8th, 16th
 METRIC5 = np.array([0, 4, 3, 4, 2, 4, 3, 4, 1, 4, 3, 4, 2, 4, 3, 4])  # bar, half, beat, 8th, 16th
 
 
-def load(data_dir):
+def load(data_dir, slots='3out'):
+    """Corpus bars with d['P'] (N, n_slots, 16) for the named slot set."""
     d = dict(np.load(data_dir + '/bars.npz'))
     p = np.load(data_dir + '/proj.npz')
     d['xy'] = p['xy']
@@ -29,13 +42,14 @@ def load(data_dir):
     K, S, H = bits(d['k']), bits(d['s']), bits(d['h'])
     d['K'], d['S'], d['H'] = K, S, H
     col = {c: i for i, c in enumerate(PERC)}
-    slots = []
-    for _, notes in SLOTS:
+    masks = []
+    for _, notes in SLOT_SETS[slots]:
         m = np.zeros(len(K), np.int64)
         for c in notes:
             m |= d['perc'][:, col[c]]
-        slots.append(bits(m))
-    d['P'] = np.stack(slots, 1)                       # (N, 3, 16)
+        masks.append(bits(m))
+    d['P'] = np.stack(masks, 1)                       # (N, n_slots, 16)
+    d['slot_names'] = [n for n, _ in SLOT_SETS[slots]]
     # accent: the step's K/S/H hit is among that part's loudest in the bar
     acc = np.zeros_like(K)
     for part, v in (('K', d['kv']), ('S', d['sv']), ('H', d['hv'])):

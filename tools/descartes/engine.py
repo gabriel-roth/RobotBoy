@@ -9,8 +9,63 @@ import gridsmap
 
 # K/S/H fill that Ratio fades toward (0..255): a sparse backbone
 SPARSE_FLOOR = (77, 64, 64)
-MAX_HITS = (6, 4, 8)      # percussion hits per bar at full amount (calibration target)
-PERC_PENALTY = 60         # level taken off a slot per lower slot already firing on the step
+MAX_HITS = (6, 4, 8)      # shipped model: percussion hits per bar at full amount (calibration target)
+PERC_PENALTY = 60         # shipped model: level taken off a slot per lower slot already firing on the step
+
+
+class PercConfig:
+    """A percussion model: its slots, calibration targets and penalties.
+
+    Slots are evaluated in order on each sixteenth. A slot's level loses
+    pair[j][s] for each earlier slot j that fired on the step (j < s; the
+    rest of the matrix is unused) and ksh[s][p] if K/S/H part p fired.
+    All integers, so the C++ can match it exactly.
+    """
+
+    def __init__(self, name, slots, max_hits, pair, ksh):
+        self.name = name
+        self.slots = list(slots)
+        self.n = len(self.slots)
+        self.max_hits = tuple(max_hits)
+        self.pair = np.array(pair, int).reshape(self.n, self.n)
+        self.ksh = np.array(ksh, int).reshape(self.n, 3)
+
+    def with_penalties(self, pair=None, ksh=None):
+        return PercConfig(self.name, self.slots, self.max_hits,
+                          self.pair if pair is None else pair, self.ksh if ksh is None else ksh)
+
+    def describe(self):
+        pairs = ', '.join('%s>%s %d' % (self.slots[j], self.slots[s], self.pair[j, s])
+                          for s in range(self.n) for j in range(s))
+        kp = ', '.join('%s-vs-%s %d' % (self.slots[s], 'KSH'[p], self.ksh[s, p])
+                       for s in range(self.n) for p in range(3) if self.ksh[s, p])
+        return 'MAX_HITS %s; pair penalties: %s; K/S/H penalties: %s' % (self.max_hits, pairs, kp or 'none')
+
+
+# The shipped model: penalty 60 per lower slot already firing, nothing against K/S/H.
+THREE = PercConfig('3out', ['P1 drums', 'P2 accents', 'P3 shakers'], MAX_HITS,
+                   np.triu(np.full((3, 3), PERC_PENALTY), 1), np.zeros((3, 3)))
+
+# Four data-driven outputs (design doc, "Four percussion outputs"), not shipped.
+# MAX_HITS: median hits per bar of each output in held-out corpus bars where all
+# four play (the rule that gives the shipped (6, 4, 8) for the three slots).
+# Penalties tuned by tune4.py toward the corpus's same-step rates per pair and
+# SHAKER's off-K/S/H and inside-hat shares (values and reasoning in tune4.py).
+MAX_HITS_4 = (5, 3, 4, 8)
+# Tuned 2026-12-14 (tune4.py): at Ratio 255 every pair's same-step rate is within
+# 0.006 of the corpus's; over typical settings SHAKER's off-K/S/H share is 0.33
+# (corpus 0.325) and its inside-hat bar share 0.02 (corpus 0.33).
+PAIR_4 = [[0, 162, 53, 36],  # row j: penalty on later slot s when j fired
+          [0, 0, 6, 10],
+          [0, 0, 0, 7],
+          [0, 0, 0, 0]]
+KSH_4 = [[0, 0, 0],          # row s: penalty when K, S, H fired on the step
+         [0, 0, 0],
+         [0, 0, 0],
+         [0, 79, 48]]        # SHAKER vs snare, vs hat
+FOUR = PercConfig('4out', ['HAND HI', 'HAND LO', 'BELL', 'SHAKER'], MAX_HITS_4, PAIR_4, KSH_4)
+
+CONFIGS = {'3out': THREE, '4out': FOUR}
 
 
 class Lfsr:
@@ -78,9 +133,10 @@ def perc_threshold(table, slot, fill, amount, x, y):
 
 
 class Engine:
-    def __init__(self, tables, thresholds=None, seed=0x21, perc_seed=0x5A5A):
-        self.tables = tables            # (25, 3, 128) uint8
-        self.thresholds = thresholds    # (25, 3, 9, 17) uint8: node, slot, skeleton fill, amount
+    def __init__(self, tables, thresholds=None, seed=0x21, perc_seed=0x5A5A, config=THREE):
+        self.config = config
+        self.tables = tables            # (25, n, 128) uint8
+        self.thresholds = thresholds    # (25, n, 9, 17) uint8: node, slot, skeleton fill, amount
         # K/S/H use the firmware's generator, advanced on every tick as Evaluate()
         # does; percussion jitter has its own, so K/S/H's random stream is the
         # firmware's whatever Ratio is.
@@ -89,7 +145,7 @@ class Engine:
         self.step = 0
         self.pulse = 0
         self.perturb = [0, 0, 0]
-        self.jitter = np.zeros((3, 16), int)
+        self.jitter = np.zeros((config.n, 16), int)
 
     def perc_level(self, slot, ctx, x, y):
         i, j = x >> 6, y >> 6
@@ -100,17 +156,18 @@ class Engine:
         return u8mix(u8mix(a, b, fx), u8mix(c, d, fx), fy)
 
     def evaluate(self, x, y, chaos, densities, ratio):
-        """One Grids step (32nd note). Returns (triggers[6], accents[3])."""
+        """One Grids step (32nd note). Returns (triggers[3 + n], accents[3])."""
         step = self.step
         if step == 0:
             randomness = chaos >> 2
             for i in range(3):
                 self.perturb[i] = (self.rng.byte() * randomness) >> 8
             spread = chaos >> 2
-            for s in range(3):
+            for s in range(self.config.n):
                 for k in range(16):
                     self.jitter[s, k] = ((self.perc_rng.byte() * spread) >> 8) - (spread >> 1)
-        trig = [0] * 6
+        cfg = self.config
+        trig = [0] * (3 + cfg.n)
         acc = [0] * 3
         lv = gridsmap.levels(x, y)
         eff = [effective_fill(densities[i], SPARSE_FLOOR[i], ratio) for i in range(3)]
@@ -131,14 +188,18 @@ class Engine:
             ksh = trig[0] | (trig[1] << 1) | (trig[2] << 2)
             six = step >> 1
             fill = sum(eff) // 3
-            fired_lower = 0
-            for s in range(3):
+            for s in range(cfg.n):
                 ctx = ksh + 8 * six
-                level = self.perc_level(s, ctx, x, y) + int(self.jitter[s, six]) - PERC_PENALTY * fired_lower
+                penalty = 0
+                for j in range(s):
+                    if trig[3 + j]:
+                        penalty += int(cfg.pair[j, s])
+                for p in range(3):
+                    if trig[p]:
+                        penalty += int(cfg.ksh[s, p])
+                level = self.perc_level(s, ctx, x, y) + int(self.jitter[s, six]) - penalty
                 thr = perc_threshold(self.thresholds, s, fill, amount, x, y)
-                f = 1 if level > thr else 0
-                trig[3 + s] = f
-                fired_lower += f
+                trig[3 + s] = 1 if level > thr else 0
         return trig, acc
 
     def seed(self, seed, perc_seed):
@@ -168,7 +229,7 @@ class Engine:
         return self.tick_clock(x, y, chaos, densities, ratio, 6)
 
     def bar(self, x, y, chaos, densities, ratio):
-        """16 sixteenth-note steps: (6, 16) triggers."""
+        """16 sixteenth-note steps: (3 + n, 16) triggers."""
         rows = []
         for _ in range(16):
             t, _ = self.tick(x, y, chaos, densities, ratio)

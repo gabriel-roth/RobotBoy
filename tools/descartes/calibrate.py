@@ -6,7 +6,9 @@ the K/S/H effective fill and the amount. For each node (averaged over a 3 x 3
 patch of positions around it), each of FILL_POINTS skeleton fills (all
 three parts at that effective fill) and AMOUNT_POINTS amounts, find the
 per-slot thresholds that give amount / 255 * MAX_HITS hits per bar. Slots
-interact through the collision penalty, so the three are solved together.
+interact through the collision penalties, so they are solved together.
+`config` (engine.PercConfig) gives the slots, targets and penalties; the
+default is the shipped three-slot model.
 The engine blends nodes like the levels and interpolates fill and amount.
 """
 import numpy as np
@@ -20,8 +22,8 @@ FILL_POINTS = 9
 
 
 def blended_tables(tables, positions):
-    """(P, 3, 256) levels per position, interpolated like ReadDrumMap."""
-    out = np.zeros((len(positions), 3, tables.shape[2]), np.int64)
+    """(P, n_slots, nctx) levels per position, interpolated like ReadDrumMap."""
+    out = np.zeros((len(positions), tables.shape[1], tables.shape[2]), np.int64)
     t = tables.astype(np.int64)
     for p, (x, y) in enumerate(positions):
         i, j = x >> 6, y >> 6
@@ -40,20 +42,26 @@ def skeleton(positions, densities, ratio):
     return fired[:, 0] * 1 + fired[:, 1] * 2 + fired[:, 2] * 4
 
 
-def simulate(blend, ksh, thr):
-    """One bar. thr: (3,) or (P, 3). Returns (P, 3, 16) hits."""
+def simulate(blend, ksh, thr, config=engine.THREE, jitter=None):
+    """One bar. thr: (n,) or (P, n); jitter (P, n, 16) or None. Returns (P, n, 16) hits.
+    Same arithmetic as engine.Engine.evaluate's percussion."""
     P = blend.shape[0]
-    thr = np.broadcast_to(np.asarray(thr, float), (P, 3))
-    out = np.zeros((P, 3, 16), bool)
+    n = config.n
+    thr = np.broadcast_to(np.asarray(thr, float), (P, n))
+    out = np.zeros((P, n, 16), bool)
     rows = np.arange(P)
     for k in range(16):
-        lower = np.zeros(P, int)
-        for s in range(3):
-            ctx = ksh[:, k] + 8 * k
-            level = blend[rows, s, ctx] - engine.PERC_PENALTY * lower
-            f = level > thr[:, s]
-            out[:, s, k] = f
-            lower += f
+        ctx = ksh[:, k] + 8 * k
+        kpen = np.zeros((P, n), int)
+        for p in range(3):
+            kpen += ((ksh[:, k] >> p) & 1)[:, None] * config.ksh[None, :, p]
+        for s in range(n):
+            level = blend[rows, s, ctx] - kpen[:, s]
+            for j in range(s):
+                level = level - config.pair[j, s] * out[:, j, k]
+            if jitter is not None:
+                level = level + jitter[:, s, k]
+            out[:, s, k] = level > thr[:, s]
     return out
 
 
@@ -68,22 +76,22 @@ def node_patches():
     return pos
 
 
-def calibrate(tables):
-    """Returns uint8 (25, 3, FILL_POINTS, AMOUNT_POINTS)."""
+def calibrate(tables, config=engine.THREE):
+    """Returns uint8 (25, n_slots, FILL_POINTS, AMOUNT_POINTS)."""
     positions = node_patches()
     group = np.repeat(np.arange(25), 9)
     blend = blended_tables(tables, positions)
-    out = np.zeros((25, 3, FILL_POINTS, AMOUNT_POINTS))
+    out = np.zeros((25, config.n, FILL_POINTS, AMOUNT_POINTS))
     for f in range(FILL_POINTS):
         fill = int(round(255 * f / (FILL_POINTS - 1)))
         ksh = skeleton(positions, (fill,) * 3, 0)
         out[:, :, f, 0] = 255
         for n in range(1, AMOUNT_POINTS):
-            target = np.array(engine.MAX_HITS) * n / (AMOUNT_POINTS - 1)
-            lo, hi = np.zeros((25, 3)), np.full((25, 3), 255.0)
+            target = np.array(config.max_hits) * n / (AMOUNT_POINTS - 1)
+            lo, hi = np.zeros((25, config.n)), np.full((25, config.n), 255.0)
             for _ in range(10):
                 mid = (lo + hi) / 2
-                hits = simulate(blend, ksh, np.floor(mid)[group]).sum(2)      # (225, 3)
+                hits = simulate(blend, ksh, np.floor(mid)[group], config).sum(2)      # (225, n)
                 mean = np.array([hits[group == g].mean(0) for g in range(25)])
                 above = mean > target[None, :]
                 lo = np.where(above, mid, lo)

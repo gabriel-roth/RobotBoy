@@ -40,12 +40,13 @@ def ctx_metric(nctx=256):
 
 
 def make_levels(d, probs, lift=0.0, density_bias=True, per_region=False, feature='base'):
-    """probs: (R, 3, 256) -> uint8 levels (R, 3, 256)."""
+    """probs: (R, n_slots, nctx) -> uint8 levels of the same shape."""
     R = probs.shape[0]
     out = np.zeros(probs.shape, np.uint8)
     mc = ctx_metric(probs.shape[2])
     rates = []
-    for s in range(3):
+    n_slots = probs.shape[1]
+    for s in range(n_slots):
         base = metric_base(d, s)[mc]                                 # (256,)
         score = probs[:, s] * (probs[:, s] / base[None, :]) ** lift
         w = context_weights(d, s, feature=feature)
@@ -65,7 +66,7 @@ def make_levels(d, probs, lift=0.0, density_bias=True, per_region=False, feature
         # relative to the busiest slot: at any threshold a slot fires on
         # rate_s / rate_max of the share the busiest slot does
         rates = np.array(rates)
-        for s in range(3):
+        for s in range(n_slots):
             rho = rates[s] / rates.max()
             v = 255 - np.round((255 - out[:, s].astype(float)) / rho)
             out[:, s] = np.clip(v, 0, 255).astype(np.uint8)

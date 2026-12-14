@@ -90,3 +90,21 @@ Map positions are A (16,16), B (128,128), C (240,240); Density 128 on all three 
 
 The alternatives can't run in `engine.py`, which has only the shipped design, so they are not bit-identical to it; each is searched exhaustively over the integer threshold levels reachable at the rendered position, picking the combination whose total percussion hits per bar match the shipped row's total as closely as the method allows, with per-slot error as a tie-break (single voice falls short at position B, 16 vs 18; the target and result are listed in index.html), so the comparison is about pattern, not density.
 Nothing the renderer builds is written to `src/` or `data/`.
+
+## Four percussion outputs (offline, not shipped)
+
+A retrain from three role slots to four outputs, each learned from its own instruments (design spec, "Four percussion outputs"): HAND HI, HAND LO, BELL, SHAKER.
+Nothing here touches `src/`, the golden vectors or `tables.npz`; the C++ port waits for listening.
+
+```
+python tune4.py      $D/data                                  # penalty search, prints the metrics
+python train.py      $D/data - $D/data/tables4.npz --model 4out
+python render4.py                                             # $D/report-4out/
+```
+
+- `model.SLOT_SETS` holds both slot sets (`'3out'` shipped, `'4out'`); `model.load(dir, slots=...)` picks one.
+- `engine.PercConfig` is a model's slots, calibration targets (`max_hits`) and integer penalties: `pair[j][s]` comes off slot s's level when an earlier slot j fired on the step, `ksh[s][p]` when K/S/H part p fired. `engine.THREE` is the shipped model (pair penalty 60, bit-identical to before); `engine.FOUR` the new one. `Engine(..., config=...)` runs either; jitter is 16 bytes per slot, slot-major.
+- `calibrate.calibrate(levels, config)` solves the thresholds with the config's penalties in place.
+- `perc_metrics.py`: hits per bar, same-step rate per pair, SHAKER's off-K/S/H and inside-hat shares, for corpus bars and for chaos-0 model bars (a vectorised copy of the engine, checked against it).
+- `tune4.py`: integer coordinate descent over the six pair penalties and SHAKER-vs-S/H, recalibrating each candidate; the values are then copied into `engine.FOUR`.
+- `render4.py`: old vs new at Ratio 128 and 255 at positions A, B, C, and the new model at Chaos 0 vs 160, with per-example step grids and metrics.
