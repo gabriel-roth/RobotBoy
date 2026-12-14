@@ -83,10 +83,10 @@ Map positions are A (16,16), B (128,128), C (240,240); Density 128 on all three 
 
 | Example | What it shows | Path |
 |---|---|---|
-| a | Collision methods (independent, sequential, single voice, cap 2, penalty 60) at Ratio 255, same K/S/H and the shipped row's hits per bar as target | penalty 60 from `engine.py`; the others compute percussion in `render.py` with thresholds bisected at the rendered position (sequential also retrains its tables in memory) |
+| a | Collision methods (independent, sequential, single voice, cap 2, penalty 60) at Ratio 255, same K/S/H and the shipped row's hits per bar as target | penalty 60 from `engine.py`; the others compute percussion in `render.py` with thresholds searched at the rendered position (sequential also retrains its tables in memory) |
 | b | 1 region vs 25 regions at Ratio 128 | two like-for-like rows computed in `render.py` with penalty 60 (1-region tables built in memory with the `train.py` pipeline), plus the shipped 25-region model from `engine.py` |
 | c | Ratio 0 to 255 over 8 bars | `engine.py` |
 | d | Chaos 0 vs 160 at Ratio 128 | `engine.py` |
 
-The alternatives can't run in `engine.py`, which has only the shipped design, so they are not bit-identical to it; each is bisected at the rendered position to the shipped row's hits per bar per slot, as closely as the method allows (single voice falls short at position B, 16 vs 18; the target and result are listed in index.html), so the comparison is about pattern, not density.
+The alternatives can't run in `engine.py`, which has only the shipped design, so they are not bit-identical to it; each is searched exhaustively over the integer threshold levels reachable at the rendered position, picking the combination whose total percussion hits per bar match the shipped row's total as closely as the method allows, with per-slot error as a tie-break (single voice falls short at position B, 16 vs 18; the target and result are listed in index.html), so the comparison is about pattern, not density.
 Nothing the renderer builds is written to `src/` or `data/`.

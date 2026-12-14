@@ -18,9 +18,10 @@ Code paths:
   CUSTOM  alternative collision methods and the 1-region tables are not in
           the engine, so K/S/H still come from engine.Engine and the
           percussion is computed here from in-memory tables, with
-          thresholds bisected at the rendered position itself so each slot
-          plays the same hits per bar as the ENGINE penalty-60 row there
-          (single voice cannot always reach it; the shortfall is printed).
+          thresholds searched exhaustively over the integer levels reachable
+          at the rendered position, picking the combination whose total hits
+          per bar match the ENGINE penalty-60 row there (per-slot error breaks
+          ties; single voice cannot always reach it; the shortfall is printed).
 Nothing under src/ or local/descartes/data is written.
 """
 import argparse
@@ -328,7 +329,7 @@ def main():
     # (a) collisions
     RA = 255
     sec = dict(id='a', title='a. Collision methods', items=[], intro=(
-        'Same K/S/H for every method. The shipped penalty-60 row is the reference: each other method\'s thresholds are bisected at the rendered position so its percussion hits per bar match that row\'s per slot as closely as the method allows (the measured line under each example shows the target and the result). '
+        'Same K/S/H for every method. The shipped penalty-60 row is the reference: each other method\'s thresholds are searched exhaustively at the rendered position so its total percussion hits per bar match that row\'s total as closely as the method allows, with per-slot error breaking ties (the measured line under each example shows the target and the result). '
         'Single voice cannot reach the target density: it may fall short (position B: 16 vs 18 hits per bar). '
         'Rendered at Ratio %d (the maximum, ≈%d percussion hits per bar) because at Ratio 128 only about 5 hits fall in a bar and collisions barely occur. '
         'Corpus collision rate for 12-26 percussion hits per bar: 0.35-0.53 (higher with more hits).' % (RA, sum(engine.MAX_HITS))))
@@ -356,7 +357,7 @@ def main():
     RB = 128
     sec = dict(id='b', title='b. 1 region vs 25 regions', items=[], intro=(
         'The same pipeline trained with one region for the whole map vs 25 regions (one per Grids node, shipped). '
-        'The two CUSTOM rows are the like-for-like pair: penalty 60, thresholds bisected at the rendered position to the same percussion hits per bar as the shipped engine row, so only the tables differ. '
+        'The two CUSTOM rows are the like-for-like pair: penalty 60, thresholds searched at the rendered position so the total percussion hits per bar match the shipped engine row, so only the tables differ. '
         'The ENGINE row is the shipped model itself (25 regions, calibration LUT). '
         'Ratio %d, Density 128 gives only about 5 percussion hits per bar.' % RB))
     for pi, (x, y) in enumerate(POSITIONS):
@@ -441,7 +442,7 @@ def write_index(out, sections):
          'Map positions A = (16,16), B = (128,128), C = (240,240) throughout. Voices: K sine sweep, S noise + tone, H high-passed noise, '
          'P1 tuned membrane (two pitches alternating by step parity), P2 short click/clap, P3 very short high noise. '
          'No accent dynamics. <b>ENGINE</b> = tools/descartes/engine.py with the shipped tables; '
-         '<b>CUSTOM</b> = percussion computed in render.py from in-memory tables with thresholds bisected at the rendered position to the ENGINE row\'s hits per bar '
+         '<b>CUSTOM</b> = percussion computed in render.py from in-memory tables with thresholds searched at the rendered position so the total hits per bar match the ENGINE row\'s total '
          '(K/S/H still from the engine).</p>']
     for sec in sections:
         p.append('<section><h2>%s</h2><p>%s</p>' % (e(sec['title']), e(sec['intro'])))
