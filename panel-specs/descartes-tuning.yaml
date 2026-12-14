@@ -1,0 +1,58 @@
+# Descartes Tuning panel spec (vcv-panel-gen) — generates res/DescartesTuning.svg.
+# Regenerate with (see panel-specs/README.md for setup):
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/descartes-tuning.yaml --out res/DescartesTuning.svg
+#
+# Dev tool, not for release: a live tuning expander for Descartes. Scratch
+# panel like descartes.yaml: black and white, 12 HP, a plain 4 x 5 grid of
+# knobs with text labels under each. Keep every position in sync with
+# src/DescartesTuning.cpp.
+#  - Columns as Descartes: 8.745 / 23.235 / 37.725 / 52.215.
+#  - Rows from 21 to 114, 23.25 mm apart; labels (2.0) 7.5 below each control.
+#  - Rows: pair penalties (4), pair penalties (2) + SHAKER vs snare / hat,
+#    densities, K/S/H floors + amount curve, jitter + INTERPLAY + EXPORT.
+slug: DescartesTuning
+name: TUNING
+hp: 12
+
+theme:
+  background: "#000000"
+  text_color: "#ffffff"
+  title_color: "#ffffff"
+  screws: none    # the module widget draws its own ScrewBlack corners.
+
+title:
+  size: 6.0
+
+grids:
+  main:
+    cols: [8.745, 23.235, 37.725, 52.215]
+    rows: {from: 21, to: 114, count: 5, names: [pairs1, pairs2, density, floor, misc]}
+  labels:
+    cols: [8.745, 23.235, 37.725, 52.215]
+    rows: {from: 28.5, to: 121.5, count: 5, names: [pairs1, pairs2, density, floor, misc]}
+
+elements:
+  - row: {grid: main, at: pairs1}
+    place: [{name: PAIR_HI_LO_PARAM}, {name: PAIR_HI_BELL_PARAM}, {name: PAIR_HI_SHAKER_PARAM}, {name: PAIR_LO_BELL_PARAM}]
+  - row: {grid: labels, at: pairs1, size: 2.0}
+    place: [HI>LO, HI>BELL, HI>SHK, LO>BELL]
+
+  - row: {grid: main, at: pairs2}
+    place: [{name: PAIR_LO_SHAKER_PARAM}, {name: PAIR_BELL_SHAKER_PARAM}, {name: SHAKER_SNARE_PARAM}, {name: SHAKER_HAT_PARAM}]
+  - row: {grid: labels, at: pairs2, size: 2.0}
+    place: [LO>SHK, BELL>SHK, SHK V S, SHK V H]
+
+  - row: {grid: main, at: density}
+    place: [{name: DENSITY_HI_PARAM}, {name: DENSITY_LO_PARAM}, {name: DENSITY_BELL_PARAM}, {name: DENSITY_SHAKER_PARAM}]
+  - row: {grid: labels, at: density, size: 2.0}
+    place: [DENS HI, DENS LO, DENS BELL, DENS SHK]
+
+  - row: {grid: main, at: floor}
+    place: [{name: FLOOR_K_PARAM}, {name: FLOOR_S_PARAM}, {name: FLOOR_H_PARAM}, {name: AMOUNT_CURVE_PARAM, widget: RoundBlackSnapKnob}]
+  - row: {grid: labels, at: floor, size: 2.0}
+    place: [FLOOR K, FLOOR S, FLOOR H, CURVE]
+
+  - row: {grid: main, at: misc}
+    place: [{name: JITTER_PARAM}, {name: INTERPLAY_PARAM}, ~, {name: EXPORT_PARAM, widget: VCVButton}]
+  - row: {grid: labels, at: misc, size: 2.0}
+    place: [JITTER, INTERPLAY, ~, EXPORT]

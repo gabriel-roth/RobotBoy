@@ -19,7 +19,7 @@ static void check(bool ok, const char* what, int a = 0, int b = 0) {
 }
 
 static const uint8_t kTicks[3] = {6, 3, 1};
-static const uint8_t kPercBits = 0x38;
+static const uint8_t kPercBits = 0x78;
 
 static Settings caseSettings(const golden::Case& c) {
 	Settings s;
@@ -166,6 +166,142 @@ static void amountEndpoints() {
 		check(effectiveFill(f, 77, 255) == 77, "effectiveFill(f, 77, 255) == 77", f);
 }
 
+
+// Runs case n with tuning t; returns how many ticks differ from the golden
+// triggers.
+static int caseDiffs(int n, const Tuning& t) {
+	const golden::Case& c = golden::kCases[n];
+	Engine e;
+	e.setTuning(t);
+	e.seed(c.kshSeed, c.percSeed);
+	e.reset();
+	Settings s = caseSettings(c);
+	int diffs = 0;
+	for (int t2 = 0; t2 < c.nTicks; t2++) {
+		if (t2 >= c.changeTick)
+			s.ratio = c.ratio2;
+		StepOutput o = e.tick(s, c.ticksPerClock);
+		diffs += o.triggers != c.triggers[t2];
+	}
+	return diffs;
+}
+
+static int totalDiffs(const Tuning& t) {
+	int d = 0;
+	for (int n = 0; n < golden::kNumCases; n++)
+		d += caseDiffs(n, t);
+	return d;
+}
+
+// Each Tuning value moved off its default changes the output; the defaults
+// (and a reset to them) reproduce the golden vectors.
+static void tuning() {
+	const Tuning def;
+	check(totalDiffs(def) == 0, "tuning: explicit defaults match golden");
+
+	struct Edit { const char* name; void (*apply)(Tuning&); };
+	const Edit edits[] = {
+		{"pair hi>lo", [](Tuning& t) { t.pair[0][1] = 0; }},
+		{"pair hi>bell", [](Tuning& t) { t.pair[0][2] = 200; }},
+		{"pair hi>shaker", [](Tuning& t) { t.pair[0][3] = 200; }},
+		{"pair lo>bell", [](Tuning& t) { t.pair[1][2] = 200; }},
+		{"pair lo>shaker", [](Tuning& t) { t.pair[1][3] = 200; }},
+		{"pair bell>shaker", [](Tuning& t) { t.pair[2][3] = 200; }},
+		{"shaker vs snare", [](Tuning& t) { t.ksh[3][1] = 0; }},
+		{"shaker vs hat", [](Tuning& t) { t.ksh[3][2] = 0; }},
+		{"density hi", [](Tuning& t) { t.densityScale[0] = 50; }},
+		{"density lo", [](Tuning& t) { t.densityScale[1] = 200; }},
+		{"density bell", [](Tuning& t) { t.densityScale[2] = 0; }},
+		{"density shaker", [](Tuning& t) { t.densityScale[3] = 150; }},
+		{"floor k", [](Tuning& t) { t.sparseFloor[0] = 200; }},
+		{"floor s", [](Tuning& t) { t.sparseFloor[1] = 200; }},
+		{"floor h", [](Tuning& t) { t.sparseFloor[2] = 200; }},
+		{"curve 1", [](Tuning& t) { t.amountCurve = 1; }},
+		{"curve 3", [](Tuning& t) { t.amountCurve = 3; }},
+		{"jitter 0", [](Tuning& t) { t.jitterScale = 0; }},
+		{"jitter 200", [](Tuning& t) { t.jitterScale = 200; }},
+	};
+	int i = 0;
+	for (const Edit& ed : edits) {
+		Tuning t;
+		ed.apply(t);
+		int d = totalDiffs(t);
+		check(d > 0, ed.name, i++);
+		std::printf("tuning: %-16s changes %d ticks\n", ed.name, d);
+	}
+
+	// One engine, tuned then reset mid-run: after the reset it plays the
+	// golden output again (from a bar start, so the jitter draws match).
+	for (int n = 0; n < golden::kNumCases; n++) {
+		const golden::Case& c = golden::kCases[n];
+		if (c.midBar || c.ticksPerClock != 6)
+			continue;
+		Engine e;
+		Tuning t;
+		t.pair[0][1] = 0;
+		t.densityScale[3] = 200;
+		t.amountCurve = 1;
+		t.jitterScale = 0;
+		e.setTuning(t);
+		e.seed(c.kshSeed, c.percSeed);
+		e.reset();
+		Settings s = caseSettings(c);
+		for (int k = 0; k < 16; k++)
+			e.tick(s, 6);           // one tuned bar: draws advance the same way
+		e.setTuning(Tuning());
+		// The golden run's second bar starts at tick 16 with the same RNG state
+		for (int k = 16; k < c.nTicks; k++) {
+			StepOutput o = e.tick(s, 6);
+			check(o.triggers == c.triggers[k] && o.accents == c.accents[k], "tuning: reset restores", n, k);
+		}
+	}
+
+	// Formula identities at the defaults
+	for (int a = 0; a < 256; a++)
+		check(scaledAmount(a, 100) == a, "scaledAmount(a, 100) == a", a);
+	check(scaledAmount(200, 200) == 255, "scaledAmount clamps");
+	std::mt19937 rng(81);
+	std::uniform_int_distribution<int> byte(0, 255);
+	for (int n = 0; n < 20000; n++) {
+		const uint8_t fill[3] = {uint8_t(byte(rng)), uint8_t(byte(rng)), uint8_t(byte(rng))};
+		uint8_t r = byte(rng);
+		int mean = (fill[0] + fill[1] + fill[2]) / 3;
+		int room = (65025 - mean * (255 - r)) * 255 / 65025;
+		check(percAmount(r, fill, 2) == r * room * room / 65025, "percAmount curve 2 exact", n);
+		check(percAmount(r, fill, 1) == r * room / 255, "percAmount curve 1", n);
+	}
+}
+
+// INTERPLAY scales every pair penalty, clamps at 255, leaves the rest alone
+static void interplay() {
+	Tuning t;
+	t.pair[0][1] = 200;
+	t.ksh[3][1] = 90;
+	t.densityScale[2] = 150;
+	Tuning same = withInterplay(t, 100);
+	for (int j = 0; j < 4; j++)
+		for (int s = 0; s < 4; s++)
+			check(same.pair[j][s] == t.pair[j][s], "interplay 100 identity", j, s);
+	Tuning zero = withInterplay(t, 0);
+	for (int j = 0; j < 4; j++)
+		for (int s = 0; s < 4; s++)
+			check(zero.pair[j][s] == 0, "interplay 0", j, s);
+	Tuning dbl = withInterplay(t, 200);
+	check(dbl.pair[0][1] == 255, "interplay clamps 200 * 2", dbl.pair[0][1]);
+	check(dbl.pair[0][2] == 106, "interplay 53 * 2", dbl.pair[0][2]);
+	check(dbl.pair[2][3] == 14, "interplay 7 * 2", dbl.pair[2][3]);
+	Tuning half = withInterplay(t, 50);
+	check(half.pair[2][3] == 3, "interplay 7 / 2 truncates", half.pair[2][3]);
+	check(half.pair[1][2] == 3, "interplay 6 / 2", half.pair[1][2]);
+	for (const Tuning* u : {&zero, &dbl, &half}) {
+		check(u->ksh[3][1] == 90 && u->ksh[3][2] == 48, "interplay leaves K/S/H penalties");
+		check(u->densityScale[2] == 150 && u->amountCurve == 2 && u->jitterScale == 100, "interplay leaves the rest");
+	}
+	// Interplay 100 on the defaults plays the golden vectors
+	check(totalDiffs(withInterplay(Tuning(), 100)) == 0, "interplay 100 matches golden");
+	check(totalDiffs(withInterplay(Tuning(), 0)) > 0, "interplay 0 changes output");
+}
+
 int main() {
 	goldenCases();
 	ratioMidBar();
@@ -173,6 +309,8 @@ int main() {
 	oddStepsNoPercussion();
 	euclideanNoPercussion();
 	amountEndpoints();
+	tuning();
+	interplay();
 	if (failures) {
 		std::printf("test_percussion: %d failures\n", failures);
 		return 1;

@@ -27,10 +27,7 @@ namespace {
 constexpr uint8_t kNumParts = 3;
 constexpr uint8_t kPulsesPerStep = 3;  // 24 PPQN: 8 steps per quarter note
 constexpr uint8_t kStepsPerPattern = 32;
-// K/S/H fill that Ratio fades toward, and the level taken off a percussion
-// slot per lower slot already firing on the step (engine.py).
-constexpr uint8_t kSparseFloor[kNumParts] = {77, 64, 64};
-constexpr int kPercPenalty = 60;
+static_assert(kNumPercParts == kNumPercOutputs, "PercTables.cpp slots != percussion outputs");
 
 // avrlib op.h
 inline uint8_t u8Mix(uint8_t a, uint8_t b, uint8_t balance) {
@@ -115,10 +112,37 @@ uint8_t effectiveFill(uint8_t fill, uint8_t floor, uint8_t ratio) {
 	return fill + (int(floor) - int(fill)) * ratio / 255;
 }
 
-uint8_t percAmount(uint8_t ratio, const uint8_t fill[3]) {
+uint8_t percAmount(uint8_t ratio, const uint8_t fill[3], int curve) {
 	int mean = (fill[0] + fill[1] + fill[2]) / 3;
 	int room = (65025 - mean * (255 - ratio)) * 255 / 65025;  // 1 - D (1 - r), 0..255
-	return ratio * room * room / 65025;
+	if (curve < 1)
+		curve = 1;
+	if (curve > 3)
+		curve = 3;
+	// ratio * room^p / 255^p; p = 2 is engine.py's ratio * room * room / 65025
+	int64_t num = ratio, den = 1;
+	for (int k = 0; k < curve; k++) {
+		num *= room;
+		den *= 255;
+	}
+	return uint8_t(num / den);
+}
+
+Tuning withInterplay(const Tuning& t, int percent) {
+	Tuning out = t;
+	if (percent < 0)
+		percent = 0;
+	for (int j = 0; j < kNumPercOutputs; j++)
+		for (int s = 0; s < kNumPercOutputs; s++) {
+			int v = t.pair[j][s] * percent / 100;
+			out.pair[j][s] = v > 255 ? 255 : uint8_t(v);
+		}
+	return out;
+}
+
+uint8_t scaledAmount(uint8_t amount, int scale) {
+	int a = amount * scale / 100;
+	return a > 255 ? 255 : uint8_t(a);
 }
 
 int percThreshold(int slot, uint8_t fill, uint8_t amount, uint8_t x, uint8_t y) {
@@ -137,14 +161,14 @@ namespace {
 
 // Step evaluation shared by tick() and preview(): pure functions of the step,
 // the settings and the bar's random draws.
-void evalDrums(uint8_t step, const Settings& s, const uint8_t perturbation[3], StepOutput& out) {
+void evalDrums(uint8_t step, const Settings& s, const Tuning& tu, const uint8_t perturbation[3], StepOutput& out) {
 	for (uint8_t i = 0; i < kNumParts; i++) {
 		uint8_t level = readDrumMap(step, i, s.x, s.y);
 		if (level < 255 - perturbation[i])
 			level += perturbation[i];
 		else
 			level = 255;
-		uint8_t threshold = ~effectiveFill(s.fill[i], kSparseFloor[i], s.ratio);
+		uint8_t threshold = ~effectiveFill(s.fill[i], tu.sparseFloor[i], s.ratio);
 		if (level > threshold) {
 			out.triggers |= 1 << i;
 			if (level > 192)
@@ -172,27 +196,39 @@ void evalEuclidean(uint8_t step, const Settings& s, const int counters[3], StepO
 	}
 }
 
-void evalPercussion(uint8_t step, const Settings& s, const int8_t jitter[3][16], StepOutput& out) {
+void evalPercussion(uint8_t step, const Settings& s, const Tuning& tu, const int8_t jitter[kNumPercOutputs][16],
+                    StepOutput& out) {
 	// Sixteenth notes only; amount 0 (always at Ratio 0) plays no percussion.
 	if (step & 1)
 		return;
-	uint8_t amount = percAmount(s.ratio, s.fill);
+	uint8_t amount = percAmount(s.ratio, s.fill, tu.amountCurve);
 	if (amount == 0)
 		return;
 
 	int fillSum = 0;
 	for (uint8_t i = 0; i < kNumParts; i++)
-		fillSum += effectiveFill(s.fill[i], kSparseFloor[i], s.ratio);
+		fillSum += effectiveFill(s.fill[i], tu.sparseFloor[i], s.ratio);
 	uint8_t fill = fillSum / 3;
 	int sixteenth = step >> 1;
-	int context = (out.triggers & 0x07) + 8 * sixteenth;
-	int firedLower = 0;
-	for (int slot = 0; slot < kNumPercParts; slot++) {
-		int level = percLevel(slot, context, s.x, s.y) + jitter[slot][sixteenth] - kPercPenalty * firedLower;
-		if (level > percThreshold(slot, fill, amount, s.x, s.y)) {
+	uint8_t ksh = out.triggers & 0x07;
+	int context = ksh + 8 * sixteenth;
+	// Evaluated in order HAND HI, HAND LO, BELL, SHAKER: each loses the pair
+	// penalty of every earlier output that fired, and its K/S/H penalties.
+	for (int slot = 0; slot < kNumPercOutputs; slot++) {
+		// An output scaled to amount 0 is silent, like the whole layer at 0
+		uint8_t a = scaledAmount(amount, tu.densityScale[slot]);
+		if (a == 0)
+			continue;
+		int penalty = 0;
+		for (int j = 0; j < slot; j++)
+			if (out.triggers & (1 << (3 + j)))
+				penalty += tu.pair[j][slot];
+		for (int p = 0; p < kNumParts; p++)
+			if (ksh & (1 << p))
+				penalty += tu.ksh[slot][p];
+		int level = percLevel(slot, context, s.x, s.y) + jitter[slot][sixteenth] - penalty;
+		if (level > percThreshold(slot, fill, a, s.x, s.y))
 			out.triggers |= 1 << (3 + slot);
-			firedLower++;
-		}
 	}
 }
 
@@ -237,8 +273,8 @@ StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
 			evaluateEuclidean(s, out);
 		} else {
 			drawBarRandomness(s);
-			evalDrums(step_, s, perturbation_, out);
-			evalPercussion(step_, s, jitter_, out);
+			evalDrums(step_, s, tuning_, perturbation_, out);
+			evalPercussion(step_, s, tuning_, jitter_, out);
 		}
 	}
 
@@ -266,8 +302,10 @@ void Engine::drawBarRandomness(const Settings& s) {
 	uint8_t randomness = s.chaos >> 2;
 	for (uint8_t i = 0; i < kNumParts; i++)
 		perturbation_[i] = u8u8MulShift8(lfsrByte(kshRng_), randomness);
-	int spread = s.chaos >> 2;
-	for (int slot = 0; slot < kNumPercParts; slot++)
+	// The jitter scale changes the spread only, never the number or order of
+	// draws (slot-major, as engine.py)
+	int spread = (s.chaos >> 2) * tuning_.jitterScale / 100;
+	for (int slot = 0; slot < kNumPercOutputs; slot++)
 		for (int k = 0; k < 16; k++)
 			jitter_[slot][k] = ((lfsrByte(percRng_) * spread) >> 8) - (spread >> 1);
 }
@@ -313,8 +351,8 @@ void Engine::preview(const Settings& s, Preview& out) const {
 			}
 			evalEuclidean(k, s, counters, o);
 		} else {
-			evalDrums(k, s, perturbation_, o);
-			evalPercussion(k, s, jitter_, o);
+			evalDrums(k, s, tuning_, perturbation_, o);
+			evalPercussion(k, s, tuning_, jitter_, o);
 		}
 		out.triggers[k] = o.triggers;
 		out.accents[k] = o.accents;

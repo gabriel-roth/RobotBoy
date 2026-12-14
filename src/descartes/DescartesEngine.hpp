@@ -33,7 +33,43 @@ struct Settings {
 	bool euclidean = false;
 };
 
-// triggers: bits 0-5 = K, S, H, P1, P2, P3. accents: bits 0-2 = K, S, H; in
+// Percussion outputs, in evaluation order (engine.py engine.FOUR slots).
+enum PercOutput { kHandHi, kHandLo, kBell, kShaker, kNumPercOutputs };
+
+// The percussion model's adjustable values (the module's Tuning menu). The
+// defaults are engine.FOUR and reproduce tools/descartes/engine.py exactly.
+struct Tuning {
+	// pair[j][s]: level taken off output s when earlier output j (j < s) fired
+	// on the step (engine.FOUR PAIR_4; the rest of the matrix is unused).
+	uint8_t pair[kNumPercOutputs][kNumPercOutputs] = {
+		{0, 162, 53, 36},
+		{0, 0, 6, 10},
+		{0, 0, 0, 7},
+		{0, 0, 0, 0},
+	};
+	// ksh[s][p]: level taken off output s when K/S/H part p fired (KSH_4).
+	uint8_t ksh[kNumPercOutputs][3] = {
+		{0, 0, 0},
+		{0, 0, 0},
+		{0, 0, 0},
+		{0, 79, 48},
+	};
+	// Per output, percent of the percussion amount it plays at (0-200; 100 =
+	// as trained).
+	uint8_t densityScale[kNumPercOutputs] = {100, 100, 100, 100};
+	// K/S/H fill that Ratio fades toward (engine.py SPARSE_FLOOR).
+	uint8_t sparseFloor[3] = {77, 64, 64};
+	// Exponent p of the amount's room term, 1-3 (2 = as trained).
+	uint8_t amountCurve = 2;
+	// Percent of the Chaos jitter spread, 0-200 (100 = as trained).
+	uint8_t jitterScale = 100;
+};
+
+// The tuning expander's INTERPLAY: `t` with every pair penalty times
+// percent / 100 (integer math), clamped to 0-255. 100 returns `t` unchanged.
+Tuning withInterplay(const Tuning& t, int percent);
+
+// triggers: bits 0-6 = K, S, H, HAND HI, HAND LO, BELL, SHAKER. accents: bits 0-2 = K, S, H; in
 // Euclidean mode these are the firmware's per-part reset bits (step 0 of each
 // part's cycle), which Grids puts on its accent outputs.
 struct StepOutput {
@@ -47,8 +83,11 @@ struct StepOutput {
 // K/S/H fill faded toward `floor` by Ratio; Ratio 0 leaves it untouched.
 uint8_t effectiveFill(uint8_t fill, uint8_t floor, uint8_t ratio);
 // Percussion amount 0..255: full at Ratio max, less room over busy fills.
-uint8_t percAmount(uint8_t ratio, const uint8_t fill[3]);
-// Threshold for percussion slot 0..2 at skeleton fill and amount, blended
+// ratio * room^curve / 255^curve; curve 2 is engine.py's perc_amount.
+uint8_t percAmount(uint8_t ratio, const uint8_t fill[3], int curve = 2);
+// An output's amount at `scale` percent: min(255, amount * scale / 100).
+uint8_t scaledAmount(uint8_t amount, int scale);
+// Threshold for percussion slot 0..3 at skeleton fill and amount, blended
 // over the four drum-map nodes around x, y like the levels.
 int percThreshold(int slot, uint8_t fill, uint8_t amount, uint8_t x, uint8_t y);
 
@@ -87,6 +126,10 @@ public:
 	// (zeros before any); Euclidean counters are projected forward from the
 	// next step and backward for earlier ones. Advances nothing.
 	void preview(const Settings& s, Preview& out) const;
+	// Takes effect at once for the levels, thresholds and fills; the jitter
+	// scale applies from the next bar's draws.
+	void setTuning(const Tuning& t) { tuning_ = t; }
+	const Tuning& tuning() const { return tuning_; }
 
 private:
 	void drawBarRandomness(const Settings& s);
@@ -99,7 +142,8 @@ private:
 	int8_t lastStep_ = -1;
 	uint8_t euclideanStep_[3] = {};
 	uint8_t perturbation_[3] = {};
-	int8_t jitter_[3][16] = {};  // percussion slot x sixteenth, drawn at step 0
+	int8_t jitter_[kNumPercOutputs][16] = {};  // percussion slot x sixteenth, drawn at step 0
+	Tuning tuning_;
 };
 
 }  // namespace descartes

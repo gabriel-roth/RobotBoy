@@ -2,8 +2,9 @@
 
 Writes tests/descartes/golden_vectors.hpp: drum-mode cases run through
 engine.Engine.tick_clock (firmware pulse counter, per-tick random update,
-separate percussion LFSR). Tables come from local/descartes/data/tables.npz and
-must equal the committed src/descartes/PercTables.cpp; a mismatch aborts.
+separate percussion LFSR) with config=engine.FOUR, the shipped four-output
+model, and the default tuning. Tables come from local/descartes/data/tables4.npz
+and must equal the committed src/descartes/PercTables.cpp; a mismatch aborts.
 
     python golden.py [tables.npz]
 """
@@ -18,10 +19,11 @@ import engine
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 ROOT = os.path.join(HERE, '..', '..')
-DEFAULT_NPZ = os.path.expanduser('~/Dev/RobotBoy/local/descartes/data/tables.npz')
+DEFAULT_NPZ = os.path.expanduser('~/Dev/RobotBoy/local/descartes/data/tables4.npz')
 PERC_CPP = os.path.join(ROOT, 'src', 'descartes', 'PercTables.cpp')
 OUT = os.path.join(ROOT, 'tests', 'descartes', 'golden_vectors.hpp')
 
+CONFIG = engine.FOUR
 NUM_RANDOM = 300          # at 4 PPQN, 64 ticks
 NUM_FINE = 20             # each at 8 and 24 PPQN, 192 ticks
 MID_BAR_TICK = 7          # Ratio change for the mid-bar cases (Review Focus 5)
@@ -45,7 +47,7 @@ def load_tables(npz_path):
 
 
 def run_case(tables, c):
-    e = engine.Engine(*tables)
+    e = engine.Engine(*tables, config=CONFIG)
     e.seed(c['ksh_seed'], c['perc_seed'])
     e.reset()
     trig, acc, ev = [], [], []

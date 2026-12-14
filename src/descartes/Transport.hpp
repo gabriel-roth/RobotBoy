@@ -8,7 +8,7 @@
 namespace descartes {
 
 struct TransportOut {
-	uint8_t triggers;  // bits 0-5 = K, S, H, P1, P2, P3
+	uint8_t triggers;  // bits 0-6 = K, S, H, HAND HI, HAND LO, BELL, SHAKER
 	uint8_t accents;   // bits 0-2 = K, S, H accent
 };
 

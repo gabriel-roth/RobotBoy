@@ -234,9 +234,9 @@ static void mode_switch_mid_pattern_in_range() {
 				}
 				TransportOut o = t.process(true, false, false, s);
 				check(t.engine().step() < 32, "mode_switch: step in range", c, t.engine().step());
-				check(!(o.triggers & 0xC0) && !(o.accents & 0xF8), "mode_switch: output bits in range", c);
+				check(!(o.triggers & 0x80) && !(o.accents & 0xF8), "mode_switch: output bits in range", c);
 				if (s.euclidean)
-					check(!(o.triggers & 0x38), "mode_switch: no percussion in Euclidean mode", c);
+					check(!(o.triggers & 0x78), "mode_switch: no percussion in Euclidean mode", c);
 				idle(t, s, 3);
 				TransportOut f = t.process(false, true, false, s);
 				if (gate)

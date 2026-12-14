@@ -1,0 +1,41 @@
+#pragma once
+#include "plugin.hpp"
+#include "descartes/DescartesEngine.hpp"
+
+// Descartes Tuning: a dev-tool expander, not for release. Placed next to
+// Descartes (either side; Calque may sit on the other), its knobs set the
+// percussion model's Tuning live. EXPORT writes the knob values to a text file.
+
+struct DescartesTuning : Module {
+	enum ParamId {
+		PAIR_HI_LO_PARAM,
+		PAIR_HI_BELL_PARAM,
+		PAIR_HI_SHAKER_PARAM,
+		PAIR_LO_BELL_PARAM,
+		PAIR_LO_SHAKER_PARAM,
+		PAIR_BELL_SHAKER_PARAM,
+		SHAKER_SNARE_PARAM,
+		SHAKER_HAT_PARAM,
+		DENSITY_HI_PARAM,
+		DENSITY_LO_PARAM,
+		DENSITY_BELL_PARAM,
+		DENSITY_SHAKER_PARAM,
+		FLOOR_K_PARAM,
+		FLOOR_S_PARAM,
+		FLOOR_H_PARAM,
+		AMOUNT_CURVE_PARAM,
+		JITTER_PARAM,
+		INTERPLAY_PARAM,
+		EXPORT_PARAM,
+		PARAMS_LEN
+	};
+
+	DescartesTuning();
+	// The knobs as a Tuning, INTERPLAY applied. No allocation: Descartes calls
+	// it from the audio thread.
+	void readTuning(descartes::Tuning& t);
+	// The knobs as a Tuning, INTERPLAY not applied (what EXPORT writes).
+	void readKnobs(descartes::Tuning& t);
+	// EXPORT: a save dialog, then the file. UI thread only.
+	void exportTuning();
+};

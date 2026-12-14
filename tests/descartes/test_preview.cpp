@@ -37,8 +37,9 @@ static void testLastStep() {
 }
 
 // Bar-start state, then every evaluated step of the bar equals preview.
-static void testDrums(uint8_t tpc, const Settings& s, int tag) {
+static void testDrums(uint8_t tpc, const Settings& s, int tag, const Tuning& tuning = Tuning()) {
 	Engine e;
+	e.setTuning(tuning);
 	e.seed(0x1234 + tag, 0x4321 + tag);
 	// run a couple of bars first so draws are non-trivial
 	for (int i = 0; i < 40 * 32; i++) e.tick(s, tpc);
@@ -130,6 +131,28 @@ int main() {
 	for (const Settings& s : cfgs) {
 		tag++;
 		for (uint8_t tpc : {6, 3, 1}) testDrums(tpc, s, tag);
+	}
+	// Non-default tuning: preview still equals playback
+	Tuning t;
+	t.pair[0][1] = 20;
+	t.pair[2][3] = 90;
+	t.ksh[3][1] = 0;
+	t.ksh[3][2] = 120;
+	t.densityScale[0] = 160;
+	t.densityScale[2] = 40;
+	t.sparseFloor[0] = 150;
+	t.sparseFloor[2] = 10;
+	t.amountCurve = 3;
+	t.jitterScale = 180;
+	for (const Settings& s : cfgs) {
+		tag++;
+		for (uint8_t tpc : {6, 3, 1}) testDrums(tpc, s, tag, t);
+	}
+	t.amountCurve = 1;
+	t.jitterScale = 0;
+	for (const Settings& s : cfgs) {
+		tag++;
+		for (uint8_t tpc : {6, 3, 1}) testDrums(tpc, s, tag, t);
 	}
 	testEuclid(0x50, 0x68, 0x78, 1);   // lengths 11, 14, 16
 	testEuclid(0x28, 0x58, 0x98, 2);   // 6, 12, 20

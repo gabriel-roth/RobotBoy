@@ -1,10 +1,12 @@
 #include "plugin.hpp"
 #include "Calque.hpp"
+#include "DescartesTuning.hpp"
 #include "descartes/Transport.hpp"
 #include <atomic>
 
 // Descartes: a topographic drum sequencer (Grids' pattern generator, see
-// src/descartes/NOTICE.md) with three learned percussion parts behind RATIO.
+// src/descartes/NOTICE.md) with four learned percussion outputs behind RATIO (HAND HI,
+// HAND LO, BELL, SHAKER).
 // The engine and transport are Rack-free (src/descartes/); this reads the
 // knobs once per clock, detects the edges and drives the jacks and lights.
 // While a Calque shows it, it also publishes a preview of the bar with the
@@ -41,9 +43,10 @@ struct Descartes : Module, CalqueSource {
 		ACC_K_OUTPUT,
 		ACC_S_OUTPUT,
 		ACC_H_OUTPUT,
-		P1_OUTPUT,
-		P2_OUTPUT,
-		P3_OUTPUT,
+		HAND_HI_OUTPUT,
+		HAND_LO_OUTPUT,
+		BELL_OUTPUT,
+		SHAKER_OUTPUT,
 		OUTPUTS_LEN
 	};
 	enum LightId {
@@ -53,9 +56,10 @@ struct Descartes : Module, CalqueSource {
 		ACC_K_LIGHT,
 		ACC_S_LIGHT,
 		ACC_H_LIGHT,
-		P1_LIGHT,
-		P2_LIGHT,
-		P3_LIGHT,
+		HAND_HI_LIGHT,
+		HAND_LO_LIGHT,
+		BELL_LIGHT,
+		SHAKER_LIGHT,
 		LIGHTS_LEN
 	};
 
@@ -113,9 +117,10 @@ struct Descartes : Module, CalqueSource {
 		configOutput(ACC_K_OUTPUT, "K accent");
 		configOutput(ACC_S_OUTPUT, "S accent");
 		configOutput(ACC_H_OUTPUT, "H accent");
-		configOutput(P1_OUTPUT, "P1");
-		configOutput(P2_OUTPUT, "P2");
-		configOutput(P3_OUTPUT, "P3");
+		configOutput(HAND_HI_OUTPUT, "Hand hi");
+		configOutput(HAND_LO_OUTPUT, "Hand lo");
+		configOutput(BELL_OUTPUT, "Bell");
+		configOutput(SHAKER_OUTPUT, "Shaker");
 
 		lightDivider.setDivision(kLightDivision);
 		expanderDivider.setDivision(kExpanderDivision);
@@ -165,6 +170,21 @@ struct Descartes : Module, CalqueSource {
 		s.euclidean = params[MODE_PARAM].getValue() > 0.5f;
 	}
 
+	// Is a Descartes Tuning on either side, and not bypassed? Its knobs set
+	// the engine's Tuning; with none, the defaults. Read here, every
+	// kExpanderDivision samples, with no pointer kept between checks.
+	void checkTuning() {
+		DescartesTuning* t = dynamic_cast<DescartesTuning*>(rightExpander.module);
+		if (!t || t->isBypassed())
+			t = dynamic_cast<DescartesTuning*>(leftExpander.module);
+		if (t && t->isBypassed())
+			t = nullptr;
+		descartes::Tuning tuning;
+		if (t)
+			t->readTuning(tuning);
+		transport.engine().setTuning(tuning);
+	}
+
 	// Is a Calque on either side showing this module, and not bypassed? (A
 	// Calque between two Descartes shows the left one.)
 	void checkCalque() {
@@ -205,16 +225,19 @@ struct Descartes : Module, CalqueSource {
 
 		descartes::TransportOut o = transport.process(clockRise, clockFall, resetRise, settings);
 
-		if (expanderDivider.process())
+		if (expanderDivider.process()) {
 			checkCalque();
+			checkTuning();
+		}
 		if (calqueAttached && previewDivider.process())
 			publishPreview();
 
-		// Engine bits: triggers 0-5 = K, S, H, P1, P2, P3; accents 0-2 = K, S, H
+		// Engine bits: triggers 0-6 = K, S, H, HAND HI, HAND LO, BELL, SHAKER;
+		// accents 0-2 = K, S, H
 		const bool high[OUTPUTS_LEN] = {
 			bool(o.triggers & 0x01), bool(o.triggers & 0x02), bool(o.triggers & 0x04),
 			bool(o.accents & 0x01), bool(o.accents & 0x02), bool(o.accents & 0x04),
-			bool(o.triggers & 0x08), bool(o.triggers & 0x10), bool(o.triggers & 0x20),
+			bool(o.triggers & 0x08), bool(o.triggers & 0x10), bool(o.triggers & 0x20), bool(o.triggers & 0x40),
 		};
 		for (int i = 0; i < OUTPUTS_LEN; i++) {
 			outputs[i].setVoltage(high[i] ? 10.f : 0.f);
@@ -264,13 +287,14 @@ struct DescartesWidget : ModuleWidget {
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(37.725, 67.5)), module, Descartes::FILL_H_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(52.215, 67.5)), module, Descartes::CLOCK_INPUT));
 
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(8.745, 83.0)), module, Descartes::RESET_INPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(23.235, 83.0)), module, Descartes::P1_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(37.725, 83.0)), module, Descartes::P2_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(52.215, 83.0)), module, Descartes::P3_OUTPUT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(28.435, 78.8)), module, Descartes::P1_LIGHT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(42.925, 78.8)), module, Descartes::P2_LIGHT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(57.415, 78.8)), module, Descartes::P3_LIGHT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(8.745, 83.0)), module, Descartes::HAND_HI_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(23.235, 83.0)), module, Descartes::HAND_LO_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(37.725, 83.0)), module, Descartes::BELL_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(52.215, 83.0)), module, Descartes::SHAKER_OUTPUT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(13.945, 78.8)), module, Descartes::HAND_HI_LIGHT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(28.435, 78.8)), module, Descartes::HAND_LO_LIGHT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(42.925, 78.8)), module, Descartes::BELL_LIGHT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(57.415, 78.8)), module, Descartes::SHAKER_LIGHT));
 
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(8.745, 98.5)), module, Descartes::K_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(23.235, 98.5)), module, Descartes::S_OUTPUT));
@@ -278,6 +302,7 @@ struct DescartesWidget : ModuleWidget {
 		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(13.945, 94.3)), module, Descartes::K_LIGHT));
 		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(28.435, 94.3)), module, Descartes::S_LIGHT));
 		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(42.925, 94.3)), module, Descartes::H_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(52.215, 98.5)), module, Descartes::RESET_INPUT));
 
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(8.745, 114.0)), module, Descartes::ACC_K_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(23.235, 114.0)), module, Descartes::ACC_S_OUTPUT));

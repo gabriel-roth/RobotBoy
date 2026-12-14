@@ -3,9 +3,10 @@
 #include <algorithm>
 #include <cmath>
 
-// Calque: Descartes's pattern display. Six rows (K, S, H, P1, P2, P3), one
-// column per 32nd-note step of the whole bar, and the play cursor: the column
-// of the step most recently evaluated.
+// Calque: Descartes's pattern display. Seven rows (K, S, H and the four
+// percussion outputs HAND HI, HAND LO, BELL, SHAKER), one column per
+// 32nd-note step of the whole bar, and the play cursor: the column of the
+// step most recently evaluated.
 
 // Display rect (mm): the SCREEN rect in res/Calque.svg
 // (panel-specs/calque.yaml).
@@ -26,7 +27,7 @@ struct CalqueDisplay : widget::Widget {
 	CalqueSnapshot snap;
 	bool demoReady = false;
 
-	static constexpr int kRows = 6;
+	static constexpr int kRows = 7;
 	static constexpr int kSteps = 32;
 
 	void drawLayer(const DrawArgs& args, int layer) override {
@@ -85,7 +86,7 @@ struct CalqueDisplay : widget::Widget {
 		NVGcontext* vg = args.vg;
 		const float w = box.size.x, h = box.size.y;
 		const float pad = w * 0.02f;
-		const float labelW = w * 0.07f;   // row labels at the left
+		const float labelW = w * 0.1f;    // row labels at the left (up to 4 letters)
 		const float headerH = h * 0.09f;  // room for the EUCLID tag
 		const float gx = labelW, gy = headerH;
 		const float gw = w - labelW - pad, gh = h - headerH - pad;
@@ -97,10 +98,10 @@ struct CalqueDisplay : widget::Widget {
 		std::shared_ptr<window::Font> f = font();
 		if (f) {
 			nvgFontFaceId(vg, f->handle);
-			nvgFontSize(vg, std::min(rowH * 0.45f, labelW * 0.55f));
+			nvgFontSize(vg, std::min(rowH * 0.4f, labelW * 0.36f));
 			nvgFillColor(vg, nvgRGB(0xc0, 0xc0, 0xc0));
 			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-			static const char* const kNames[kRows] = {"K", "S", "H", "P1", "P2", "P3"};
+			static const char* const kNames[kRows] = {"K", "S", "H", "HI", "LO", "BELL", "SHK"};
 			for (int r = 0; r < kRows; r++)
 				nvgText(vg, labelW * 0.5f, gy + (r + 0.5f) * rowH, kNames[r], nullptr);
 			if (snap.euclidean) {

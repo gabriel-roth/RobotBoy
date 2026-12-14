@@ -38,8 +38,8 @@ void init_RobotBoy(Plugin* p) {
 	p->addModel(modelTune);
 }
 #else
-// VCV Rack build: standard single init() registering all seventeen modules
-// (Descartes and Calque are VCV-only for now).
+// VCV Rack build: standard single init() registering all eighteen modules
+// (Descartes, Calque and DescartesTuning are VCV-only for now).
 Plugin* pluginInstance;
 void init(Plugin* p) {
 	pluginInstance = p;
@@ -60,6 +60,7 @@ void init(Plugin* p) {
 	p->addModel(modelTune);
 	p->addModel(modelDescartes);
 	p->addModel(modelCalque);
+	p->addModel(modelDescartesTuning);
 }
 
 // Rack's settings.json carries the Lucarne "Make default" schemes and

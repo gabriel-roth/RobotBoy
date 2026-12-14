@@ -8,6 +8,7 @@
 #  - Columns as Tune's: 8.745 / 23.235 / 37.725 / 52.215.
 #  - Rows 15.5 mm apart from 21 to 114; labels (2.0) 7.5 below each control.
 #  - Each output's light sits up and right of its jack (+5.2, -4.2).
+#  - The four percussion outputs share one row; RESET sits beside K/S/H.
 #  - MODE (CKSS) is down = MAP (value 0), up = EUCLID.
 slug: Descartes
 name: DESCARTES
@@ -25,13 +26,13 @@ title:
 grids:
   main:
     cols: [8.745, 23.235, 37.725, 52.215]
-    rows: {from: 21, to: 114, count: 7, names: [knobs, fills, cv, fillcv, clock, outs, accs]}
+    rows: {from: 21, to: 114, count: 7, names: [knobs, fills, cv, fillcv, perc, outs, accs]}
   labels:
     cols: [8.745, 23.235, 37.725, 52.215]
-    rows: {from: 28.5, to: 121.5, count: 7, names: [knobs, fills, cv, fillcv, clock, outs, accs]}
+    rows: {from: 28.5, to: 121.5, count: 7, names: [knobs, fills, cv, fillcv, perc, outs, accs]}
   lights:
     cols: [13.945, 28.435, 42.925, 57.415]
-    rows: {from: 16.8, to: 109.8, count: 7, names: [knobs, fills, cv, fillcv, clock, outs, accs]}
+    rows: {from: 16.8, to: 109.8, count: 7, names: [knobs, fills, cv, fillcv, perc, outs, accs]}
 
 elements:
   - row: {grid: main, at: knobs}
@@ -55,17 +56,17 @@ elements:
   - row: {grid: labels, at: fillcv, size: 2.0}
     place: [K CV, S CV, H CV, CLOCK]
 
-  - row: {grid: main, at: clock}
-    place: [{name: RESET_INPUT}, {name: P1_OUTPUT}, {name: P2_OUTPUT}, {name: P3_OUTPUT}]
-  - row: {grid: labels, at: clock, size: 2.0}
-    place: [RESET, P1, P2, P3]
-  - row: {grid: lights, at: clock, widget: SmallLight}
-    place: [~, {name: P1_LIGHT}, {name: P2_LIGHT}, {name: P3_LIGHT}]
+  - row: {grid: main, at: perc}
+    place: [{name: HAND_HI_OUTPUT}, {name: HAND_LO_OUTPUT}, {name: BELL_OUTPUT}, {name: SHAKER_OUTPUT}]
+  - row: {grid: labels, at: perc, size: 2.0}
+    place: [HAND HI, HAND LO, BELL, SHAKER]
+  - row: {grid: lights, at: perc, widget: SmallLight}
+    place: [{name: HAND_HI_LIGHT}, {name: HAND_LO_LIGHT}, {name: BELL_LIGHT}, {name: SHAKER_LIGHT}]
 
   - row: {grid: main, at: outs}
-    place: [{name: K_OUTPUT}, {name: S_OUTPUT}, {name: H_OUTPUT}]
+    place: [{name: K_OUTPUT}, {name: S_OUTPUT}, {name: H_OUTPUT}, {name: RESET_INPUT}]
   - row: {grid: labels, at: outs, size: 2.0}
-    place: [K, S, H]
+    place: [K, S, H, RESET]
   - row: {grid: lights, at: outs, widget: SmallLight}
     place: [{name: K_LIGHT}, {name: S_LIGHT}, {name: H_LIGHT}]
 

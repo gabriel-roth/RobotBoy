@@ -6,7 +6,7 @@ import unittest
 ROOT = Path(__file__).resolve().parents[1]
 
 # Modules in the VCV build that have no MetaModule port yet
-VCV_ONLY = {"Descartes", "Calque"}
+VCV_ONLY = {"Descartes", "Calque", "DescartesTuning"}
 
 
 class RobotBoyIdentityTest(unittest.TestCase):
@@ -17,7 +17,7 @@ class RobotBoyIdentityTest(unittest.TestCase):
         self.assertEqual(plugin["brand"], "Robot Boy")
         self.assertEqual(
             [module["slug"] for module in plugin["modules"]],
-            ["Loooop", "Lop", "MF20Filter", "Onbetap", "Particules", "Ondes", "Vespid", "Retours", "Lucarne", "Skylark", "Weaver", "Lyrebird", "Mockingbird", "MockingbirdChick", "Tune", "Descartes", "Calque"],
+            ["Loooop", "Lop", "MF20Filter", "Onbetap", "Particules", "Ondes", "Vespid", "Retours", "Lucarne", "Skylark", "Weaver", "Lyrebird", "Mockingbird", "MockingbirdChick", "Tune", "Descartes", "Calque", "DescartesTuning"],
         )
 
         mm = json.loads((ROOT / "metamodule/plugin-mm.json").read_text())

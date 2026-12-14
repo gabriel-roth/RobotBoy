@@ -7,7 +7,7 @@
 namespace descartes {
 
 constexpr int kNumRegions = 25;      // drum-map nodes, i * 5 + j
-constexpr int kNumPercParts = 3;
+constexpr int kNumPercParts = 4;     // HAND HI, HAND LO, BELL, SHAKER
 constexpr int kPercContexts = 128;   // ksh + 8 * sixteenth
 constexpr int kThresholdFills = 9;
 constexpr int kThresholdAmounts = 17;
