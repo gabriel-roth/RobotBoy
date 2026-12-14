@@ -106,10 +106,13 @@ def train_levels(d):
 
 
 if __name__ == '__main__':
-    args = [a for a in sys.argv[1:] if not a.startswith('--')]
-    name = sys.argv[sys.argv.index('--model') + 1] if '--model' in sys.argv else '4out'
-    if name != '3out':
-        args = [a for a in args if a != name]
+    argv = sys.argv[1:]
+    name = '4out'
+    if '--model' in argv:
+        i = argv.index('--model')
+        name = argv[i + 1]
+        del argv[i:i + 2]
+    args = [a for a in argv if not a.startswith('--')]
     config = engine.CONFIGS[name]
     d = model.load(args[0], slots=name)
     levels, probs, counts = train_levels(d)

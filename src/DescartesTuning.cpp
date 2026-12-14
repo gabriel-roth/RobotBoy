@@ -115,10 +115,13 @@ void DescartesTuning::exportTuning() {
 		osdialog_message(OSDIALOG_WARNING, OSDIALOG_OK, ("Could not write " + chosen).c_str());
 		return;
 	}
-	std::fprintf(f, "# Descartes tuning, exported %s. INTERPLAY is not included: these are\n", date);
-	std::fprintf(f, "# the knob values, before INTERPLAY scales the pair penalties.\n");
+	int interplay = clamp(int(params[INTERPLAY_PARAM].getValue() + 0.5f), 0, 200);
+	std::fprintf(f, "# Descartes tuning, exported %s. Raw knob values, then interplay.\n", date);
+	std::fprintf(f, "# Baking applies interplay to the six pair penalties (value \u00d7 interplay / 100,\n");
+	std::fprintf(f, "# clamped 0-255); nothing else is recalibrated.\n");
 	for (int i = 0; i < kNumTuningKnobs; i++)
 		std::fprintf(f, "%s: %d\n", kKnobs[i].key, int(field(t, i)));
+	std::fprintf(f, "interplay: %d\n", interplay);
 	std::fclose(f);
 }
 

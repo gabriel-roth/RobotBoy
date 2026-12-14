@@ -25,6 +25,6 @@
     { "slug": "Tune", "name": "Tune", "description": "Tuner and scope with a V/oct output and an audio thru.", "tags": ["Tuner", "Visual", "Utility"] },
     { "slug": "Descartes", "name": "Descartes", "description": "Topographic drum sequencer with four learned percussion parts.", "tags": ["Drum", "Sequencer", "Random"] },
     { "slug": "Calque", "name": "Calque", "description": "Pattern display expander for Descartes.", "tags": ["Visual", "Expander"] },
-    { "slug": "DescartesTuning", "name": "Descartes Tuning", "description": "Dev tool: live tuning for Descartes (not for release)", "tags": ["Expander", "Utility"] }
+    { "slug": "DescartesTuning", "name": "Descartes Tuning", "description": "Dev tool: live tuning for Descartes (not for release).", "tags": ["Expander", "Utility"] }
   ]
 }
