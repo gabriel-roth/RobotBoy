@@ -75,6 +75,7 @@ Results and the decisions they led to are in the design spec's research section.
 python render.py [--out DIR] [--data DIR] [--verify-only]
 ```
 
+It takes about a minute (an exhaustive threshold search at each rendered position).
 Default output `$D/report/`: WAVs (120 BPM, 44.1 kHz mono, 4 bars = 8.0 s, the Ratio sweep 8 bars = 16.0 s), a step-grid PNG for each, and `index.html` listing every example with its audio, grid, ASCII grid, measured hits per bar and exact settings.
 Each section is normalized with one gain (loudest example at -1 dBFS) so levels stay comparable within a comparison.
 It ends by checking every WAV is 16-bit mono, non-silent, never at full scale and the right length.
@@ -82,10 +83,10 @@ Map positions are A (16,16), B (128,128), C (240,240); Density 128 on all three 
 
 | Example | What it shows | Path |
 |---|---|---|
-| a | Collision methods (independent, sequential, single voice, cap 2, penalty 60) at Ratio 255, same K/S/H and same hits per bar | penalty 60 from `engine.py`; the others compute percussion in `render.py` with thresholds re-calibrated at the rendered position (sequential also retrains its tables in memory) |
-| b | 1 region vs 25 regions at Ratio 128 | both computed in `render.py` with penalty 60 (1-region tables built in memory with the `train.py` pipeline) |
+| a | Collision methods (independent, sequential, single voice, cap 2, penalty 60) at Ratio 255, same K/S/H and the shipped row's hits per bar as target | penalty 60 from `engine.py`; the others compute percussion in `render.py` with thresholds bisected at the rendered position (sequential also retrains its tables in memory) |
+| b | 1 region vs 25 regions at Ratio 128 | two like-for-like rows computed in `render.py` with penalty 60 (1-region tables built in memory with the `train.py` pipeline), plus the shipped 25-region model from `engine.py` |
 | c | Ratio 0 to 255 over 8 bars | `engine.py` |
 | d | Chaos 0 vs 160 at Ratio 128 | `engine.py` |
 
-The alternatives can't run in `engine.py`, which has only the shipped design, so they are not bit-identical to it; each is calibrated to the same hits per bar so the comparison is about pattern, not density.
+The alternatives can't run in `engine.py`, which has only the shipped design, so they are not bit-identical to it; each is bisected at the rendered position to the shipped row's hits per bar per slot, as closely as the method allows (single voice falls short at position B, 16 vs 18; the target and result are listed in index.html), so the comparison is about pattern, not density.
 Nothing the renderer builds is written to `src/` or `data/`.

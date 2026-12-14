@@ -18,9 +18,9 @@ Code paths:
   CUSTOM  alternative collision methods and the 1-region tables are not in
           the engine, so K/S/H still come from engine.Engine and the
           percussion is computed here from in-memory tables, with
-          thresholds re-calibrated by bisection on the 3 x 3 patch around the
-          rendered position so every method plays the same hits per bar
-          as the final model's calibration targets (amount / 255 * MAX_HITS).
+          thresholds bisected at the rendered position itself so each slot
+          plays the same hits per bar as the ENGINE penalty-60 row there
+          (single voice cannot always reach it; the shortfall is printed).
 Nothing under src/ or local/descartes/data is written.
 """
 import argparse
@@ -169,29 +169,35 @@ def sim_bar(blend, ksh, thr, method):
     return out
 
 
-def patch_positions(x, y):
-    return [(int(np.clip(x + dx, 0, 255)), int(np.clip(y + dy, 0, 255)))
-            for dx in (-16, 0, 16) for dy in (-16, 0, 16)]
-
-
-def custom_perc(tables, x, y, ratio, method):
-    """Per-position calibrated thresholds, then one bar of K/S/H-conditioned
-    percussion at (x, y). Returns (hits (3, 16), thresholds (3,))."""
-    pos = patch_positions(x, y)
-    blend = calibrate.blended_tables(tables, pos)
-    ksh = calibrate.skeleton(pos, DENS, ratio)
-    amount = engine.perc_amount(ratio, list(DENS))
-    target = np.array(engine.MAX_HITS) * amount / 255
-    lo, hi = np.zeros(3), np.full(3, 255.0)
-    for _ in range(16):
-        mid = (lo + hi) / 2
-        hits = sim_bar(blend, ksh, np.tile(mid, (len(pos), 1)), method).sum(2).mean(0)
-        above = hits > target
-        lo = np.where(above, mid, lo); hi = np.where(above, hi, mid)
-    thr = (lo + hi) / 2
-    centre = pos.index((x, y))
-    h = sim_bar(blend[centre:centre + 1], ksh[centre:centre + 1], thr[None, :], method)[0]
-    return h, thr
+def custom_perc(tables, x, y, ratio, method, target):
+    """Thresholds chosen at (x, y) itself so the slots play `target` hits per
+    bar (3,) (the engine's hits at this position). Levels are integers, so
+    only a few thresholds per slot differ; all combinations of the levels
+    reachable at this position's contexts are tried and the one whose total is
+    closest to the target total (then per-slot error) wins.
+    Returns (hits (3, 16), thresholds (3,))."""
+    blend = calibrate.blended_tables(tables, [(x, y)])
+    ksh = calibrate.skeleton([(x, y)], DENS, ratio)[0]
+    target = np.asarray(target, float)
+    cands = []
+    for s in range(3):
+        nlow = 2 ** s if method == 'sequential' else 1
+        ctx = np.array([ksh[k] + 8 * k + 128 * low for k in range(16) for low in range(nlow)])
+        base = blend[0, s, ctx]
+        vals = {v - engine.PERC_PENALTY * j for v in base for j in range(s + 1)} if method == 'penalty' else set(base)
+        if method in ('single', 'cap2'):
+            vals |= {v - w for v in base for w in set(blend[0, :, ctx].ravel())}
+        cands.append(np.array(sorted(vals), float) - 0.5)
+    grids = np.meshgrid(*cands, indexing='ij')
+    thr = np.stack([g.ravel() for g in grids], 1)               # (P, 3)
+    P = len(thr)
+    hits = np.concatenate([sim_bar(np.repeat(blend, len(c), 0), np.repeat(ksh[None, :], len(c), 0), c, method)
+                           for c in np.array_split(thr, max(1, P // 20000))])
+    tot = hits.sum((1, 2))
+    per = hits.sum(2)
+    err = np.abs(tot - target.sum()) * 1000 + np.abs(per - target).sum(1)
+    i = int(err.argmin())
+    return hits[i], thr[i]
 
 
 def ksh_trig(tables, thresholds, x, y, ratio, nbars):
@@ -199,10 +205,10 @@ def ksh_trig(tables, thresholds, x, y, ratio, nbars):
     return engine_run(tables, thresholds, x, y, 0, [ratio] * nbars)[:3]
 
 
-def custom_run(tables, thresholds, x, y, ratio, method, nbars, perc_tables=None):
+def custom_run(tables, thresholds, x, y, ratio, method, nbars, target, perc_tables=None):
     t = np.zeros((6, 16 * nbars), bool)
     t[:3] = ksh_trig(tables, thresholds, x, y, ratio, nbars)
-    h, thr = custom_perc(perc_tables if perc_tables is not None else tables, x, y, ratio, method)
+    h, thr = custom_perc(perc_tables if perc_tables is not None else tables, x, y, ratio, method, target)
     t[3:] = np.tile(h, nbars)
     return t, thr
 
@@ -313,13 +319,17 @@ def main():
 
     sections = []     # (title, intro, [items]); item = dict(name, trig, settings, note)
 
-    def add(sec, name, trig, settings, note=''):
-        sec['items'].append(dict(name=name, trig=trig, settings=settings, note=note))
+    def add(sec, name, trig, settings, note='', target=None):
+        sec['items'].append(dict(name=name, trig=trig, settings=settings, note=note, target=target))
+
+    def perc_per_bar(trig):
+        return trig[3:].reshape(3, -1, 16).sum(2).mean(1)
 
     # (a) collisions
     RA = 255
     sec = dict(id='a', title='a. Collision methods', items=[], intro=(
-        'Same K/S/H and the same hits per bar for every method (thresholds re-calibrated per method at each position, so only the collision rule differs). '
+        'Same K/S/H for every method. The shipped penalty-60 row is the reference: each other method\'s thresholds are bisected at the rendered position so its percussion hits per bar match that row\'s per slot as closely as the method allows (the measured line under each example shows the target and the result). '
+        'Single voice cannot reach the target density: it may fall short (position B: 16 vs 18 hits per bar). '
         'Rendered at Ratio %d (the maximum, ≈%d percussion hits per bar) because at Ratio 128 only about 5 hits fall in a bar and collisions barely occur. '
         'Corpus collision rate for 12-26 percussion hits per bar: 0.35-0.53 (higher with more hits).' % (RA, sum(engine.MAX_HITS))))
     methods = [
@@ -330,29 +340,36 @@ def main():
         ('penalty', 'penalty 60 (shipped)', 'ENGINE path, final tables and shipped calibration LUT; level − 60 per lower slot already firing'),
     ]
     for pi, (x, y) in enumerate(POSITIONS):
+        ref = engine_run(tables, thresholds, x, y, 0, [RA] * 4)
         for key, label, note in methods:
             settings = 'map (%d,%d), Ratio %d, Density 128/128/128, Chaos 0, collision: %s' % (x, y, RA, label)
             if key == 'penalty':
-                trig = engine_run(tables, thresholds, x, y, 0, [RA] * 4)
+                trig = ref
             else:
-                trig, _ = custom_run(tables, thresholds, x, y, RA, key, 4,
+                trig, _ = custom_run(tables, thresholds, x, y, RA, key, 4, perc_per_bar(ref),
                                      perc_tables=tab_seq if key == 'sequential' else tables)
-            add(sec, 'a_%s_%s' % (key, 'ABC'[pi]), trig, settings, note + '. Position ' + POS_NAMES[pi])
+            add(sec, 'a_%s_%s' % (key, 'ABC'[pi]), trig, settings, note + '. Position ' + POS_NAMES[pi],
+                target=perc_per_bar(ref).sum())
     sections.append(sec)
 
     # (b) regions
     RB = 128
     sec = dict(id='b', title='b. 1 region vs 25 regions', items=[], intro=(
         'The same pipeline trained with one region for the whole map vs 25 regions (one per Grids node, shipped). '
-        'Both rows are CUSTOM (penalty 60, thresholds re-calibrated at the rendered position) so they play the same number of hits; '
-        'the 25-region table is also the shipped one in the engine (see the ENGINE penalty rows in section a and the sweeps in c). '
+        'The two CUSTOM rows are the like-for-like pair: penalty 60, thresholds bisected at the rendered position to the same percussion hits per bar as the shipped engine row, so only the tables differ. '
+        'The ENGINE row is the shipped model itself (25 regions, calibration LUT). '
         'Ratio %d, Density 128 gives only about 5 percussion hits per bar.' % RB))
     for pi, (x, y) in enumerate(POSITIONS):
+        ref = engine_run(tables, thresholds, x, y, 0, [RB] * 4)
+        tot = perc_per_bar(ref).sum()
         for key, label, tab in (('r1', '1 region', tab_one), ('r25', '25 regions', tables)):
             settings = 'map (%d,%d), Ratio %d, Density 128/128/128, Chaos 0, %s, collision penalty 60' % (x, y, RB, label)
-            trig, _ = custom_run(tables, thresholds, x, y, RB, 'penalty', 4, perc_tables=tab)
+            trig, _ = custom_run(tables, thresholds, x, y, RB, 'penalty', 4, perc_per_bar(ref), perc_tables=tab)
             add(sec, 'b_%s_%s' % (key, 'ABC'[pi]), trig, settings,
-                'CUSTOM path, ' + label + '. Position ' + POS_NAMES[pi])
+                'CUSTOM path, ' + label + '. Position ' + POS_NAMES[pi], target=tot)
+        add(sec, 'b_engine_%s' % 'ABC'[pi], ref,
+            'map (%d,%d), Ratio %d, Density 128/128/128, Chaos 0, 25 regions (shipped engine), collision penalty 60' % (x, y, RB),
+            'ENGINE path, shipped model. Position ' + POS_NAMES[pi], target=tot)
     sections.append(sec)
 
     # (c) ratio sweep
@@ -424,16 +441,18 @@ def write_index(out, sections):
          'Map positions A = (16,16), B = (128,128), C = (240,240) throughout. Voices: K sine sweep, S noise + tone, H high-passed noise, '
          'P1 tuned membrane (two pitches alternating by step parity), P2 short click/clap, P3 very short high noise. '
          'No accent dynamics. <b>ENGINE</b> = tools/descartes/engine.py with the shipped tables; '
-         '<b>CUSTOM</b> = percussion computed in render.py from in-memory tables with thresholds re-calibrated at the rendered position '
+         '<b>CUSTOM</b> = percussion computed in render.py from in-memory tables with thresholds bisected at the rendered position to the ENGINE row\'s hits per bar '
          '(K/S/H still from the engine).</p>']
     for sec in sections:
         p.append('<section><h2>%s</h2><p>%s</p>' % (e(sec['title']), e(sec['intro'])))
         for it in sec['items']:
             s = it['stats']
+            tgt = '' if it['target'] is None else '. Target %.1f percussion hits/bar (shipped engine row): %s by %.1f' % (
+                it['target'], 'matched' if abs(s['perc_bar'] - it['target']) <= 1 else ('short' if s['perc_bar'] < it['target'] else 'over'), abs(s['perc_bar'] - it['target']))
             p.append('<h3>%s</h3><p><small>%s<br>%s<br>Measured: K/S/H %.1f hits/bar, percussion %.1f hits/bar (P1 %.1f, P2 %.1f, P3 %.1f), '
-                     'steps with 2+ percussion hits: %.0f%% of non-empty steps</small></p>'
+                     'steps with 2+ percussion hits: %.0f%% of non-empty steps%s</small></p>'
                      % (e(it['name']), e(it['settings']), e(it['note']), s['ksh_bar'], s['perc_bar'],
-                        *s['slot_bar'], 100 * s['coll']))
+                        *s['slot_bar'], 100 * s['coll'], tgt))
             p.append('<audio controls preload="none" src="%s"></audio><br><img src="%s" alt="step grid">'
                      % (it['wav'], it['png']))
             p.append('<pre>%s</pre>' % e(ascii_grid(it['trig'])))
