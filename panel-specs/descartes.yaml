@@ -9,8 +9,9 @@
 # Fill plate 17-101: knobs and jacks stand on the strip's last two columns (132.225, 144.675), 2.21 from
 #   either edge, which makes it 25.685 wide. Rows 19 apart from the transport row. The readout spans the controls.
 # The rest is 121.715 wide. Transport 17-37: six units (knob + jack 10.5 apart, button + jack 8.5) in equal 3.894 gaps.
-# Pattern 39-69 and voices 71-101 share six columns of 19.953, split 3 | 3, and the same rows below the
-#   plate's top: label 5.2, knob 11.9, CV 22.9. That leaves 3.1 above the labels and below the jacks.
+# Pattern and voices 39-101: two plates, Grids' and the percussion's, each three of the six columns of 19.953,
+#   with the voices on a gray rectangle across both (70.5-99.4). Pattern label 44.2, knob 50.9, CV 61.9; the voices
+#   the same 32.0 lower.
 slug: Descartes
 name: DESCARTES
 hp: 30
@@ -29,10 +30,11 @@ grids:
 
 zones:
   - {x: 1.5, y: 17.0, w: 121.715, h: 20.0, rx: 2, fill: "#9aa883", opacity: 0.55}     # Transport
-  - {x: 1.5, y: 39.0, w: 59.858, h: 30.0, rx: 2, fill: "#b98f6a", opacity: 0.55}     # X / Y / CHAOS
-  - {x: 63.358, y: 39.0, w: 59.858, h: 30.0, rx: 2, fill: "#928652", opacity: 1.0}    # RATIO / INTERPLAY / VARY
-  - {x: 1.5, y: 71.0, w: 59.858, h: 30.0, rx: 2, fill: "#7f9fb3", opacity: 0.55}     # KICK / SNARE / HAT
-  - {x: 63.358, y: 71.0, w: 59.858, h: 30.0, rx: 2, fill: "#713957", opacity: 0.65}   # HAND / BELL / SHAKER
+  # One plate per family, full height (39-101). The gray rectangle lies over both and holds the six voices: panel color,
+  #   square corners, 1.6 of plate showing at the left, right and bottom.
+  - {x: 1.5, y: 39.0, w: 59.858, h: 62.0, rx: 2, fill: "#64879d", opacity: 1.0}       # Grids: X / Y / CHAOS over KICK / SNARE / HAT
+  - {x: 63.358, y: 39.0, w: 59.858, h: 62.0, rx: 2, fill: "#a08445", opacity: 1.0}    # Percussion: RATIO / INTERPLAY / VARY over HAND / BELL / SHAKER
+  - {x: 3.1, y: 70.5, w: 118.516, h: 28.9, rx: 0, fill: "#3d3d3d", opacity: 1.0}      # Voices
   - {x: 125.215, y: 17.0, w: 25.685, h: 84.0, rx: 2, fill: "#b0503f", opacity: 0.6}   # Fills
   - {x: 1.5, y: 103.0, w: 149.4, h: 20.0, rx: 2, fill: "#9a9a9a", opacity: 0.55}     # Outputs
   # Lines joining paired outputs, center to center (the jacks cover the ends)
