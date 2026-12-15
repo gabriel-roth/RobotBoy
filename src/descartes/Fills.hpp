@@ -38,6 +38,34 @@ struct FillPattern {
 	uint8_t accents[kUnitsPerBar] = {};
 };
 
+// The fills FREEZE holds: the main one's, and each channel's own part of the
+// one it was frozen in. Saved with the patch.
+struct FrozenFills {
+	int start = -1;   // unit; -1 = none
+	int kind = 0;
+	FillPattern fill;
+	int channelStart[kNumChannels] = {-1, -1, -1, -1, -1, -1, -1};
+	FillPattern channels;
+};
+
+// This bar with its fill
+struct FillView {
+	int start = -1;      // `bar` is what plays from this unit on; -1 = no fill
+	int fillStart = -1;  // the fill's own; -1 = only frozen channels have one
+	int kind = -1;
+	FillPattern bar;
+};
+
+// One sample's inputs
+struct TransportIn {
+	bool clockRise = false, clockFall = false;
+	bool resetRise = false;
+	bool clockPatched = true;  // false: the internal clock runs
+	bool run = true;           // false: no clock, internal or external, steps
+	float bpm = 120.f;         // internal clock
+	float swing = 0.f;         // 0-1
+};
+
 // The bar as played without a fill. `sixteenths`: the clock never reaches the
 // odd 32nds (4 PPQN), so leave them out.
 void fillSource(const Preview& bar, bool sixteenths, FillPattern& out);

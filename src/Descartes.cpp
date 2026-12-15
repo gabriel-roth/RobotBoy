@@ -18,6 +18,7 @@ struct FreezeSave {
 	bool frozen = false;
 	descartes::FrozenState state;
 	descartes::HeldChannel channels[descartes::kNumChannels];
+	descartes::FrozenFills fills;
 };
 
 struct Descartes : Module, ComteSource, MenuUndoFilter {
@@ -173,7 +174,8 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 	std::atomic<bool> euclidean{false};
 	std::atomic<bool> freezeTriggers{false};  // FREEZE input: triggers, not gates
 	Published<FreezeSave> freezeSave;
-	uint32_t savedFreezeVersion = 0xFFFFFFFFu;  // the engine's, last published
+	// The engine's and the transport's, last published
+	uint32_t savedFreezeVersion = 0xFFFFFFFFu, savedFillsVersion = 0xFFFFFFFFu;
 
 	Descartes() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -285,6 +287,25 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 			json_object_set_new(rootJ, "frozenChannels", channelsJ);
 		else
 			json_decref(channelsJ);
+		// The fills they hold
+		if (f.fills.start >= 0) {
+			json_t* fillJ = patternToJson(f.fills.fill);
+			json_object_set_new(fillJ, "start", json_integer(f.fills.start));
+			json_object_set_new(fillJ, "kind", json_integer(f.fills.kind));
+			json_object_set_new(rootJ, "frozenFill", fillJ);
+		}
+		bool parts = false;
+		json_t* startsJ = json_array();
+		for (int start : f.fills.channelStart) {
+			json_array_append_new(startsJ, json_integer(start));
+			parts |= start >= 0;
+		}
+		if (parts) {
+			json_t* partsJ = patternToJson(f.fills.channels);
+			json_object_set(partsJ, "starts", startsJ);
+			json_object_set_new(rootJ, "frozenChannelFills", partsJ);
+		}
+		json_decref(startsJ);
 		return rootJ;
 	}
 
@@ -296,6 +317,8 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 			return;
 		json_object_del(dataJ, "frozen");
 		json_object_del(dataJ, "frozenChannels");
+		json_object_del(dataJ, "frozenFill");
+		json_object_del(dataJ, "frozenChannelFills");
 		json_object_set_new(dataJ, "keepFreeze", json_true());
 	}
 
@@ -303,14 +326,16 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 	// thread, or dataFromJson (exclusive).
 	void publishFreeze() {
 		const descartes::Engine& e = transport.engine();
-		if (e.freezeVersion() == savedFreezeVersion)
+		if (e.freezeVersion() == savedFreezeVersion && transport.frozenFillsVersion() == savedFillsVersion)
 			return;
 		savedFreezeVersion = e.freezeVersion();
+		savedFillsVersion = transport.frozenFillsVersion();
 		freezeSave.begin();
 		freezeSave.data.frozen = e.frozen();
 		freezeSave.data.state = e.frozenState();
 		for (int c = 0; c < descartes::kNumChannels; c++)
 			freezeSave.data.channels[c] = e.heldChannel(c);
+		freezeSave.data.fills = transport.frozenFills();
 		freezeSave.end();
 	}
 
@@ -349,6 +374,30 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 			jit[i] = uint8_t(f.euclideanDraws[i / 16][i % 16] + 128);
 		json_object_set_new(j, "euclideanDraws", bytes(jit, kNumPercOutputs * 16));
 		return j;
+	}
+
+	// The units with hits: [unit, triggers, accents]
+	static json_t* patternToJson(const descartes::FillPattern& p) {
+		json_t* hitsJ = json_array();
+		for (int u = 0; u < descartes::kUnitsPerBar; u++)
+			if (p.triggers[u] || p.accents[u]) {
+				const uint8_t hit[3] = {uint8_t(u), p.triggers[u], p.accents[u]};
+				json_array_append_new(hitsJ, bytes(hit, 3));
+			}
+		json_t* j = json_object();
+		json_object_set_new(j, "hits", hitsJ);
+		return j;
+	}
+	static void patternFromJson(json_t* j, descartes::FillPattern& p) {
+		json_t* hitsJ = json_object_get(j, "hits");
+		for (size_t i = 0; i < json_array_size(hitsJ); i++) {
+			uint8_t hit[3] = {255, 0, 0};
+			readBytes(json_array_get(hitsJ, i), hit, 3);
+			if (hit[0] < descartes::kUnitsPerBar) {
+				p.triggers[hit[0]] = hit[1] & 0x7F;
+				p.accents[hit[0]] = hit[2] & 0x07;
+			}
+		}
 	}
 
 	// A held channel: its steps as bit masks, step 0 the lowest bit
@@ -452,6 +501,21 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 			json_t* j = json_object_get(channelsJ, std::to_string(c).c_str());
 			e.restoreChannel(c, json_is_object(j) ? channelFromJson(j) : descartes::HeldChannel());
 		}
+		descartes::FrozenFills fills;
+		if (json_t* fillJ = json_object_get(rootJ, "frozenFill")) {
+			json_t* startJ = json_object_get(fillJ, "start");
+			fills.start = startJ ? (int) json_integer_value(startJ) : -1;
+			fills.kind = json_integer_value(json_object_get(fillJ, "kind"));
+			patternFromJson(fillJ, fills.fill);
+		}
+		if (json_t* partsJ = json_object_get(rootJ, "frozenChannelFills")) {
+			json_t* startsJ = json_object_get(partsJ, "starts");
+			for (int c = 0; c < descartes::kNumChannels; c++)
+				if (json_t* startJ = json_array_get(startsJ, c))
+					fills.channelStart[c] = json_integer_value(startJ);
+			patternFromJson(partsJ, fills.channels);
+		}
+		transport.restoreFills(fills);
 		comteWait = kComteWait;
 		publishFreeze();
 	}
@@ -596,8 +660,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		p.channelsHeld = e.heldChannels();
 		p.played = e.played();
 		p.playedMask = e.playedMask();
-		p.fillStart = transport.fillView(liveSettings, p.preview, p.fill);
-		p.fillKind = transport.fillKind();
+		transport.fillView(liveSettings, p.preview, p.fill);
 		snapshot.begin();
 		snapshot.data = p;
 		snapshot.end();

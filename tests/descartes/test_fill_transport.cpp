@@ -208,14 +208,151 @@ static void freezes() {
 	r.t.engine().pressFreeze(r.s);
 	r.run(2 * 96000);
 	check(r.fillUp.size() == 1, "unfrozen: plays");
-	Rig m;
-	m.fill(kFillCut + 1, 2, 0);
-	m.t.queueFill();
-	m.run(60000);
-	check(m.t.fillPlaying(), "freeze during: precondition");
-	m.t.engine().pressFreeze(m.s);
-	m.run(1100);
-	check(!m.t.fillPlaying() && !m.last.fill, "freeze during: stops");
+}
+
+// FREEZE during a fill repeats the bar with the fill in it, until unfrozen
+static void freeze_holds_the_fill() {
+	for (int clock = -1; clock < 3; clock++)
+		for (int gates = 0; gates < 2; gates++)
+			for (int beats : {1, 2, 4}) {
+				Rig r(clock, gates);
+				r.s.chaos = 200;
+				r.fill(kFillRatchet + 1, beats, 0);
+				// From the second bar: the first clock has no known period
+				r.run(1);
+				if (beats == 4)
+					r.run(95000);
+				else
+					r.run(96000);
+				r.t.queueFill();
+				r.run(2 * 96000 - 11300 - r.now);
+				check(r.t.fillPlaying(), "freeze holds: precondition", clock);
+				r.t.engine().pressFreeze(r.s);
+				// Knobs and fill controls no longer matter
+				r.s.x = 200;
+				r.fill(kFillCut + 1, 3, 2);
+				r.run(11300 + 3 * 96000);
+				for (int bar = 2; bar < 5; bar++)
+					check(same(r.bar(96000), r.bar(bar * 96000)), "freeze holds: every bar", clock, beats, bar);
+				check(r.fillUp.size() == 4, "freeze holds: the output too", clock, beats, int(r.fillUp.size()));
+				Preview p;
+				FillView v;
+				r.t.engine().preview(r.s, p);
+				r.t.fillView(r.s, p, v);
+				check(v.fillStart == kUnitsPerBar - beats * 48 && v.kind == kFillRatchet, "freeze holds: view", clock, beats);
+				check(same(v.bar, r.bar(96000), v.start), "freeze holds: view hits", clock, beats);
+				// Unfreezing waits for the bar line, and takes the fill with it
+				r.fill(0, 2, 0);
+				r.run(100);
+				r.t.engine().pressFreeze(r.s);
+				const size_t fills = r.fillUp.size();
+				r.run(96000 * 3);
+				check(r.fillUp.size() == fills + (beats < 4), "unfreeze: last time", clock, beats, int(r.fillUp.size()));
+				check(!same(r.bar(96000), r.bar(6 * 96000)), "unfreeze: live", clock, beats);
+			}
+	// Not waiting for the bar: it stops at once
+	Rig r;
+	r.fill(kFillBuild + 1, 4, 0);
+	r.t.engine().setWaitForBar(false);
+	r.t.queueFill();
+	r.run(50000);
+	r.t.engine().pressFreeze(r.s);
+	r.run(1000);
+	r.t.engine().pressFreeze(r.s);
+	r.run(100);
+	check(!r.t.fillPlaying() && !r.last.fill, "unfreeze now");
+	r.run(96000 * 2);
+	check(r.fillUp.size() == 1, "unfreeze now: gone");
+	// Reset restarts the frozen bar
+	Rig q;
+	q.fill(kFillRoll + 1, 2, 0);
+	q.t.queueFill();
+	q.run(60000);
+	q.t.engine().pressFreeze(q.s);
+	q.in.resetRise = true;
+	const int at = q.now;
+	q.run(96000 - 10);
+	check(same(q.bar(at), expected(q.s, kFillRoll, 2, false)), "frozen fill: after reset");
+}
+
+// A channel frozen during a fill keeps its own fill hits, the others go on
+static void channel_freeze_holds_its_part() {
+	for (int clock = -1; clock < 3; clock++)
+		for (int gates = 0; gates < 2; gates++)
+			for (int euclidean = 0; euclidean < 2; euclidean++) {
+				Rig r(clock, gates), plain(clock, gates);
+				for (Rig* g : {&r, &plain}) {
+					// Sixteen steps each, so a held loop stays on the bar
+					g->s.euclidean = euclidean;
+					if (euclidean)
+						g->s.x = g->s.y = g->s.chaos = 15 << 3;
+					g->fill(kFillRatchet + 1, 2, 0);
+					g->t.queueFill();
+					g->run(60100);
+				}
+				r.t.engine().setChannelFreeze(2, true, r.s);
+				r.run(3 * 96000 - 60100);
+				plain.run(3 * 96000 - 60100);
+				const int id = clock * 10 + gates;
+				for (int bar = 1; bar < 3; bar++) {
+					check(same(r.bar(0), r.bar(bar * 96000), 0, kUnitsPerBar, 4), "held part repeats", id, euclidean, bar);
+					check(same(plain.bar(bar * 96000), r.bar(bar * 96000), 0, kUnitsPerBar, 3), "the others are live", id, euclidean, bar);
+				}
+				check(!same(plain.bar(96000), r.bar(96000), 0, kUnitsPerBar, 4), "held part has the fill", id, euclidean);
+				check(r.fillUp.size() == 1, "no fill output for a held part", id, euclidean);
+				if (gates) {
+					// The other channels' gates are as long as ever
+					std::vector<int> a, b;
+					for (const Hit& h : r.falls)
+						if (h.channel == 0 && h.at > 97000)
+							a.push_back(h.at);
+					for (const Hit& h : plain.falls)
+						if (h.channel == 0 && h.at > 97000)
+							b.push_back(h.at);
+					bool ok = a.size() == b.size();
+					for (size_t i = 0; ok && i < a.size(); i++)
+						ok = near(a[i], b[i], 3);
+					check(ok, "gate lengths", id, euclidean);
+				}
+				Preview p;
+				FillView v;
+				r.t.engine().preview(r.s, p);
+				r.t.fillView(r.s, p, v);
+				check(v.start == 96 && v.kind < 0 && v.fillStart < 0, "held part: view", id, v.start, v.kind);
+				check(same(v.bar, r.bar(0), 96, kUnitsPerBar, 4), "held part: view hits", id);
+				r.t.engine().setChannelFreeze(2, false, r.s);
+				r.run(2 * 96000);
+				plain.run(2 * 96000);
+				check(same(plain.bar(4 * 96000), r.bar(4 * 96000)), "released: live", id, euclidean);
+			}
+}
+
+// Saved and reloaded, a frozen fill plays on from the start of the bar
+static void frozen_fills_reload() {
+	Rig a;
+	a.fill(kFillRush + 1, 2, 0);
+	a.t.queueFill();
+	a.run(60000);
+	a.t.engine().setChannelFreeze(2, true, a.s);
+	a.t.engine().pressFreeze(a.s);
+	a.run(36000 + 96000);
+	Rig b;
+	b.t.engine().restoreFrozen(a.t.engine().frozenState());
+	for (int c = 0; c < kNumChannels; c++)
+		b.t.engine().restoreChannel(c, a.t.engine().heldChannel(c));
+	b.t.restoreFills(a.t.frozenFills());
+	b.run(96000);
+	check(same(a.bar(96000), b.bar(0)), "reload: the same bar");
+	check(b.fillUp.size() == 1, "reload: the output");
+	// Loading a patch over a playing fill: nothing is held by accident
+	Rig c;
+	c.fill(kFillBuild + 1, 4, 0);
+	c.t.queueFill();
+	c.run(1000);
+	c.t.engine().restoreFrozen(a.t.engine().frozenState());
+	c.t.restoreFills(FrozenFills());
+	c.run(96000 * 2);
+	check(c.fillUp.size() == 1, "reload over a fill");
 }
 
 // Chaos and VARY draw at random: a fill must not shift the draws
@@ -317,16 +454,19 @@ static void view_matches() {
 		r.run(96000 + 5000);
 		r.t.engine().setChannelFreeze(2, true, r.s);
 		Preview p;
-		FillPattern before, during;
+		FillView before, during;
 		r.t.engine().preview(r.s, p);
-		check(r.t.fillView(r.s, p, before) == 48, "view: before", kind);
+		r.t.fillView(r.s, p, before);
+		check(before.start == 48 && before.fillStart == 48 && before.kind == kind, "view: before", kind);
 		r.run(50000);
 		r.t.engine().preview(r.s, p);
-		check(r.t.fillView(r.s, p, during) == 48, "view: during", kind);
+		r.t.fillView(r.s, p, during);
+		check(during.start == 48, "view: during", kind);
 		r.run(96000);
-		check(same(before, r.bar(96000)) && same(during, before), "view: as played", kind);
+		check(same(before.bar, r.bar(96000)) && same(during.bar, before.bar), "view: as played", kind);
 		r.t.engine().preview(r.s, p);
-		check(r.t.fillView(r.s, p, during) == -1, "view: none in this bar", kind);
+		r.t.fillView(r.s, p, during);
+		check(during.start == -1, "view: none in this bar", kind);
 	}
 }
 
@@ -336,6 +476,9 @@ int main() {
 	queue_and_cancel();
 	back_to_back();
 	freezes();
+	freeze_holds_the_fill();
+	channel_freeze_holds_its_part();
+	frozen_fills_reload();
 	leaves_the_rest_alone();
 	silent_channels_stay_silent();
 	random_never_repeats();

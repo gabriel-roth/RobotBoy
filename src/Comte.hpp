@@ -21,11 +21,7 @@ struct ComteSnapshot {
 	// once step k has played
 	descartes::Preview played = {};
 	uint32_t playedMask = 0;
-	// This bar's fill, playing or on its way: the whole bar with it, from its
-	// first unit on (-1: none), and its FillKind
-	int fillStart = -1;
-	int fillKind = 0;
-	descartes::FillPattern fill = {};
+	descartes::FillView fill;   // this bar's fill, playing or on its way
 };
 
 // The side of Descartes that Comte reads. A separate base, so Comte needn't

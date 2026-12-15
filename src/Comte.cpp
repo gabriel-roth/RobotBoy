@@ -227,8 +227,8 @@ struct ComteDisplay : widget::Widget {
 				tag("EUCLID", 6, colors.text);
 			if (snap.frozen)
 				tag("FROZEN", 6, colors.row[3]);
-			if (snap.fillStart >= 0) {
-				const std::string name = string::uppercase(descartes::kFillNames[snap.fillKind]);
+			if (snap.fill.kind >= 0) {
+				const std::string name = string::uppercase(descartes::kFillNames[snap.fill.kind]);
 				tag(name.c_str(), name.size(), colors.row[1]);
 			}
 		}
@@ -237,10 +237,10 @@ struct ComteDisplay : widget::Widget {
 		nvgIntersectScissor(vg, gx, gy, gw, gh);
 
 		// A fill in this bar: its stretch lighter
-		const int fillStep = snap.fillStart >= 0 ? snap.fillStart / descartes::kUnitsPerStep : kSteps;
-		if (fillStep < kSteps) {
+		if (snap.fill.fillStart >= 0) {
+			const float x = xOf(snap.fill.fillStart / descartes::kUnitsPerStep);
 			nvgBeginPath(vg);
-			nvgRect(vg, xOf(fillStep), gy, gx + gw - xOf(fillStep), gh);
+			nvgRect(vg, x, gy, gx + gw - x, gh);
 			nvgFillColor(vg, rgb(colors.hi, 0.06f));
 			nvgFill(vg);
 		}
@@ -288,6 +288,8 @@ struct ComteDisplay : widget::Widget {
 			nvgFillPaint(vg, nvgBoxGradient(vg, x, y, cw, ch, radius, g, rgb(c, alpha), rgb(c, 0.f)));
 			nvgFill(vg);
 		};
+		// From here on the fill's finer pattern
+		const int fillStep = snap.fill.start >= 0 ? snap.fill.start / descartes::kUnitsPerStep : kSteps;
 		auto cell = [&](int r, float x, float y, float cw, bool accent, bool now) {
 			Rgb c = accent ? mix(colors.row[r], colors.hi, 0.45f) : colors.row[r];
 			if (now)
@@ -303,7 +305,7 @@ struct ComteDisplay : widget::Widget {
 		// next, up to a step
 		auto fillCells = [&](int r, int step, float y, bool now) {
 			using namespace descartes;
-			const FillPattern& f = snap.fill;
+			const FillPattern& f = snap.fill.bar;
 			bool any = false;
 			for (int u = step * kUnitsPerStep; u < (step + 1) * kUnitsPerStep; u++) {
 				const bool accent = f.accents[u] >> r & 1;

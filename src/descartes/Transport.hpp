@@ -23,16 +23,6 @@ struct FillSettings {
 	int type = 0;    // 0 = random, else FillKind + 1
 };
 
-// One sample's inputs
-struct TransportIn {
-	bool clockRise = false, clockFall = false;
-	bool resetRise = false;
-	bool clockPatched = true;  // false: the internal clock runs
-	bool run = true;           // false: no clock, internal or external, steps
-	float bpm = 120.f;         // internal clock
-	float swing = 0.f;         // 0-1
-};
-
 class Transport {
 public:
 	// Full swing lengthens the first sixteenth of each pair, and shortens the
@@ -73,8 +63,10 @@ public:
 	const Engine& engine() const { return engine_; }
 
 	// Fills. The engine runs on underneath, so a fill changes nothing after
-	// it. The channels held by their own FREEZE play on through one, and the
-	// main FREEZE stops it and any other: a queued one waits.
+	// it. Frozen during a fill, the bar repeats with that fill: the main
+	// FREEZE holds all of it, a channel's FREEZE that channel's hits. Frozen
+	// otherwise, a channel plays on through fills, and under the main FREEZE
+	// none starts: a queued one waits.
 	void setFill(const FillSettings& f) { fill_ = f; }
 	// Queued: plays at the end of this bar, or of the next if it is too late
 	void queueFill() { fillQueued_ = true; }
@@ -82,39 +74,69 @@ public:
 	bool fillQueued() const { return fillQueued_; }
 	bool fillPlaying() const { return fillPlaying_; }
 	// The fill playing, else the next one's FillKind
-	int fillKind() const { return fillPlaying_ ? playingKind_ : nextKind(); }
+	int fillKind() const { return fillPlaying_ || frozen_.start >= 0 ? playingKind_ : nextKind(); }
 	// Is one playing or on its way, in any bar?
-	bool fillComing() const { return fillPlaying_ || fillQueued_ || fill_.every > 0; }
+	bool fillComing() const { return fillPlaying_ || frozen_.start >= 0 || fillQueued_ || fill_.every > 0; }
 	void seedFills(uint32_t seed) {
 		rng_ = seed ? seed : 1;
 		drawKind();
 	}
 
+	const FrozenFills& frozenFills() const { return frozen_; }
+	// Changes whenever frozenFills() does
+	uint32_t frozenFillsVersion() const { return frozenVersion_; }
+	// A patch reloading, after the engine's own freezes. Bad values are dropped.
+	void restoreFills(const FrozenFills& f) {
+		auto valid = [](int start) {
+			return start >= 0 && start < kUnitsPerBar && start % kUnitsPerBeat == 0;
+		};
+		frozen_ = f;
+		wasFrozen_ = engine_.frozen();
+		wasHeld_ = engine_.heldChannels();
+		if (!wasFrozen_ || !valid(f.start) || f.kind < 0 || f.kind >= kNumFillKinds)
+			frozen_.start = -1;
+		for (int c = 0; c < kNumChannels; c++)
+			if (!(wasHeld_ >> c & 1) || !valid(f.channelStart[c]))
+				frozen_.channelStart[c] = -1;
+		fillPlaying_ = false;
+		if (frozen_.start >= 0)
+			playingKind_ = frozen_.kind;
+		frozenVersion_++;
+	}
+
 	// This bar with its fill, playing or on its way, given the engine's
-	// preview of the bar with the same settings. Returns the fill's first
-	// unit, or -1 with `out` untouched if the bar has none.
-	int fillView(const Settings& s, const Preview& bar, FillPattern& out) const {
-		int start = playingStart_;
-		if (!fillPlaying_) {
-			start = fillStart();
-			const int at = engine_.ticks() * 2;
-			// Between the last step and the bar line the engine is at 0 already
-			const bool ended = at == 0 && engine_.lastStep() > 0;
-			if (!fillDue() || engine_.frozen() || at > start || ended)
-				return -1;
-		}
-		FillPattern source;
-		fillSource(bar, false, source);
-		if (fillPlaying_)
-			out = playing_;
-		else
-			makeFill(s, bar, out);
+	// preview of the bar with the same settings
+	void fillView(const Settings& s, const Preview& bar, FillView& v) const {
+		v.start = v.fillStart = v.kind = -1;
 		const uint8_t held = engine_.heldChannels();
-		for (int u = 0; u < kUnitsPerBar; u++) {
-			out.triggers[u] = (out.triggers[u] & ~held) | (source.triggers[u] & held);
-			out.accents[u] = (out.accents[u] & ~held) | (source.accents[u] & held);
+		const int at = engine_.ticks() * 2;
+		// Between the last step and the bar line the engine is at 0 already
+		const bool ended = at == 0 && engine_.lastStep() > 0;
+		if (fillPlaying_ || frozen_.start >= 0) {
+			v.fillStart = fillPlaying_ ? playingStart_ : frozen_.start;
+			v.kind = playingKind_;
 		}
-		return start;
+		else if (fillDue() && !engine_.frozen() && at <= fillStart() && !ended) {
+			v.fillStart = fillStart();
+			v.kind = nextKind();
+		}
+		v.start = v.fillStart;
+		for (int c = 0; c < kNumChannels; c++)
+			if (frozen_.channelStart[c] >= 0 && (v.start < 0 || frozen_.channelStart[c] < v.start))
+				v.start = frozen_.channelStart[c];
+		if (v.start < 0)
+			return;
+		fillSource(bar, false, v.bar);
+		FillPattern fill;
+		if (v.fillStart >= 0 && !fillPlaying_ && frozen_.start < 0)
+			makeFill(s, bar, fill);
+		const FillPattern& f = fillPlaying_ ? playing_ : frozen_.start >= 0 ? frozen_.fill : fill;
+		for (int u = v.start; u < kUnitsPerBar; u++) {
+			const uint8_t own = frozenPart(u);
+			const uint8_t filled = v.fillStart >= 0 && u >= v.fillStart ? ~held : 0;
+			v.bar.triggers[u] = mix(u, own, filled, frozen_.channels.triggers, f.triggers, v.bar.triggers[u]);
+			v.bar.accents[u] = mix(u, own, filled, frozen_.channels.accents, f.accents, v.bar.accents[u]);
+		}
 	}
 
 	// One sample. Edges are processed reset first, so a clock arriving with
@@ -126,6 +148,7 @@ public:
 	TransportOut process(const TransportIn& in, F&& settings) {
 		if (in.clockPatched != external_)
 			setExternal(in.clockPatched);
+		followFreeze();
 		if (in.resetRise)
 			reset();
 		if (in.run != running_) {
@@ -181,9 +204,9 @@ private:
 
 	void reset() {
 		engine_.reset();
-		if (fillPlaying_ && gateMode_)
+		if (fine_ && gateMode_)
 			held_ = {0, 0};
-		fillPlaying_ = false;
+		fillPlaying_ = fine_ = false;
 		bar_ = 0;
 		// A gate whose fall was still waiting falls now
 		for (int i = 0; i < events_; i++)
@@ -208,7 +231,7 @@ private:
 		nextUnit_ = endUnit_;
 		if (external) {
 			engine_.reset();
-			fillPlaying_ = false;
+			fillPlaying_ = fine_ = false;
 			bar_ = 0;
 		}
 	}
@@ -217,21 +240,35 @@ private:
 	// (unused on the internal clock)
 	void play(const Settings& s, uint8_t ticks, float interval) {
 		const int at = engine_.ticks();
-		const bool wasPlaying = fillPlaying_;
+		const bool wasPlaying = fillPlaying_, wasFine = fine_;
 		if (at == 0) {
 			if (engine_.lastStep() >= 0)
 				bar_ = (bar_ + 1) % kBarCycle;
-			if (fillPlaying_) {
-				fillPlaying_ = false;
-				held_ = {0, 0};
-			}
+			fillPlaying_ = false;
 		}
 		const StepOutput o = engine_.tick(s, ticks);
-		if (engine_.frozen())
-			fillPlaying_ = false;
-		else if (!fillPlaying_ && at * 2 == fillStart() && fillDue())
-			startFill(s, wasPlaying);
+		followFreeze();   // the tick can release one
 		if (!fillPlaying_) {
+			if (frozen_.start >= 0) {
+				if (at * 2 == frozen_.start) {
+					playing_ = frozen_.fill;
+					playingStart_ = frozen_.start;
+					fillPlaying_ = true;
+				}
+			}
+			else if (!engine_.frozen() && at * 2 == fillStart() && fillDue())
+				startFill(s);
+			// Straight after another, its gate still has an edge
+			if (fillPlaying_)
+				fillGap_ = wasPlaying ? pulseSamples_ : 0;
+		}
+		fine_ = fillPlaying_ || frozenPart(at * 2);
+		if (fine_ != wasFine || (fine_ && at == 0)) {
+			held_ = {0, 0};
+			for (uint8_t& g : gate_)
+				g = 0;
+		}
+		if (!fine_) {
 			if (o.evaluated) {
 				held_ = {o.triggers, o.accents, engine_.lastStep() == 0};
 				pulseLeft_ = pulseSamples_;
@@ -240,15 +277,67 @@ private:
 		}
 		// A clock that came early: what is left of the last one's units is
 		// skipped, but gates still count them
-		if (wasPlaying)
+		if (wasFine && at != 0)
 			for (; nextUnit_ < endUnit_; nextUnit_++)
 				fallGates();
+		// Half a clock, or half a step on the internal one, as without a fill
+		stepGate_ = uint8_t(external_ ? ticks : kGateUnits);
 		tickUnit_ = at * 2;
 		nextUnit_ = tickUnit_ + 1;
 		endUnit_ = tickUnit_ + ticks * 2;
 		sinceTick_ = 0;
 		interval_ = interval;
 		playUnit(tickUnit_, &o);
+	}
+
+	// The engine's freezes since last time: one that came during a fill takes
+	// the fill, or the channel's part of it, along
+	void followFreeze() {
+		const bool frozen = engine_.frozen();
+		const uint8_t held = engine_.heldChannels();
+		if (frozen == wasFrozen_ && held == wasHeld_)
+			return;
+		const bool filled = fillPlaying_ || frozen_.start >= 0;
+		for (int c = 0; c < kNumChannels; c++) {
+			const uint8_t bit = 1 << c;
+			if (!((held ^ wasHeld_) & bit))
+				continue;
+			frozen_.channelStart[c] = -1;
+			if (!(held & bit) || !filled)
+				continue;
+			const FillPattern& f = fillPlaying_ ? playing_ : frozen_.fill;
+			frozen_.channelStart[c] = fillPlaying_ ? playingStart_ : frozen_.start;
+			for (int u = 0; u < kUnitsPerBar; u++) {
+				frozen_.channels.triggers[u] = (frozen_.channels.triggers[u] & ~bit) | (f.triggers[u] & bit);
+				frozen_.channels.accents[u] = (frozen_.channels.accents[u] & ~bit) | (f.accents[u] & bit);
+			}
+		}
+		if (frozen && !wasFrozen_ && fillPlaying_) {
+			frozen_.start = playingStart_;
+			frozen_.kind = playingKind_;
+			frozen_.fill = playing_;
+		}
+		if (!frozen && wasFrozen_) {
+			// Unfrozen mid-bar: live at once
+			if (frozen_.start >= 0)
+				fillPlaying_ = false;
+			frozen_.start = -1;
+		}
+		wasFrozen_ = frozen;
+		wasHeld_ = held;
+		frozenVersion_++;
+	}
+
+	// The channels playing their frozen part of a fill at unit `u`
+	uint8_t frozenPart(int u) const {
+		uint8_t m = 0;
+		for (int c = 0; c < kNumChannels; c++)
+			m |= (frozen_.channelStart[c] >= 0 && u >= frozen_.channelStart[c]) << c;
+		return m;
+	}
+	// Unit `u` from the frozen parts, the fill, and the plain pattern
+	static uint8_t mix(int u, uint8_t own, uint8_t filled, const uint8_t* parts, const uint8_t* fill, uint8_t plain) {
+		return (parts[u] & own) | (fill[u] & filled) | (plain & ~own & ~filled);
 	}
 
 	int fillStart() const { return kUnitsPerBar - fill_.beats * kUnitsPerBeat; }
@@ -284,7 +373,7 @@ private:
 		}
 	}
 
-	void startFill(const Settings& s, bool again) {
+	void startFill(const Settings& s) {
 		Preview bar;
 		engine_.preview(s, bar);
 		makeFill(s, bar, playing_);
@@ -293,40 +382,39 @@ private:
 		drawKind();
 		fillPlaying_ = true;
 		fillQueued_ = false;
-		held_ = {0, 0};
-		for (uint8_t& g : gate_)
-			g = 0;
-		// Straight after another, its gate still has an edge
-		fillGap_ = again ? pulseSamples_ : 0;
 	}
 
-	// One unit of the fill. `o`: the engine's step, when one starts on it; the
-	// held channels and the bar play from that.
+	// One unit of a bar with a fill in it. `o`: the engine's step, when one
+	// starts on it; the bar, and the channels the fill leaves alone, play it.
 	void playUnit(int u, const StepOutput* o) {
 		fallGates();
-		const uint8_t held = engine_.heldChannels();
-		uint8_t triggers = playing_.triggers[u] & ~held;
-		uint8_t accents = playing_.accents[u] & ~held;
-		if (o && o->evaluated) {
-			triggers |= o->triggers & held;
-			accents |= o->accents & held;
-		}
+		const uint8_t own = frozenPart(u);
+		const uint8_t filled = fillPlaying_ ? ~engine_.heldChannels() : 0;
+		const bool step = o && o->evaluated;
+		const uint8_t triggers =
+			mix(u, own, filled, frozen_.channels.triggers, playing_.triggers, step ? o->triggers : 0);
+		const uint8_t accents = mix(u, own, filled, frozen_.channels.accents, playing_.accents, step ? o->accents : 0);
 		const bool bar = u == 0;
 		if (!triggers && !accents && !bar)
 			return;
 		for (int c = 0; c < kNumChannels; c++) {
 			if (!((triggers | accents) >> c & 1))
 				continue;
+			if (!((own | filled) >> c & 1)) {
+				gate_[c] = stepGate_;
+				continue;
+			}
 			// Half a step, or until just before the next hit
+			const FillPattern& f = own >> c & 1 ? frozen_.channels : playing_;
 			gate_[c] = kGateUnits;
-			for (int d = 1; d <= kGateUnits && u + d < kUnitsPerBar && !(held >> c & 1); d++)
-				if (playing_.triggers[u + d] >> c & 1) {
+			for (int d = 1; d <= kGateUnits && u + d < kUnitsPerBar; d++)
+				if (f.triggers[u + d] >> c & 1) {
 					gate_[c] = uint8_t(d > 1 ? d - 1 : 1);
 					break;
 				}
 		}
 		if (bar)
-			gate_[kNumChannels] = kGateUnits;
+			gate_[kNumChannels] = stepGate_;
 		if (gateMode_)
 			held_ = {uint8_t(held_.triggers | triggers), uint8_t(held_.accents | accents), held_.bar || bar};
 		else
@@ -402,7 +490,7 @@ private:
 			if (queue_[done].rise) {
 				// A new rise clears first, so a clock that never fell can't
 				// leave a gate up. (A fill's gates fall by themselves.)
-				if (!fillPlaying_) {
+				if (!fine_) {
 					held_ = {0, 0};
 					pulseLeft_ = 0;
 				}
@@ -411,7 +499,7 @@ private:
 				play(settings(), uint8_t(ticks), float(period()) * (1.f + swung / float(ticks)));
 				stepped = true;
 			}
-			else if (gateMode_ && !(fillPlaying_ && interval_ > 0.f))
+			else if (gateMode_ && !(fine_ && interval_ > 0.f))
 				held_ = {0, 0};
 			done++;
 		}
@@ -421,7 +509,7 @@ private:
 			--queue_[i].wait;
 		}
 		// The fill's hits between this clock edge and the next
-		if (!fillPlaying_ || !running_ || interval_ <= 0.f || stepped)
+		if (!fine_ || !running_ || interval_ <= 0.f || stepped)
 			return;
 		++sinceTick_;
 		while (nextUnit_ < endUnit_ && sinceTick_ >= (nextUnit_ - tickUnit_) * interval_ / float(ticks * 2))
@@ -440,17 +528,17 @@ private:
 			const int before = engine_.ticks() % kPairTicks;
 			stretch_ = 1.f + (before < kPairTicks / 2 ? kMaxSwing : -kMaxSwing) * clampSwing(in.swing);
 			if (engine_.ticks() % 3 == 0) {
-				if (!fillPlaying_)
+				if (!fine_)
 					held_ = {0, 0};
 				gateLeft_ = 1.5;
 			}
 			play(settings(), 1, 0.f);
 		}
-		else if (fillPlaying_ && nextUnit_ < endUnit_ && phase_ >= 0.5)
+		else if (fine_ && nextUnit_ < endUnit_ && phase_ >= 0.5)
 			playUnit(nextUnit_++, nullptr);
 		const double step = rate / double(stretch_);
 		phase_ += step;
-		if (gateMode_ && !fillPlaying_) {
+		if (gateMode_ && !fine_) {
 			if (gateLeft_ <= 0.0)
 				held_ = {0, 0};
 			gateLeft_ -= step;
@@ -488,6 +576,13 @@ private:
 	uint32_t rng_ = 1;
 	bool fillQueued_ = false;
 	bool fillPlaying_ = false;
+	// Playing by units, not steps: a fill, or a frozen channel's part of one
+	bool fine_ = false;
+	FrozenFills frozen_;
+	uint32_t frozenVersion_ = 0;
+	bool wasFrozen_ = false;   // the engine's freezes, as followFreeze() left them
+	uint8_t wasHeld_ = 0;
+	uint8_t stepGate_ = kGateUnits;   // units a plain step's gate stays up
 	int bar_ = 0;            // since reset, modulo kBarCycle
 	int fillGap_ = 0;        // samples the fill output still waits
 	uint8_t gate_[kNumChannels + 1] = {};  // units each gate stays up; the last is BAR's
