@@ -145,8 +145,9 @@ JITTER_MAX = 126
 # penalties at I = 200. Fitted 2026-12-15 (tune4.py --stage strict, STRICT H
 # = STRICT KS // 2): at I = 200, Ratio 255 and 100 % scales, 0.670 of all
 # percussion hits land off K/S/H steps (0.561 at I = 100) and the mean pair
-# same-step rate is 0.127, half the corpus's 0.251.
-STRICT_4 = (69, 34, 46)
+# same-step rate is 0.127, half the corpus's 0.251. STRICT KS then raised to
+# 85 by ear (2026-12-15); STRICT H and STRICT PAIR as fitted.
+STRICT_4 = (85, 34, 46)
 
 FOUR = PercConfig('4out', ['HAND HI', 'HAND LO', 'BELL', 'SHAKER'], MAX_HITS_4, PAIR_4, KSH_4,
                   DENSITY_4, order='margin', strict=STRICT_4)

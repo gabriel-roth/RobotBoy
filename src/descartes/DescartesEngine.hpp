@@ -79,7 +79,7 @@ struct Tuning {
 	// INTERPLAY's strict targets, the penalties at 200 % (engine.py
 	// STRICT_4): strictKs for every vs-K and vs-S entry, strictH for every
 	// vs-H entry, strictPair for every pair.
-	uint8_t strictKs = 69;
+	uint8_t strictKs = 85;
 	uint8_t strictH = 34;
 	uint8_t strictPair = 46;
 };
