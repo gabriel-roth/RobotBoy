@@ -167,18 +167,18 @@ def build(g, b, st):
 
 
 def room(f, parts):
-    """In a busy groove (over BUSY hits a beat from `parts`, which aren't the fill's own) they
+    """In a busy groove (over BUSY hits a beat in all) `parts`, which aren't the fill's own,
     drop out, first listed first, until those left play no more than ROOM a beat."""
     def go(g, b, st):
         a, z = win(b, st); left = [int((g[v, a:z] > 0).sum()) for v in parts]
-        for i, v in enumerate(parts if sum(left) > BUSY * (16 - st) // 4 else ()):
+        for i, v in enumerate(parts if (g[:, a:z] > 0).sum() > BUSY * (16 - st) // 4 else ()):
             if sum(left[i:]) <= ROOM * (16 - st) // 4: break
             g[v, a:z] = 0
         f(g, b, st)
     return go
 
 
-BUSY, ROOM = 3, 1
+BUSY, ROOM = 4, 1
 def dr(g, b, st): drop(g, b, st); roll(g, b, st)
 def dt(g, b, st): drop(g, b, st); ratchet(g, b, st, (S, H, SH), (2, 2, 4, 4))
 

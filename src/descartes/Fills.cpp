@@ -20,20 +20,23 @@ void clearHits(FillPattern& g, int from, uint8_t parts) {
 	}
 }
 
-// A busy groove hides a fill. When `parts`, the ones that aren't the fill's
-// own, play over kBusy hits a beat, they drop out, first listed first, until
-// those left play kRoom a beat at most.
-constexpr int kBusy = 3, kRoom = 1;
+// A busy groove, over kBusy hits a beat, hides a fill: `parts`, the ones that
+// aren't the fill's own, drop out, first listed first, until those left play
+// kRoom a beat at most.
+constexpr int kBusy = 4, kRoom = 1;
 template <int N>
 void makeRoom(FillPattern& g, int a, const uint8_t (&parts)[N]) {
 	const int beats = (kEnd - a) / kUnitsPerBeat;
-	int hits[N] = {}, left = 0;
+	int hits[N] = {}, left = 0, all = 0;
+	for (int u = a; u < kEnd; u++)
+		for (int c = 0; c < kNumChannels; c++)
+			all += g.triggers[u] >> c & 1;
 	for (int i = 0; i < N; i++) {
 		for (int u = a; u < kEnd; u++)
 			hits[i] += (g.triggers[u] & parts[i]) != 0;
 		left += hits[i];
 	}
-	if (left <= kBusy * beats)
+	if (all <= kBusy * beats)
 		return;
 	for (int i = 0; i < N && left > kRoom * beats; i++) {
 		clearHits(g, a, parts[i]);
