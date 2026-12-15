@@ -28,12 +28,15 @@ struct CalqueSource {
 	virtual ~CalqueSource() = default;
 };
 
+extern int calqueDefaultScheme;   // "Make default", kept in settings.json
+
 struct Calque : Module {
 	Calque();
 	// "Keep played steps": the play cursor's step and those before it show
 	// what Descartes output on them once played, the rest the preview
 	// (descartes::keptStep). Saved with the patch.
 	std::atomic<bool> keepPlayed{false};
+	std::atomic<int> colorScheme;   // index into lucarne::kSchemes; saved with the patch by id
 	json_t* dataToJson() override;
 	void dataFromJson(json_t* rootJ) override;
 	// The module it shows: Descartes on the left, else on the right, else

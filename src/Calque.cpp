@@ -1,10 +1,11 @@
 #include "Calque.hpp"
+#include "calque/CalqueScheme.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-// Calque: Descartes's pattern display. Seven rows (K, S, H and the four
-// percussion outputs HAND HI, HAND LO, BELL, SHAKER), one column per
+// Calque: Descartes's pattern display. Seven rows (kick, snare, hat and the
+// four percussion outputs HAND HI, HAND LO, BELL, SHAKER), one column per
 // 32nd-note step of the whole bar, and the play cursor: the column of the
 // step most recently evaluated.
 
@@ -12,18 +13,22 @@
 // (panel-specs/calque.yaml).
 static constexpr float kScreenX = 3.5f, kScreenY = 14.f, kScreenW = 94.6f, kScreenH = 107.f;
 
-Calque::Calque() {
+int calqueDefaultScheme = 0;
+
+Calque::Calque() : colorScheme(calqueDefaultScheme) {
 	config(0, 0, 0, 0);
 }
 
 json_t* Calque::dataToJson() {
 	json_t* rootJ = json_object();
 	json_object_set_new(rootJ, "keepPlayed", json_boolean(keepPlayed.load()));
+	json_object_set_new(rootJ, "colorScheme", json_string(lucarne::scheme(colorScheme.load()).id));
 	return rootJ;
 }
 
 void Calque::dataFromJson(json_t* rootJ) {
 	keepPlayed = json_is_true(json_object_get(rootJ, "keepPlayed"));
+	colorScheme = lucarne::schemeFromPatch(json_string_value(json_object_get(rootJ, "colorScheme")));
 }
 
 CalqueSource* Calque::source() const {
@@ -32,46 +37,16 @@ CalqueSource* Calque::source() const {
 	return dynamic_cast<CalqueSource*>(rightExpander.module);
 }
 
-// The look: a dark screen in Lucarne's family (its "lucarne" scheme's bg and
-// text, src/lucarne/ColorScheme.hpp), one hue per row. K, S and H are warm
-// (orange, amber, gold); the two HAND rows are cyan and blue; BELL is pink
-// and SHAKER green. local/descartes/calque-look.html mocks the same layout.
+// The look: one hue per row on a plain screen, in one of Lucarne's color
+// schemes (calque/CalqueScheme.hpp).
 //
 // VCV only. A MetaModule port would pass every color here through
 // lucarne::DisplayBoost (src/shared/DisplayBoost.hpp, kMetaModule) in rgb()
 // below, as Lucarne does; it isn't used on VCV.
 namespace calque {
 
-struct Rgb {
-	uint8_t r, g, b;
-};
-
-constexpr Rgb kBg = {0x10, 0x14, 0x18};        // lucarne bg
-constexpr Rgb kText = {0x80, 0x8A, 0x94};      // lucarne text
-constexpr Rgb kBeat = {0x1C, 0x22, 0x29};      // every sixteenth
-constexpr Rgb kBar = {0x2C, 0x34, 0x3E};       // every quarter
-constexpr Rgb kDownbeat = {0x4A, 0x55, 0x62};  // step 0
-
-constexpr int kRows = 7;
-constexpr Rgb kRow[kRows] = {
-	{0xFF, 0x6B, 0x3D},  // K: orange
-	{0xFF, 0xA5, 0x3E},  // S: amber
-	{0xF5, 0xD7, 0x6E},  // H: gold
-	{0x3F, 0xD6, 0xFF},  // HAND HI: cyan
-	{0x3F, 0x8C, 0xF5},  // HAND LO: blue
-	{0xFF, 0x5C, 0x9A},  // BELL: pink
-	{0x7C, 0xF0, 0xA8},  // SHAKER: green
-};
-constexpr const char* kNames[kRows] = {"K", "S", "H", "HI", "LO", "BELL", "SHK"};
-
 inline NVGcolor rgb(Rgb c, float alpha = 1.f) {
 	return nvgRGBAf(c.r / 255.f, c.g / 255.f, c.b / 255.f, alpha);
-}
-
-// c moved toward white by t (0-1): accents and the playing column
-inline Rgb tint(Rgb c, float t) {
-	auto m = [t](uint8_t v) { return uint8_t(v + (255 - v) * t + 0.5f); };
-	return {m(c.r), m(c.g), m(c.b)};
 }
 
 }  // namespace calque
@@ -80,6 +55,7 @@ struct CalqueDisplay : widget::Widget {
 	Calque* module = nullptr;
 	CalqueSnapshot snap;
 	bool demoReady = false;
+	calque::Colors colors = calque::colors(0);
 
 	static constexpr int kRows = calque::kRows;
 	static constexpr int kSteps = 32;
@@ -88,12 +64,13 @@ struct CalqueDisplay : widget::Widget {
 	// like any display; the playing column's cells add their glow on top.
 	void drawLayer(const DrawArgs& args, int layer) override {
 		if (layer == 1) {
+			colors = calque::colors(module ? module->colorScheme.load() : 0);
 			NVGcontext* vg = args.vg;
 			nvgSave(vg);
 			nvgScissor(vg, 0.f, 0.f, box.size.x, box.size.y);
 			nvgBeginPath(vg);
 			nvgRect(vg, 0.f, 0.f, box.size.x, box.size.y);
-			nvgFillColor(vg, calque::rgb(calque::kBg));
+			nvgFillColor(vg, calque::rgb(colors.bg));
 			nvgFill(vg);
 
 			if (!module) {
@@ -142,7 +119,7 @@ struct CalqueDisplay : widget::Widget {
 		for (int r = 0; r < kRows; r++) {
 			nvgBeginPath(vg);
 			nvgCircle(vg, w * 0.5f + (r - 3) * gap, h * 0.44f, dot);
-			nvgFillColor(vg, calque::rgb(calque::kRow[r], 0.55f));
+			nvgFillColor(vg, calque::rgb(colors.row[r], 0.55f));
 			nvgFill(vg);
 		}
 		std::shared_ptr<window::Font> f = font();
@@ -150,7 +127,7 @@ struct CalqueDisplay : widget::Widget {
 			return;
 		nvgFontFaceId(vg, f->handle);
 		nvgFontSize(vg, w * 0.045f);
-		nvgFillColor(vg, calque::rgb(calque::kText));
+		nvgFillColor(vg, calque::rgb(colors.text));
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		nvgText(vg, w * 0.5f, h * 0.52f, text, nullptr);
 	}
@@ -160,7 +137,7 @@ struct CalqueDisplay : widget::Widget {
 		NVGcontext* vg = args.vg;
 		const float w = box.size.x, h = box.size.y;
 		const float pad = w * 0.02f;
-		const float labelW = w * 0.1f;    // row labels at the left (up to 4 letters)
+		const float labelW = w * 0.12f;   // row labels at the left (up to 5 letters)
 		const float headerH = h * 0.09f;  // room for the EUCLID and FROZEN tags
 		const float gx = labelW, gy = headerH;
 		const float gw = w - labelW - pad, gh = h - headerH - pad;
@@ -173,14 +150,14 @@ struct CalqueDisplay : widget::Widget {
 		std::shared_ptr<window::Font> f = font();
 		if (f) {
 			nvgFontFaceId(vg, f->handle);
-			nvgFontSize(vg, std::min(rowH * 0.4f, labelW * 0.36f));
+			nvgFontSize(vg, std::min(rowH * 0.4f, labelW * 0.3f));
 			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 			for (int r = 0; r < kRows; r++) {
-				nvgFillColor(vg, rgb(kRow[r], 0.85f));
+				nvgFillColor(vg, rgb(colors.row[r], 0.85f));
 				nvgText(vg, labelW * 0.5f, gy + (r + 0.5f) * rowH, kNames[r], nullptr);
 			}
 			// Tags in rounded outlines, top right, right to left: EUCLID,
-			// then FROZEN (in the HAND HI cyan)
+			// then FROZEN (in the HAND HI color)
 			const float fs = headerH * 0.45f;
 			float right = w - pad;
 			auto tag = [&](const char* text, int len, Rgb color) {
@@ -198,9 +175,9 @@ struct CalqueDisplay : widget::Widget {
 				right = tx - fs * 0.6f;
 			};
 			if (snap.euclidean)
-				tag("EUCLID", 6, kText);
+				tag("EUCLID", 6, colors.text);
 			if (snap.frozen)
-				tag("FROZEN", 6, kRow[3]);
+				tag("FROZEN", 6, colors.row[3]);
 		}
 
 		nvgSave(vg);
@@ -213,7 +190,7 @@ struct CalqueDisplay : widget::Widget {
 			nvgBeginPath(vg);
 			nvgMoveTo(vg, x, gy);
 			nvgLineTo(vg, x, gy + gh);
-			nvgStrokeColor(vg, rgb(step == 0 ? kDownbeat : step % 8 == 0 ? kBar : kBeat));
+			nvgStrokeColor(vg, rgb(step == 0 ? colors.downbeat : step % 8 == 0 ? colors.bar : colors.beat));
 			nvgStrokeWidth(vg, step == 0 ? 1.4f : step % 8 == 0 ? 1.f : 0.6f);
 			nvgStroke(vg);
 		}
@@ -225,18 +202,18 @@ struct CalqueDisplay : widget::Widget {
 			const float half = colW * 1.2f;
 			nvgBeginPath(vg);
 			nvgRect(vg, cx - half, gy, 2.f * half, gh);
-			NVGpaint l = nvgLinearGradient(vg, cx - half, 0.f, cx, 0.f, nvgRGBA(255, 255, 255, 0), nvgRGBA(255, 255, 255, 26));
+			NVGpaint l = nvgLinearGradient(vg, cx - half, 0.f, cx, 0.f, rgb(colors.hi, 0.f), rgb(colors.hi, 0.1f));
 			nvgFillPaint(vg, l);
 			nvgFill(vg);
 			nvgBeginPath(vg);
 			nvgRect(vg, cx, gy, half, gh);
-			NVGpaint rr = nvgLinearGradient(vg, cx, 0.f, cx + half, 0.f, nvgRGBA(255, 255, 255, 26), nvgRGBA(255, 255, 255, 0));
+			NVGpaint rr = nvgLinearGradient(vg, cx, 0.f, cx + half, 0.f, rgb(colors.hi, 0.1f), rgb(colors.hi, 0.f));
 			nvgFillPaint(vg, rr);
 			nvgFill(vg);
 		}
 
-		// Cells: a hit is a rounded cell in its row's color, an accent a lighter
-		// tint with a soft glow; an empty step a dim dot (smaller off the
+		// Cells: a hit is a rounded cell in its row's color, an accent a
+		// tint toward the scheme's highlight with a soft glow; an empty step a dim dot (smaller off the
 		// sixteenths). The playing column's hits are drawn last, brighter and
 		// glowing.
 		const float insetX = std::min(colW * 0.14f, 3.f), insetY = rowH * 0.16f;
@@ -268,15 +245,15 @@ struct CalqueDisplay : widget::Widget {
 					if (!hit && !accent) {
 						nvgBeginPath(vg);
 						nvgCircle(vg, x + cw * 0.5f, y + ch * 0.5f, std::min(cw, ch) * (step & 1 ? 0.07f : 0.11f));
-						nvgFillColor(vg, rgb(kRow[r], now ? 0.45f : (step & 1 ? 0.14f : 0.24f)));
+						nvgFillColor(vg, rgb(colors.row[r], now ? 0.45f : (step & 1 ? 0.14f : 0.24f)));
 						nvgFill(vg);
 						continue;
 					}
-					Rgb c = accent ? tint(kRow[r], 0.45f) : kRow[r];
+					Rgb c = accent ? mix(colors.row[r], colors.hi, 0.45f) : colors.row[r];
 					if (now)
-						c = tint(c, 0.5f);
+						c = mix(c, colors.hi, 0.5f);
 					if (accent || now)
-						glow(x, y, kRow[r], now ? 0.7f : 0.35f);
+						glow(x, y, colors.row[r], now ? 0.7f : 0.35f);
 					nvgBeginPath(vg);
 					nvgRoundedRect(vg, x, y, cw, ch, radius);
 					nvgFillColor(vg, rgb(c, accent || now ? 1.f : 0.82f));
@@ -312,6 +289,16 @@ struct CalqueWidget : ModuleWidget {
 		menu->addChild(createBoolMenuItem("Keep played steps", "",
 			[=]() { return module->keepPlayed.load(); },
 			[=](bool b) { withMenuUndo(module, "change keep played steps", [=]() { module->keepPlayed = b; }); }));
+		menu->addChild(createSubmenuItem("Color scheme", "", [=](Menu* sub) {
+			for (int i = 0; i < lucarne::kNumSchemes; i++)
+				sub->addChild(createCheckMenuItem(lucarne::kSchemes[i].name, "",
+					[=]() { return module->colorScheme.load() == i; },
+					[=]() { withMenuUndo(module, "change color scheme", [=]() { module->colorScheme = i; }); }));
+			sub->addChild(new MenuSeparator);
+			sub->addChild(createCheckMenuItem("Make default", "",
+				[=]() { return module->colorScheme.load() == calqueDefaultScheme; },
+				[=]() { calqueDefaultScheme = module->colorScheme.load(); }));
+		}));
 	}
 };
 
