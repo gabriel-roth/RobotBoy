@@ -101,12 +101,104 @@ def node_patches():
     return pos
 
 
-def calibrate_interplay(tables, config, points=AMOUNT_POINTS):
-    """uint8 (25, n_slots, FILL_POINTS, points, 3): calibrate() with the
+def calibrate_interplay(tables, config, points=AMOUNT_POINTS, proportional=False, log=None):
+    """uint8 (25, n_slots, FILL_POINTS, points, 3): the thresholds with the
     penalties as INTERPLAY 0, 100 and 200 % make them, so each output's hits
     per bar hold across INTERPLAY (the engine blends the slices linearly).
-    The I = 100 slice is calibrate(tables, config) itself."""
-    return np.stack([calibrate(tables, config.at_interplay(i), points) for i in INTERPLAY_POINTS], axis=-1)
+    proportional: calibrate_proportional (the other outputs at the config's
+    density proportions); else calibrate (all at the same amount)."""
+    out = []
+    for i in INTERPLAY_POINTS:
+        cfg = config.at_interplay(i)
+        t = calibrate(tables, cfg, points)
+        if proportional:
+            t = calibrate_proportional(tables, cfg, t, log=log)
+        out.append(t)
+    return np.stack(out, axis=-1)
+
+
+def amount_lookup(table, amount):
+    """table (25, points) along the amount axis, read at `amount` (25,) as the
+    engine does (interp_index, lerp256)."""
+    points = table.shape[1]
+    vmax = 255 * (points - 1) // 16
+    out = np.empty(table.shape[0])
+    for g in range(table.shape[0]):
+        i, w = engine.interp_index(int(amount[g]), points, vmax)
+        out[g] = engine.lerp256(int(table[g, i]), int(table[g, i + 1]), w)
+    return out
+
+
+PROPORTIONAL_ITERS = 40
+PROPORTIONAL_TOL = 0.001   # stop when fewer cells than this change in a pass
+
+
+def calibrate_proportional(tables, config, init, log=None):
+    """Thresholds for outputs that play at different density scales
+    (config.density, e.g. the noon knobs 100 / 100 / 70 / 130).
+
+    Output i's point n (its own scaled amount A = n * 255 / 16) still aims at
+    A / 255 * MAX_HITS_i hits per bar, but the other outputs run beside it at
+    the amounts they'd have then: a_j = A * s_j / s_i, clamped to 0..510, with
+    their thresholds read from the table at a_j. Each output's point couples
+    to the others' off-grid points, so it's a fixed point, solved by damped
+    Jacobi iteration from `init` (the equal-amount table): each pass bisects
+    every output's threshold at every point with the others held at the
+    previous pass's table, all four outputs batched in one simulation, and
+    moves each cell halfway to its bisected value (undamped, the coupled
+    outputs settle into a cycle). Stops when fewer than PROPORTIONAL_TOL of
+    the cells change, or after PROPORTIONAL_ITERS passes. With equal scales
+    this is calibrate()'s problem, solved there jointly."""
+    n_s = config.n
+    dens = np.array(config.density, float)
+    positions = node_patches()
+    group = np.repeat(np.arange(25), 9)
+    blend1 = blended_tables(tables, positions)
+    blend = np.concatenate([blend1] * n_s)                   # run i = rows i*225 ..
+    cur = init.astype(np.int64).copy()
+    points = cur.shape[3]
+    for it in range(PROPORTIONAL_ITERS):
+        new = cur.copy()
+        for f in range(FILL_POINTS):
+            fill = int(round(255 * f / (FILL_POINTS - 1)))
+            ksh1 = skeleton(positions, (fill,) * 3, 0)
+            ksh = np.concatenate([ksh1] * n_s)
+            for n in range(1, points):
+                A = n * 255 / 16
+                target = np.array(config.max_hits) * n / 16
+                # fixed[i][:, j]: output j's threshold per node in run i
+                thr = np.zeros((n_s, 25, n_s))
+                for i in range(n_s):
+                    if dens[i] == 0:
+                        continue
+                    for j in range(n_s):
+                        if j != i:
+                            a = min(AMOUNT_MAX, int(A * dens[j] / dens[i]))
+                            thr[i, :, j] = amount_lookup(cur[:, j, f, :], np.full(25, a))
+                lo, hi = np.zeros((25, n_s)), np.full((25, n_s), 255.0)
+                for _ in range(10):
+                    mid = (lo + hi) / 2
+                    t = thr.copy()
+                    for i in range(n_s):
+                        t[i, :, i] = np.floor(mid[:, i])
+                    rows = np.concatenate([t[i][group] for i in range(n_s)])   # (n_s * 225, n_s)
+                    hits = simulate(blend, ksh, rows, config).sum(2)
+                    mean = np.stack([np.array([hits[i * 225:(i + 1) * 225][group == g, i].mean()
+                                               for g in range(25)]) for i in range(n_s)], 1)
+                    above = mean > target[None, :]
+                    lo = np.where(above, mid, lo)
+                    hi = np.where(above, hi, mid)
+                new[:, :, f, n] = np.floor((lo + hi) / 2)
+        new = np.floor((cur + new) / 2).astype(np.int64)
+        new = np.minimum.accumulate(new, 3)
+        change = np.abs(new - cur).max()
+        changed = (new != cur).mean()
+        cur = new
+        if log:
+            log('  proportional pass %d: max change %d, cells changed %.4f' % (it + 1, change, changed))
+        if changed < PROPORTIONAL_TOL:
+            break
+    return cur.astype(np.uint8)
 
 
 def calibrate(tables, config=engine.THREE, points=AMOUNT_POINTS):

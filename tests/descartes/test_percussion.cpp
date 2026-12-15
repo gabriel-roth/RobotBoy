@@ -326,38 +326,50 @@ static void interplay() {
 	check(dOther > 0, "strict targets change INTERPLAY > 100", dOther);
 }
 
-// INTERPLAY places percussion without changing the count: on a sparse
-// skeleton (fills 64), all outputs' hits per bar at I = 0 and 200 stay within
-// 10 % of I = 100, at Ratio 50 % and 100 %. Per output the count drifts more
-// (calibration runs every output at one amount, the density knobs don't; and
-// at 200 % the strict targets can't always reach it), so this checks the sum.
+// INTERPLAY places percussion without changing the count. The tables are
+// calibrated at the noon density scales over 3 x 3 patches around the 25 map
+// nodes (calibrate.node_patches), so at the default Tuning, on those patches,
+// each output's hits per bar at I = 0 and 200 stay within 10 % of I = 100 on
+// a sparse skeleton (fills 64) at Ratio 50 %. Nothing saturates there. At
+// Ratio 100 % HAND HI saturates (no threshold reaches its count at I = 100
+// and 200), so there only the total is checked. Between the nodes the
+// engine's threshold blending drifts further from the calibration model.
+static void interplayHits(int ratio, int interplay, long hits[kNumPercOutputs]) {
+	for (int i = 0; i < kNumPercOutputs; i++)
+		hits[i] = 0;
+	for (int node = 0; node < 25; node++)
+		for (int d = 0; d < 9; d++) {
+			int x = std::min(255, std::max(0, 64 * (node / 5) + 16 * (d / 3 - 1)));
+			int y = std::min(255, std::max(0, 64 * (node % 5) + 16 * (d % 3 - 1)));
+			Engine e;
+			Settings s;
+			s.x = x;
+			s.y = y;
+			s.chaos = 0;
+			s.fill[0] = s.fill[1] = s.fill[2] = 64;
+			s.ratio = ratio;
+			s.interplay = interplay;
+			for (int t = 0; t < 4 * 16; t++) {
+				StepOutput o = e.tick(s, 6);
+				for (int i = 0; i < kNumPercOutputs; i++)
+					if (o.triggers & (8 << i))
+						hits[i]++;
+			}
+		}
+}
+
 static void interplayKeepsCount() {
 	const int interplays[3] = {0, 100, 200};
+	const double bars = 25 * 9 * 4;
 	for (int ratio : {128, 255}) {
-		long hits[3][kNumPercOutputs] = {};
+		long hits[3][kNumPercOutputs];
 		long all[3] = {};
-		for (int k = 0; k < 3; k++)
-			for (int x = 0; x < 256; x += 32)
-				for (int y = 0; y < 256; y += 32) {
-					Engine e;
-					Settings s;
-					s.x = x;
-					s.y = y;
-					s.chaos = 0;
-					s.fill[0] = s.fill[1] = s.fill[2] = 64;
-					s.ratio = ratio;
-					s.interplay = interplays[k];
-					for (int t = 0; t < 4 * 16; t++) {
-						StepOutput o = e.tick(s, 6);
-						for (int i = 0; i < kNumPercOutputs; i++)
-							if (o.triggers & (8 << i)) {
-								hits[k][i]++;
-								all[k]++;
-							}
-					}
-				}
-		const double bars = 8 * 8 * 4;
-		std::printf("interplay hits/bar (fills 64, Ratio %d), I = 0 / 100 / 200:", ratio);
+		for (int k = 0; k < 3; k++) {
+			interplayHits(ratio, interplays[k], hits[k]);
+			for (int i = 0; i < kNumPercOutputs; i++)
+				all[k] += hits[k][i];
+		}
+		std::printf("interplay hits/bar (node patches, fills 64, Ratio %d), I = 0 / 100 / 200:", ratio);
 		for (int k = 0; k < 3; k++) {
 			std::printf("  %.2f (", all[k] / bars);
 			for (int i = 0; i < kNumPercOutputs; i++)
@@ -365,8 +377,14 @@ static void interplayKeepsCount() {
 			std::printf(")");
 		}
 		std::printf("\n");
-		for (int k = 0; k < 3; k += 2)
-			check(std::labs(all[k] - all[1]) * 10 <= all[1], "interplay keeps the count", interplays[k], ratio);
+		for (int k = 0; k < 3; k += 2) {
+			check(std::labs(all[k] - all[1]) * 10 <= all[1], "interplay keeps the total", interplays[k], ratio);
+			if (ratio != 128)
+				continue;
+			for (int i = 0; i < kNumPercOutputs; i++)
+				check(std::labs(hits[k][i] - hits[1][i]) * 10 <= hits[1][i], "interplay keeps each output's count",
+				      interplays[k], i);
+		}
 	}
 }
 
