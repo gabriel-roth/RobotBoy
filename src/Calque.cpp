@@ -11,23 +11,62 @@
 
 // Display rect (mm): the SCREEN rect in res/Calque.svg
 // (panel-specs/calque.yaml).
-static constexpr float kScreenX = 3.5f, kScreenY = 14.f, kScreenW = 94.6f, kScreenH = 107.f;
+static constexpr float kScreenX = 1.5f, kScreenY = 17.f, kScreenW = 94.6f, kScreenH = 106.f;
+// The FREEZE buttons and jacks, in line with the screen's rows
+static constexpr float kFreezeX = 104.16f, kFreezeInX = 114.36f, kRowY = 33.295f, kRowPitch = 13.5097f;
 
 int calqueDefaultScheme = 0;
 
 Calque::Calque() : colorScheme(calqueDefaultScheme) {
-	config(0, 0, 0, 0);
+	config(PARAMS_LEN, INPUTS_LEN, 0, LIGHTS_LEN);
+	static const char* const kRowNames[kRows] = {"kick", "snare", "hat", "hand hi", "hand lo", "bell", "shaker"};
+	for (int r = 0; r < kRows; r++) {
+		const std::string name = std::string("Freeze ") + kRowNames[r];
+		configSwitch(FREEZE_PARAM + r, 0.f, 1.f, 0.f, name, {"Off", "On"})->randomizeEnabled = false;
+		configInput(FREEZE_INPUT + r, name);
+	}
+	lightDivider.setDivision(kLightDivision);
+}
+
+void Calque::process(const ProcessArgs& args) {
+	const bool triggers = triggerInputs.load(std::memory_order_relaxed);
+	int wanted = 0;
+	for (int r = 0; r < kRows; r++) {
+		const bool rise = freezeTriggers[r].process(inputs[FREEZE_INPUT + r].getVoltage(), 0.1f, 1.f);
+		if (triggers && rise)
+			params[FREEZE_PARAM + r].setValue(params[FREEZE_PARAM + r].getValue() > 0.5f ? 0.f : 1.f);
+		if (params[FREEZE_PARAM + r].getValue() > 0.5f || (!triggers && freezeTriggers[r].isHigh()))
+			wanted |= 1 << r;
+	}
+	wantedFreeze.store(wanted, std::memory_order_relaxed);
+
+	// Lit while held, blinking (4 Hz) while a release waits for the bar, as
+	// Descartes's FREEZE
+	if (lightDivider.process()) {
+		blink += args.sampleTime * kLightDivision;
+		if (blink >= 0.25f)
+			blink -= 0.25f;
+		const CalqueSource* src = source();
+		const uint8_t held = src ? src->channelsHeld.load(std::memory_order_relaxed) : 0;
+		const uint8_t releasing = src ? src->channelsReleasing.load(std::memory_order_relaxed) : 0;
+		for (int r = 0; r < kRows; r++) {
+			const bool on = (held >> r & 1) && (!(releasing >> r & 1) || blink < 0.125f);
+			lights[FREEZE_LIGHT + r].setBrightness(on ? 1.f : 0.f);
+		}
+	}
 }
 
 json_t* Calque::dataToJson() {
 	json_t* rootJ = json_object();
 	json_object_set_new(rootJ, "keepPlayed", json_boolean(keepPlayed.load()));
+	json_object_set_new(rootJ, "triggerInputs", json_boolean(triggerInputs.load()));
 	json_object_set_new(rootJ, "colorScheme", json_string(lucarne::scheme(colorScheme.load()).id));
 	return rootJ;
 }
 
 void Calque::dataFromJson(json_t* rootJ) {
 	keepPlayed = json_is_true(json_object_get(rootJ, "keepPlayed"));
+	triggerInputs = json_is_true(json_object_get(rootJ, "triggerInputs"));
 	colorScheme = lucarne::schemeFromPatch(json_string_value(json_object_get(rootJ, "colorScheme")));
 }
 
@@ -154,7 +193,17 @@ struct CalqueDisplay : widget::Widget {
 			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 			for (int r = 0; r < kRows; r++) {
 				nvgFillColor(vg, rgb(colors.row[r], 0.85f));
-				nvgText(vg, labelW * 0.5f, gy + (r + 0.5f) * rowH, kNames[r], nullptr);
+				const float ly = gy + (r + 0.5f) * rowH;
+				nvgText(vg, labelW * 0.5f, ly, kNames[r], nullptr);
+				// A frozen row's name is outlined, as the FROZEN tag
+				if (snap.channelsHeld >> r & 1) {
+					const float bw = labelW * 0.94f, bh = labelW * 0.46f;
+					nvgBeginPath(vg);
+					nvgRoundedRect(vg, (labelW - bw) * 0.5f, ly - bh * 0.5f, bw, bh, bh * 0.3f);
+					nvgStrokeColor(vg, rgb(colors.row[r], 0.85f));
+					nvgStrokeWidth(vg, 0.8f);
+					nvgStroke(vg);
+				}
 			}
 			// Tags in rounded outlines, top right, right to left: EUCLID,
 			// then FROZEN (in the HAND HI color)
@@ -279,6 +328,13 @@ struct CalqueWidget : ModuleWidget {
 		display->box.size = mm2px(Vec(kScreenW, kScreenH));
 		display->module = module;
 		addChild(display);
+
+		for (int r = 0; r < Calque::kRows; r++) {
+			const float y = kRowY + r * kRowPitch;
+			addParam(createLightParamCentered<VCVLightBezelLatch<WhiteLight>>(mm2px(Vec(kFreezeX, y)), module,
+				Calque::FREEZE_PARAM + r, Calque::FREEZE_LIGHT + r));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(kFreezeInX, y)), module, Calque::FREEZE_INPUT + r));
+		}
 	}
 
 	void appendContextMenu(Menu* menu) override {
@@ -286,6 +342,9 @@ struct CalqueWidget : ModuleWidget {
 		if (!module)
 			return;
 		menu->addChild(new MenuSeparator);
+		menu->addChild(createIndexSubmenuItem("FREEZE inputs take", {"Gate", "Trigger"},
+			[=]() { return module->triggerInputs.load() ? 1 : 0; },
+			[=](int i) { withMenuUndo(module, "change FREEZE inputs", [=]() { module->triggerInputs = i == 1; }); }));
 		menu->addChild(createBoolMenuItem("Keep played steps", "",
 			[=]() { return module->keepPlayed.load(); },
 			[=](bool b) { withMenuUndo(module, "change keep played steps", [=]() { module->keepPlayed = b; }); }));

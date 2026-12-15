@@ -17,6 +17,7 @@
 struct FreezeSave {
 	bool frozen = false;
 	descartes::FrozenState state;
+	descartes::HeldChannel channels[descartes::kNumChannels];
 };
 
 struct Descartes : Module, CalqueSource, MenuUndoFilter {
@@ -96,6 +97,13 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 	dsp::ClockDivider expanderDivider;
 	dsp::ClockDivider previewDivider;
 	bool calqueAttached = false;
+	// The Calques showing this module, as of the last check: each is used
+	// only while it is still that neighbor
+	Calque* calques[2] = {};   // right, left
+	// Held channels reloaded from a patch wait this long (seconds) for a
+	// Calque before they are released
+	static constexpr float kCalqueWait = 5.f;
+	float calqueWait = 0.f;
 	// The knobs as they are now, for the preview (playback reads `settings`,
 	// latched on the clock)
 	descartes::Settings liveSettings;
@@ -173,8 +181,18 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 		json_object_set_new(rootJ, "waitForBar", json_boolean(waitForBar.load()));
 		// A frozen patch reloads frozen (a pending unfreeze reloads frozen)
 		FreezeSave f;
-		if (freezeSave.read(f) && f.frozen)
+		if (!freezeSave.read(f))
+			f = FreezeSave();
+		if (f.frozen)
 			json_object_set_new(rootJ, "frozen", frozenToJson(f.state));
+		json_t* channelsJ = json_object();
+		for (int c = 0; c < descartes::kNumChannels; c++)
+			if (f.channels[c].held)
+				json_object_set_new(channelsJ, std::to_string(c).c_str(), channelToJson(f.channels[c]));
+		if (json_object_size(channelsJ))
+			json_object_set_new(rootJ, "frozenChannels", channelsJ);
+		else
+			json_decref(channelsJ);
 		return rootJ;
 	}
 
@@ -185,6 +203,7 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 		if (!dataJ)
 			return;
 		json_object_del(dataJ, "frozen");
+		json_object_del(dataJ, "frozenChannels");
 		json_object_set_new(dataJ, "keepFreeze", json_true());
 	}
 
@@ -198,6 +217,8 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 		freezeSave.begin();
 		freezeSave.data.frozen = e.frozen();
 		freezeSave.data.state = e.frozenState();
+		for (int c = 0; c < descartes::kNumChannels; c++)
+			freezeSave.data.channels[c] = e.heldChannel(c);
 		freezeSave.end();
 	}
 
@@ -232,7 +253,42 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 		for (int i = 0; i < kNumPercOutputs * 16; i++)
 			jit[i] = uint8_t(f.jitter[i / 16][i % 16] + 128);   // stored offset by 128
 		json_object_set_new(j, "jitter", bytes(jit, kNumPercOutputs * 16));
+		for (int i = 0; i < kNumPercOutputs * 16; i++)
+			jit[i] = uint8_t(f.euclideanDraws[i / 16][i % 16] + 128);
+		json_object_set_new(j, "euclideanDraws", bytes(jit, kNumPercOutputs * 16));
 		return j;
+	}
+
+	// A held channel: its steps as bit masks, step 0 the lowest bit
+	static json_t* channelToJson(const descartes::HeldChannel& h) {
+		json_t* j = json_object();
+		json_object_set_new(j, "triggers", json_integer(h.triggers));
+		if (h.euclidean) {
+			json_object_set_new(j, "length", json_integer(h.length));
+			json_object_set_new(j, "full", json_integer(h.full));
+			json_object_set_new(j, "yield", json_integer(h.yield));
+		} else {
+			json_object_set_new(j, "accents", json_integer(h.accents));
+		}
+		return j;
+	}
+	static descartes::HeldChannel channelFromJson(json_t* j) {
+		auto mask = [j](const char* key) { return uint32_t(json_integer_value(json_object_get(j, key))); };
+		auto count = [j](const char* key) {
+			return uint8_t(clamp((int) json_integer_value(json_object_get(j, key)), 0, 255));
+		};
+		descartes::HeldChannel h;
+		h.held = true;
+		h.triggers = mask("triggers");
+		h.euclidean = json_object_get(j, "length") != nullptr;
+		if (h.euclidean) {
+			h.length = count("length");
+			h.full = count("full");
+			h.yield = mask("yield");
+		} else {
+			h.accents = mask("accents");
+		}
+		return h;
 	}
 
 	static descartes::FrozenState frozenFromJson(json_t* j) {
@@ -265,6 +321,11 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 		readBytes(json_object_get(j, "jitter"), jit, kNumPercOutputs * 16);
 		for (int i = 0; i < kNumPercOutputs * 16; i++)
 			f.jitter[i / 16][i % 16] = int8_t(int(jit[i]) - 128);
+		for (int i = 0; i < kNumPercOutputs * 16; i++)
+			jit[i] = 128;
+		readBytes(json_object_get(j, "euclideanDraws"), jit, kNumPercOutputs * 16);
+		for (int i = 0; i < kNumPercOutputs * 16; i++)
+			f.euclideanDraws[i / 16][i % 16] = int8_t(int(jit[i]) - 128);
 		return f;
 	}
 
@@ -282,6 +343,12 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 			e.restoreFrozen(frozenFromJson(frozenJ));
 		else if (e.frozen())
 			e.unfreeze();
+		json_t* channelsJ = json_object_get(rootJ, "frozenChannels");
+		for (int c = 0; c < descartes::kNumChannels; c++) {
+			json_t* j = json_object_get(channelsJ, std::to_string(c).c_str());
+			e.restoreChannel(c, json_is_object(j) ? channelFromJson(j) : descartes::HeldChannel());
+		}
+		calqueWait = kCalqueWait;
 		publishFreeze();
 	}
 
@@ -333,15 +400,51 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 	// Is a Calque on either side showing this module, and not bypassed? (A
 	// Calque between two Descartes shows the left one.)
 	void checkCalque() {
-		auto shows = [this](Module* m) {
+		auto shows = [this](Module* m) -> Calque* {
 			Calque* c = dynamic_cast<Calque*>(m);
-			return c && !c->isBypassed() && c->source() == static_cast<CalqueSource*>(this);
+			return c && !c->isBypassed() && c->source() == static_cast<CalqueSource*>(this) ? c : nullptr;
 		};
-		bool attached = shows(rightExpander.module) || shows(leftExpander.module);
+		calques[0] = shows(rightExpander.module);
+		calques[1] = shows(leftExpander.module);
+		bool attached = calques[0] || calques[1];
 		// Publish at once on attaching, not up to 32 samples later
 		if (attached && !calqueAttached)
 			previewDivider.reset();
 		calqueAttached = attached;
+	}
+
+	// Calque's FREEZE buttons and gates into the engine. Read every sample, so
+	// they act at most a sample late, like a cable.
+	void readChannelFreeze(float dt) {
+		descartes::Engine& e = transport.engine();
+		int wanted = -1;
+		Module* const neighbors[2] = {rightExpander.module, leftExpander.module};
+		for (int i = 0; i < 2; i++) {
+			if (!calques[i] || calques[i] != neighbors[i])
+				continue;
+			int w = calques[i]->wantedFreeze.load(std::memory_order_relaxed);
+			if (w >= 0)
+				wanted = wanted < 0 ? w : wanted | w;
+		}
+		if (wanted >= 0) {
+			calqueWait = 0.f;
+		} else {
+			// No Calque (or one that hasn't run yet): nothing is wanted, once
+			// a reloaded patch has had time to bring its Calque back
+			if (calqueWait > 0.f) {
+				calqueWait -= dt;
+				return;
+			}
+			wanted = 0;
+		}
+		const uint8_t now = e.heldChannels() & ~e.releasingChannels();
+		if (wanted != now) {
+			descartes::Settings live;
+			readSettings(live);
+			for (int c = 0; c < descartes::kNumChannels; c++)
+				if ((wanted ^ now) >> c & 1)
+					e.setChannelFreeze(c, wanted >> c & 1, live);
+		}
 	}
 
 	void publishPreview() {
@@ -353,6 +456,7 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 		const descartes::Engine& e = transport.engine();
 		p.euclidean = e.frozen() ? e.frozenState().settings.euclidean : liveSettings.euclidean;
 		p.frozen = e.frozen();
+		p.channelsHeld = e.heldChannels();
 		p.played = e.played();
 		p.playedMask = e.playedMask();
 		snapshot.begin();
@@ -372,6 +476,8 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 			engine.pressFreeze(now);
 		}
 
+		readChannelFreeze(args.sampleTime);
+
 		bool resetRise = resetTrigger.process(inputs[RESET_INPUT].getVoltage(), 0.1f, 1.f);
 		dsp::SchmittTrigger::Event clock = clockTrigger.processEvent(inputs[CLOCK_INPUT].getVoltage(), 0.1f, 1.f);
 		bool clockRise = clock == dsp::SchmittTrigger::TRIGGERED;
@@ -383,6 +489,8 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 		descartes::TransportOut o = transport.process(clockRise, clockFall, resetRise, settings);
 		// After the press and the tick, which can freeze or unfreeze
 		publishFreeze();
+		channelsHeld.store(engine.heldChannels(), std::memory_order_relaxed);
+		channelsReleasing.store(engine.releasingChannels(), std::memory_order_relaxed);
 
 		if (expanderDivider.process()) {
 			checkCalque();
