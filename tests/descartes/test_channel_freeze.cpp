@@ -59,13 +59,37 @@ static void pressIsSilent() {
 	}
 }
 
+// With nothing else changing, every Euclidean channel held plays on exactly
+// as if it weren't, INTERPLAY's dropped hits included (JITTER 0: no draws).
+static void heldLoopsRunOn() {
+	std::mt19937 rng(8);
+	int yields = 0;
+	for (int n = 0; n < 300; n++) {
+		Settings s = randomSettings(rng, true), other = randomSettings(rng, n & 1);
+		s.jitter = 0;
+		s.interplay = 200;
+		Engine e;
+		for (int t = 0; t < int(rng() % 90); t++)
+			e.tick(s, 3);
+		Engine twin = e;
+		for (int c = 0; c < kNumChannels; c++) {
+			e.setChannelFreeze(c, true, s);
+			yields += e.heldChannel(c).yield != 0;
+		}
+		for (int t = 0; t < 400; t++) {
+			StepOutput a = e.tick(other, 3), b = twin.tick(s, 3);
+			check(a.triggers == b.triggers && a.accents == b.accents, "held loops run on", n, t);
+		}
+	}
+	check(yields > 0, "some hits give way", yields);
+}
+
 // Held, a channel repeats whatever the settings, mode, Chaos and JITTER do.
 static void heldRepeats() {
 	std::mt19937 rng(2);
 	for (int n = 0; n < 300; n++) {
 		const bool euclidean = n & 1;
 		Settings s = randomSettings(rng, euclidean);
-		s.interplay = rng() % 101;   // over 100 % a held loop still gives way
 		Engine e;
 		for (int t = 0; t < 40; t++)
 			e.tick(s, 6);
@@ -230,6 +254,7 @@ static void restore() {
 
 int main() {
 	pressIsSilent();
+	heldLoopsRunOn();
 	heldRepeats();
 	othersHear();
 	release();

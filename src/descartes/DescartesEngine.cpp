@@ -405,8 +405,11 @@ void Engine::reset() {
 		euclideanStep_[i] = 0;
 		euclideanRepeat_[i] = 0;
 	}
-	for (HeldChannel& h : held_)
+	for (HeldChannel& h : held_) {
 		h.pos = 0;
+		for (uint8_t& p : h.kshPos)
+			p = 0;
+	}
 	releaseChannels();
 	lastStep_ = -1;
 }
@@ -455,9 +458,13 @@ StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
 		if (!(step_ & 1)) {
 			for (uint8_t i = 0; i < kNumParts; i++)
 				++euclideanStep_[i];
-			for (HeldChannel& h : held_)
+			for (HeldChannel& h : held_) {
 				if (++h.pos >= h.full)
 					h.pos = 0;
+				for (int i = 0; i < kNumParts; i++)
+					if (++h.kshPos[i] >= h.kshLength[i])
+						h.kshPos[i] = 0;
+			}
 		}
 		++step_;
 	}
@@ -591,7 +598,12 @@ void Engine::evalHeld(int channel, uint8_t step, int offset, StepOutput& out) co
 	if (step & 1)
 		return;
 	int p = wrap(h.pos + offset, h.full) % h.length;
-	if ((h.triggers & (uint32_t(1) << p)) && !((h.yield & (uint32_t(1) << p)) && (out.triggers & 0x07)))
+	bool fires = h.triggers & (uint32_t(1) << p);
+	if (fires && (h.yield & (uint32_t(1) << p)))
+		for (int i = 0; i < kNumParts; i++)
+			if (h.ksh[i] & (uint32_t(1) << wrap(h.kshPos[i] + offset, h.kshLength[i])))
+				fires = false;
+	if (fires)
 		out.triggers |= bit;
 	if (channel < kNumParts && p == 0)
 		out.accents |= bit;
@@ -675,6 +687,11 @@ void Engine::setChannelFreeze(int channel, bool on, const Settings& live) {
 			n.pos = l.pos[i];
 			n.triggers = l.perc[slot];
 			n.yield = l.yield[slot];
+			for (int p = 0; p < kNumParts; p++) {
+				n.ksh[p] = l.ksh[p];
+				n.kshLength[p] = l.length[p];
+				n.kshPos[p] = l.pos[p] % l.length[p];
+			}
 		}
 	} else {
 		Preview p;
@@ -709,6 +726,13 @@ void Engine::restoreChannel(int channel, const HeldChannel& h) {
 	if (n.length < 1 || n.length > 32 || n.full < n.length || n.full > 32 || n.full % n.length)
 		n = HeldChannel();
 	n.pos = 0;
+	for (int i = 0; i < kNumParts; i++) {
+		n.kshPos[i] = 0;
+		if (n.kshLength[i] < 1 || n.kshLength[i] > 32) {
+			n.kshLength[i] = 1;
+			n.ksh[i] = 0;
+		}
+	}
 	n.releasePending = false;
 	held_[channel] = n;
 	freezeVersion_++;

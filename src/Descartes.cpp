@@ -103,6 +103,8 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 	// Held channels reloaded from a patch wait this long (seconds) for a
 	// Calque before they are released
 	static constexpr float kCalqueWait = 5.f;
+	// Once it is there, time for a gate to come back up through its cable
+	static constexpr float kGateWait = 0.1f;
 	float calqueWait = 0.f;
 	// The knobs as they are now, for the preview (playback reads `settings`,
 	// latched on the clock)
@@ -267,6 +269,13 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 			json_object_set_new(j, "length", json_integer(h.length));
 			json_object_set_new(j, "full", json_integer(h.full));
 			json_object_set_new(j, "yield", json_integer(h.yield));
+			if (h.yield) {
+				json_t* kshJ = json_array();
+				for (uint32_t m : h.ksh)
+					json_array_append_new(kshJ, json_integer(m));
+				json_object_set_new(j, "ksh", kshJ);
+				json_object_set_new(j, "kshLength", bytes(h.kshLength, 3));
+			}
 		} else {
 			json_object_set_new(j, "accents", json_integer(h.accents));
 		}
@@ -285,6 +294,9 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 			h.length = count("length");
 			h.full = count("full");
 			h.yield = mask("yield");
+			for (int i = 0; i < 3; i++)
+				h.ksh[i] = uint32_t(json_integer_value(json_array_get(json_object_get(j, "ksh"), i)));
+			readBytes(json_object_get(j, "kshLength"), h.kshLength, 3);
 		} else {
 			h.accents = mask("accents");
 		}
@@ -427,7 +439,10 @@ struct Descartes : Module, CalqueSource, MenuUndoFilter {
 				wanted = wanted < 0 ? w : wanted | w;
 		}
 		if (wanted >= 0) {
-			calqueWait = 0.f;
+			if (calqueWait > 0.f) {
+				calqueWait = std::min(calqueWait, kGateWait) - dt;
+				wanted |= e.heldChannels();
+			}
 		} else {
 			// No Calque (or one that hasn't run yet): nothing is wanted, once
 			// a reloaded patch has had time to bring its Calque back

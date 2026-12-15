@@ -166,7 +166,12 @@ struct HeldChannel {
 	uint8_t pos = 0;        // in `full`, at the next even step
 	uint32_t triggers = 0;
 	uint32_t accents = 0;   // map mode; a Euclidean accent is the loop's first step
-	uint32_t yield = 0;     // hits that give way to K/S/H (INTERPLAY over 100 %)
+	// Hits that give way to K/S/H (INTERPLAY over 100 %), and the K/S/H loops
+	// as they were when it was frozen, running on: the live ones don't count.
+	uint32_t yield = 0;
+	uint32_t ksh[3] = {};
+	uint8_t kshLength[3] = {1, 1, 1};
+	uint8_t kshPos[3] = {};  // at the next even step
 };
 
 // The settings' Euclidean loops, as bit masks, and where they are.
