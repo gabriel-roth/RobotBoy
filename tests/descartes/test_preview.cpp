@@ -142,13 +142,16 @@ int main() {
 	t.densityScale[2] = 40;
 	t.sparseFloor[0] = 150;
 	t.sparseFloor[2] = 10;
-	t.amountCurve = 3;
+	t.ksh[0][0] = 70;   // HI vs K
+	t.ksh[1][2] = 50;   // LO vs H
+	t.ksh[2][1] = 90;   // BELL vs S
 	t.jitterScale = 180;
 	for (const Settings& s : cfgs) {
 		tag++;
 		for (uint8_t tpc : {6, 3, 1}) testDrums(tpc, s, tag, t);
 	}
-	t.amountCurve = 1;
+	t.ksh[0][0] = 0;
+	t.ksh[3][0] = 120;  // SHAKER vs K
 	t.jitterScale = 0;
 	for (const Settings& s : cfgs) {
 		tag++;

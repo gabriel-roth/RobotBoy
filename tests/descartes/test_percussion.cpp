@@ -222,8 +222,11 @@ static void tuning() {
 		{"floor k", [](Tuning& t) { t.sparseFloor[0] = 200; }},
 		{"floor s", [](Tuning& t) { t.sparseFloor[1] = 200; }},
 		{"floor h", [](Tuning& t) { t.sparseFloor[2] = 200; }},
-		{"curve 1", [](Tuning& t) { t.amountCurve = 1; }},
-		{"curve 3", [](Tuning& t) { t.amountCurve = 3; }},
+		// Percussion vs K/S/H beyond SHAKER's two (all 0 by default)
+		{"hi vs k", [](Tuning& t) { t.ksh[0][0] = 60; }},
+		{"lo vs s", [](Tuning& t) { t.ksh[1][1] = 60; }},
+		{"bell vs h", [](Tuning& t) { t.ksh[2][2] = 60; }},
+		{"shaker vs k", [](Tuning& t) { t.ksh[3][0] = 60; }},
 		{"jitter 0", [](Tuning& t) { t.jitterScale = 0; }},
 		{"jitter 200", [](Tuning& t) { t.jitterScale = 200; }},
 	};
@@ -246,7 +249,7 @@ static void tuning() {
 		Tuning t;
 		t.pair[0][1] = 0;
 		t.densityScale[3] = 200;
-		t.amountCurve = 1;
+		t.ksh[0][0] = 80;
 		t.jitterScale = 0;
 		e.setTuning(t);
 		e.seed(c.kshSeed, c.percSeed);
@@ -273,8 +276,7 @@ static void tuning() {
 		uint8_t r = byte(rng);
 		int mean = (fill[0] + fill[1] + fill[2]) / 3;
 		int room = (65025 - mean * (255 - r)) * 255 / 65025;
-		check(percAmount(r, fill, 2) == r * room * room / 65025, "percAmount curve 2 exact", n);
-		check(percAmount(r, fill, 1) == r * room / 255, "percAmount curve 1", n);
+		check(percAmount(r, fill) == r * room * room / 65025, "percAmount exact", n);
 	}
 }
 
@@ -301,7 +303,7 @@ static void interplay() {
 	check(half.pair[1][2] == 3, "interplay 6 / 2", half.pair[1][2]);
 	for (const Tuning* u : {&zero, &dbl, &half}) {
 		check(u->ksh[3][1] == 90 && u->ksh[3][2] == 48, "interplay leaves K/S/H penalties");
-		check(u->densityScale[2] == 150 && u->amountCurve == 2 && u->jitterScale == 100, "interplay leaves the rest");
+		check(u->densityScale[2] == 150 && u->jitterScale == 100, "interplay leaves the rest");
 	}
 	// Interplay 100 on the defaults plays the golden vectors
 	check(totalDiffs(withInterplay(Tuning(), 100)) == 0, "interplay 100 matches golden");

@@ -4,17 +4,23 @@
 #include <ctime>
 #include <osdialog.h>
 
-// Descartes Tuning: one knob per descartes::Tuning value, defaults from the
-// engine's Tuning (engine.py engine.FOUR), plus INTERPLAY (a multiplier on the
-// six pair penalties) and EXPORT.
+// Descartes Tuning: a knob per descartes::Tuning value (one HAND density sets
+// both HAND outputs), defaults from the engine's Tuning (engine.py
+// engine.FOUR), plus INTERPLAY (a multiplier on the six pair penalties) and
+// EXPORT.
 
 namespace {
 
 using T = DescartesTuning;
 
-// Each knob's Tuning field
+// Each knob's Tuning field. DENSITY_HAND_PARAM is HAND HI's scale here;
+// readKnobs() copies it to HAND LO.
 uint8_t& field(descartes::Tuning& t, int id) {
 	using namespace descartes;
+	if (id >= T::HI_VS_K_PARAM && id <= T::SHAKER_VS_H_PARAM) {
+		int k = id - T::HI_VS_K_PARAM;
+		return t.ksh[k / 3][k % 3];
+	}
 	switch (id) {
 		case T::PAIR_HI_LO_PARAM: return t.pair[kHandHi][kHandLo];
 		case T::PAIR_HI_BELL_PARAM: return t.pair[kHandHi][kBell];
@@ -22,23 +28,19 @@ uint8_t& field(descartes::Tuning& t, int id) {
 		case T::PAIR_LO_BELL_PARAM: return t.pair[kHandLo][kBell];
 		case T::PAIR_LO_SHAKER_PARAM: return t.pair[kHandLo][kShaker];
 		case T::PAIR_BELL_SHAKER_PARAM: return t.pair[kBell][kShaker];
-		case T::SHAKER_SNARE_PARAM: return t.ksh[kShaker][1];
-		case T::SHAKER_HAT_PARAM: return t.ksh[kShaker][2];
-		case T::DENSITY_HI_PARAM: return t.densityScale[kHandHi];
-		case T::DENSITY_LO_PARAM: return t.densityScale[kHandLo];
+		case T::DENSITY_HAND_PARAM: return t.densityScale[kHandHi];
 		case T::DENSITY_BELL_PARAM: return t.densityScale[kBell];
 		case T::DENSITY_SHAKER_PARAM: return t.densityScale[kShaker];
 		case T::FLOOR_K_PARAM: return t.sparseFloor[0];
 		case T::FLOOR_S_PARAM: return t.sparseFloor[1];
 		case T::FLOOR_H_PARAM: return t.sparseFloor[2];
-		case T::AMOUNT_CURVE_PARAM: return t.amountCurve;
 		default: return t.jitterScale;  // JITTER_PARAM
 	}
 }
 
 constexpr int kNumTuningKnobs = T::JITTER_PARAM + 1;
 
-// Tooltip names (engine.FOUR's output names) and the export's keys
+// Tooltip names and the export's keys
 struct TuningKnob {
 	const char* name;
 	const char* key;
@@ -52,16 +54,24 @@ const TuningKnob kKnobs[kNumTuningKnobs] = {
 	{"HAND LO > BELL", "pair_hand_lo_bell", 255, ""},
 	{"HAND LO > SHAKER", "pair_hand_lo_shaker", 255, ""},
 	{"BELL > SHAKER", "pair_bell_shaker", 255, ""},
-	{"SHAKER vs snare", "shaker_vs_snare", 255, ""},
-	{"SHAKER vs hat", "shaker_vs_hat", 255, ""},
-	{"HAND HI density", "density_hand_hi", 200, "%"},
-	{"HAND LO density", "density_hand_lo", 200, "%"},
-	{"BELL density", "density_bell", 200, "%"},
-	{"SHAKER density", "density_shaker", 200, "%"},
+	{"HI vs K", "hand_hi_vs_k", 255, ""},
+	{"HI vs S", "hand_hi_vs_s", 255, ""},
+	{"HI vs H", "hand_hi_vs_h", 255, ""},
+	{"LO vs K", "hand_lo_vs_k", 255, ""},
+	{"LO vs S", "hand_lo_vs_s", 255, ""},
+	{"LO vs H", "hand_lo_vs_h", 255, ""},
+	{"BELL vs K", "bell_vs_k", 255, ""},
+	{"BELL vs S", "bell_vs_s", 255, ""},
+	{"BELL vs H", "bell_vs_h", 255, ""},
+	{"SHK vs K", "shaker_vs_k", 255, ""},
+	{"SHK vs S", "shaker_vs_s", 255, ""},
+	{"SHK vs H", "shaker_vs_h", 255, ""},
+	{"HAND density", "hand_density", 200, "%"},
+	{"BELL density", "bell_density", 200, "%"},
+	{"SHAKER density", "shaker_density", 200, "%"},
 	{"K sparse floor", "sparse_floor_k", 255, ""},
 	{"S sparse floor", "sparse_floor_s", 255, ""},
 	{"H sparse floor", "sparse_floor_h", 255, ""},
-	{"Amount curve", "amount_curve", 3, ""},
 	{"Chaos jitter", "chaos_jitter", 200, "%"},
 };
 
@@ -72,8 +82,7 @@ DescartesTuning::DescartesTuning() {
 	descartes::Tuning def;
 	for (int i = 0; i < kNumTuningKnobs; i++) {
 		const TuningKnob& k = kKnobs[i];
-		float min = i == AMOUNT_CURVE_PARAM ? 1.f : 0.f;
-		ParamQuantity* q = configParam(i, min, float(k.max), float(field(def, i)), k.name, k.unit);
+		ParamQuantity* q = configParam(i, 0.f, float(k.max), float(field(def, i)), k.name, k.unit);
 		q->snapEnabled = true;
 	}
 	ParamQuantity* q = configParam(INTERPLAY_PARAM, 0.f, 200.f, 100.f, "Interplay", "%");
@@ -84,9 +93,9 @@ DescartesTuning::DescartesTuning() {
 void DescartesTuning::readKnobs(descartes::Tuning& t) {
 	for (int i = 0; i < kNumTuningKnobs; i++) {
 		int v = int(params[i].getValue() + 0.5f);
-		int min = i == AMOUNT_CURVE_PARAM ? 1 : 0;
-		field(t, i) = uint8_t(clamp(v, min, kKnobs[i].max));
+		field(t, i) = uint8_t(clamp(v, 0, kKnobs[i].max));
 	}
+	t.densityScale[descartes::kHandLo] = t.densityScale[descartes::kHandHi];
 }
 
 void DescartesTuning::readTuning(descartes::Tuning& t) {
@@ -146,17 +155,28 @@ struct DescartesTuningWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Positions from panel-specs/descartes-tuning.yaml: columns 8.745 /
-		// 23.235 / 37.725 / 52.215, rows 21 to 114 every 23.25.
-		const float cols[4] = {8.745f, 23.235f, 37.725f, 52.215f};
+		// Positions from panel-specs/descartes-tuning.yaml (19 HP): two
+		// blocks of three columns, 14.49 apart with a 3 mm wider gutter
+		// between them, centred; rows 21 to 114 every 23.25. Left: the
+		// percussion-vs-K/S/H table (rows HI, LO, BELL, SHK; columns K, S,
+		// H). Right: pair penalties (two rows), densities, floors, then
+		// JITTER, INTERPLAY, EXPORT.
+		const float cols[6] = {10.535f, 25.025f, 39.515f, 57.005f, 71.495f, 85.985f};
 		const float rows[5] = {21.f, 44.25f, 67.5f, 90.75f, 114.f};
-		for (int i = 0; i <= DescartesTuning::FLOOR_H_PARAM; i++)
-			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(cols[i % 4], rows[i / 4])), module, i));
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(cols[3], rows[3])), module,
-			DescartesTuning::AMOUNT_CURVE_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(cols[0], rows[4])), module, DescartesTuning::JITTER_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(cols[1], rows[4])), module, DescartesTuning::INTERPLAY_PARAM));
-		addParam(createParamCentered<ExportButton>(mm2px(Vec(cols[3], rows[4])), module, DescartesTuning::EXPORT_PARAM));
+		auto knob = [&](int col, int row, int id) {
+			addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(cols[col], rows[row])), module, id));
+		};
+		for (int k = 0; k < 12; k++)
+			knob(k % 3, k / 3, DescartesTuning::HI_VS_K_PARAM + k);
+		for (int k = 0; k < 6; k++)
+			knob(3 + k % 3, k / 3, DescartesTuning::PAIR_HI_LO_PARAM + k);
+		for (int k = 0; k < 3; k++) {
+			knob(3 + k, 2, DescartesTuning::DENSITY_HAND_PARAM + k);
+			knob(3 + k, 3, DescartesTuning::FLOOR_K_PARAM + k);
+		}
+		knob(3, 4, DescartesTuning::JITTER_PARAM);
+		knob(4, 4, DescartesTuning::INTERPLAY_PARAM);
+		addParam(createParamCentered<ExportButton>(mm2px(Vec(cols[5], rows[4])), module, DescartesTuning::EXPORT_PARAM));
 	}
 };
 

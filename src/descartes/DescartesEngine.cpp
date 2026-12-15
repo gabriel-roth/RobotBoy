@@ -113,20 +113,10 @@ uint8_t effectiveFill(uint8_t fill, uint8_t floor, uint8_t ratio) {
 	return int(fill) * (65025 - int(ratio) * (255 - int(floor))) / 65025;
 }
 
-uint8_t percAmount(uint8_t ratio, const uint8_t fill[3], int curve) {
+uint8_t percAmount(uint8_t ratio, const uint8_t fill[3]) {
 	int mean = (fill[0] + fill[1] + fill[2]) / 3;
 	int room = (65025 - mean * (255 - ratio)) * 255 / 65025;  // 1 - D (1 - r), 0..255
-	if (curve < 1)
-		curve = 1;
-	if (curve > 3)
-		curve = 3;
-	// ratio * room^p / 255^p; p = 2 is engine.py's ratio * room * room / 65025
-	int64_t num = ratio, den = 1;
-	for (int k = 0; k < curve; k++) {
-		num *= room;
-		den *= 255;
-	}
-	return uint8_t(num / den);
+	return ratio * room * room / 65025;
 }
 
 Tuning withInterplay(const Tuning& t, int percent) {
@@ -202,7 +192,7 @@ void evalPercussion(uint8_t step, const Settings& s, const Tuning& tu, const int
 	// Sixteenth notes only; amount 0 (always at Ratio 0) plays no percussion.
 	if (step & 1)
 		return;
-	uint8_t amount = percAmount(s.ratio, s.fill, tu.amountCurve);
+	uint8_t amount = percAmount(s.ratio, s.fill);
 	if (amount == 0)
 		return;
 

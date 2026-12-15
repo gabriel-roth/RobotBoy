@@ -3,56 +3,81 @@
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/descartes-tuning.yaml --out res/DescartesTuning.svg
 #
 # Dev tool, not for release: a live tuning expander for Descartes. Scratch
-# panel like descartes.yaml: black and white, 12 HP, a plain 4 x 5 grid of
-# knobs with text labels under each. Keep every position in sync with
+# panel like descartes.yaml: black and white, 19 HP (96.52 mm), knobs with
+# text labels under each. Keep every position in sync with
 # src/DescartesTuning.cpp.
-#  - Columns as Descartes: 8.745 / 23.235 / 37.725 / 52.215.
+#  - Two blocks of three columns, 14.49 apart (Descartes' pitch), with a gutter
+#    3 mm wider between them: span 5 * 14.49 + 3 = 75.45, centred, so the
+#    margins are (96.52 - 75.45) / 2 = 10.535 each side.
 #  - Rows from 21 to 114, 23.25 mm apart; labels (2.0) 7.5 below each control.
-#  - Rows: pair penalties (4), pair penalties (2) + SHAKER vs snare / hat,
-#    densities, K/S/H floors + amount curve, jitter + INTERPLAY + EXPORT.
+#  - Left block: percussion vs K/S/H, rows HI, LO, BELL, SHK; columns K, S, H.
+#  - Right block: pair penalties (two rows), densities, K/S/H floors, then
+#    JITTER, INTERPLAY, EXPORT.
 slug: DescartesTuning
-name: TUNING
-hp: 12
+name: DESCARTES TUNING
+hp: 19
 
 theme:
   background: "#000000"
   text_color: "#ffffff"
   title_color: "#ffffff"
+  casing: preserve  # "HI vs K" labels keep their lowercase vs
   screws: none    # the module widget draws its own ScrewBlack corners.
 
 title:
   size: 6.0
 
 grids:
-  main:
-    cols: [8.745, 23.235, 37.725, 52.215]
+  ksh:
+    cols: [10.535, 25.025, 39.515]
+    rows: {from: 21, to: 114, count: 5, names: [r1, r2, r3, r4, r5]}
+  ksh_labels:
+    cols: [10.535, 25.025, 39.515]
+    rows: {from: 28.5, to: 121.5, count: 5, names: [r1, r2, r3, r4, r5]}
+  right:
+    cols: [57.005, 71.495, 85.985]
     rows: {from: 21, to: 114, count: 5, names: [pairs1, pairs2, density, floor, misc]}
-  labels:
-    cols: [8.745, 23.235, 37.725, 52.215]
+  right_labels:
+    cols: [57.005, 71.495, 85.985]
     rows: {from: 28.5, to: 121.5, count: 5, names: [pairs1, pairs2, density, floor, misc]}
 
 elements:
-  - row: {grid: main, at: pairs1}
-    place: [{name: PAIR_HI_LO_PARAM}, {name: PAIR_HI_BELL_PARAM}, {name: PAIR_HI_SHAKER_PARAM}, {name: PAIR_LO_BELL_PARAM}]
-  - row: {grid: labels, at: pairs1, size: 2.0}
-    place: [HI>LO, HI>BELL, HI>SHK, LO>BELL]
+  # Percussion vs K/S/H
+  - row: {grid: ksh, at: r1}
+    place: [{name: HI_VS_K_PARAM}, {name: HI_VS_S_PARAM}, {name: HI_VS_H_PARAM}]
+  - row: {grid: ksh_labels, at: r1, size: 2.0}
+    place: [HI vs K, HI vs S, HI vs H]
+  - row: {grid: ksh, at: r2}
+    place: [{name: LO_VS_K_PARAM}, {name: LO_VS_S_PARAM}, {name: LO_VS_H_PARAM}]
+  - row: {grid: ksh_labels, at: r2, size: 2.0}
+    place: [LO vs K, LO vs S, LO vs H]
+  - row: {grid: ksh, at: r3}
+    place: [{name: BELL_VS_K_PARAM}, {name: BELL_VS_S_PARAM}, {name: BELL_VS_H_PARAM}]
+  - row: {grid: ksh_labels, at: r3, size: 2.0}
+    place: [BELL vs K, BELL vs S, BELL vs H]
+  - row: {grid: ksh, at: r4}
+    place: [{name: SHAKER_VS_K_PARAM}, {name: SHAKER_VS_S_PARAM}, {name: SHAKER_VS_H_PARAM}]
+  - row: {grid: ksh_labels, at: r4, size: 2.0}
+    place: [SHK vs K, SHK vs S, SHK vs H]
 
-  - row: {grid: main, at: pairs2}
-    place: [{name: PAIR_LO_SHAKER_PARAM}, {name: PAIR_BELL_SHAKER_PARAM}, {name: SHAKER_SNARE_PARAM}, {name: SHAKER_HAT_PARAM}]
-  - row: {grid: labels, at: pairs2, size: 2.0}
-    place: [LO>SHK, BELL>SHK, SHK V S, SHK V H]
-
-  - row: {grid: main, at: density}
-    place: [{name: DENSITY_HI_PARAM}, {name: DENSITY_LO_PARAM}, {name: DENSITY_BELL_PARAM}, {name: DENSITY_SHAKER_PARAM}]
-  - row: {grid: labels, at: density, size: 2.0}
-    place: [DENS HI, DENS LO, DENS BELL, DENS SHK]
-
-  - row: {grid: main, at: floor}
-    place: [{name: FLOOR_K_PARAM}, {name: FLOOR_S_PARAM}, {name: FLOOR_H_PARAM}, {name: AMOUNT_CURVE_PARAM, widget: RoundBlackSnapKnob}]
-  - row: {grid: labels, at: floor, size: 2.0}
-    place: [FLOOR K, FLOOR S, FLOOR H, CURVE]
-
-  - row: {grid: main, at: misc}
-    place: [{name: JITTER_PARAM}, {name: INTERPLAY_PARAM}, ~, {name: EXPORT_PARAM, widget: VCVButton}]
-  - row: {grid: labels, at: misc, size: 2.0}
-    place: [JITTER, INTERPLAY, ~, EXPORT]
+  # Pair penalties, densities, floors, the rest
+  - row: {grid: right, at: pairs1}
+    place: [{name: PAIR_HI_LO_PARAM}, {name: PAIR_HI_BELL_PARAM}, {name: PAIR_HI_SHAKER_PARAM}]
+  - row: {grid: right_labels, at: pairs1, size: 2.0}
+    place: [HI>LO, HI>BELL, HI>SHK]
+  - row: {grid: right, at: pairs2}
+    place: [{name: PAIR_LO_BELL_PARAM}, {name: PAIR_LO_SHAKER_PARAM}, {name: PAIR_BELL_SHAKER_PARAM}]
+  - row: {grid: right_labels, at: pairs2, size: 2.0}
+    place: [LO>BELL, LO>SHK, BELL>SHK]
+  - row: {grid: right, at: density}
+    place: [{name: DENSITY_HAND_PARAM}, {name: DENSITY_BELL_PARAM}, {name: DENSITY_SHAKER_PARAM}]
+  - row: {grid: right_labels, at: density, size: 2.0}
+    place: [DENS HAND, DENS BELL, DENS SHK]
+  - row: {grid: right, at: floor}
+    place: [{name: FLOOR_K_PARAM}, {name: FLOOR_S_PARAM}, {name: FLOOR_H_PARAM}]
+  - row: {grid: right_labels, at: floor, size: 2.0}
+    place: [FLOOR K, FLOOR S, FLOOR H]
+  - row: {grid: right, at: misc}
+    place: [{name: JITTER_PARAM}, {name: INTERPLAY_PARAM}, {name: EXPORT_PARAM, widget: VCVButton}]
+  - row: {grid: right_labels, at: misc, size: 2.0}
+    place: [JITTER, INTERPLAY, EXPORT]
