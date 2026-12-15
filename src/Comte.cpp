@@ -176,7 +176,7 @@ struct ComteDisplay : widget::Widget {
 		NVGcontext* vg = args.vg;
 		const float w = box.size.x, h = box.size.y;
 		const float pad = w * 0.02f;
-		const float labelW = w * 0.12f;   // row labels at the left (up to 5 letters)
+		const float labelW = w * 0.165f;   // row labels at the left (up to 7 letters)
 		const float headerH = h * 0.09f;  // room for the EUCLID and FROZEN tags
 		const float gx = labelW, gy = headerH;
 		const float gw = w - labelW - pad, gh = h - headerH - pad;
@@ -189,7 +189,7 @@ struct ComteDisplay : widget::Widget {
 		std::shared_ptr<window::Font> f = font();
 		if (f) {
 			nvgFontFaceId(vg, f->handle);
-			nvgFontSize(vg, std::min(rowH * 0.4f, labelW * 0.3f));
+			nvgFontSize(vg, std::min(rowH * 0.4f, w * 0.036f));
 			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 			for (int r = 0; r < kRows; r++) {
 				nvgFillColor(vg, rgb(colors.row[r], 0.85f));
@@ -197,7 +197,7 @@ struct ComteDisplay : widget::Widget {
 				nvgText(vg, labelW * 0.5f, ly, kNames[r], nullptr);
 				// A frozen row's name is outlined, as the FROZEN tag
 				if (snap.channelsHeld >> r & 1) {
-					const float bw = labelW * 0.94f, bh = labelW * 0.46f;
+					const float bw = labelW * 0.94f, bh = w * 0.055f;
 					nvgBeginPath(vg);
 					nvgRoundedRect(vg, (labelW - bw) * 0.5f, ly - bh * 0.5f, bw, bh, bh * 0.3f);
 					nvgStrokeColor(vg, rgb(colors.row[r], 0.85f));

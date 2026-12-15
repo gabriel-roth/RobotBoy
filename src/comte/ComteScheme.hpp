@@ -9,7 +9,7 @@ namespace comte {
 using lucarne::Rgb;
 
 inline constexpr int kRows = 7;
-inline constexpr const char* kNames[kRows] = {"KICK", "SNARE", "HAT", "HI C", "LO C", "BELL", "SHAKE"};
+inline constexpr const char* kNames[kRows] = {"KICK", "SNARE", "HAT", "HAND HI", "HAND LO", "BELL", "SHAKER"};
 
 // Row colors by scheme, in kNames order. K, S and H form one family and the
 // percussion another, around the scheme's own two accent hues.

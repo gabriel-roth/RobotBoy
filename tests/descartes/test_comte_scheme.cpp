@@ -46,7 +46,7 @@ int main() {
 	check(comte::colors(-1).row == comte::kRowColors[0] && comte::colors(99).row == comte::kRowColors[0],
 	      "range", "out-of-range index", -1);
 	for (const char* n : comte::kNames)
-		check(std::strlen(n) <= 5, n, "name over 5 letters", -1);
+		check(std::strlen(n) <= 7, n, "name over 7 letters", -1);
 	std::printf(failures ? "%d failures\n" : "comte schemes ok\n", failures);
 	return failures != 0;
 }
