@@ -53,7 +53,7 @@ def run_case(tables, c):
     trig, acc, ev = [], [], []
     for t in range(c['n_ticks']):
         ratio = c['ratio2'] if t >= c['change_tick'] else c['ratio']
-        out = e.tick_clock(c['x'], c['y'], c['chaos'], c['fill'], ratio, c['tpc'], c['interplay'])
+        out = e.tick_clock(c['x'], c['y'], c['chaos'], c['fill'], ratio, c['tpc'], c['interplay'], c['jitter'])
         if out is None:
             trig.append(0); acc.append(0); ev.append(0)
         else:
@@ -71,7 +71,8 @@ def random_case(rng, tpc, n_ticks):
                 ksh_seed=rng.randrange(1, 0x10000) if rng.random() < 0.5 else 0x21,
                 perc_seed=rng.randrange(1, 0x10000) if rng.random() < 0.5 else 0x5A5A,
                 tpc=tpc, n_ticks=n_ticks, change_tick=n_ticks, ratio2=0, name='random',
-                interplay=rng.choice([0, 100, 200, rng.randrange(201)]))
+                interplay=rng.choice([0, 100, 200, rng.randrange(201)]),
+                jitter=rng.choice([0, engine.JITTER_MAX, rng.randrange(engine.JITTER_MAX + 1)]))
 
 
 def build_cases():
@@ -98,6 +99,7 @@ def write_header(tables, cases, path):
              '\tuint16_t changeTick;  // ratio becomes ratio2 from this tick on (nTicks: never)',
              '\tuint8_t ratio2;',
              '\tuint8_t interplay;  // 0-200 %',
+             '\tuint8_t jitter;     // percussion jitter spread, 0-126',
              '\tbool midBar;',
              '\tconst uint8_t* triggers;',
              '\tconst uint8_t* accents;',
@@ -111,9 +113,9 @@ def write_header(tables, cases, path):
         lines.append('static const uint8_t kE%d[] = {%s};' % (n, fmt(ev)))
     lines += ['', 'static const Case kCases[] = {']
     for n, c in enumerate(cases):
-        lines.append('\t{%d, %d, %d, {%s}, %d, 0x%04X, 0x%04X, %d, %d, %d, %d, %d, %s, kT%d, kA%d, kE%d},' % (
+        lines.append('\t{%d, %d, %d, {%s}, %d, 0x%04X, 0x%04X, %d, %d, %d, %d, %d, %d, %s, kT%d, kA%d, kE%d},' % (
             c['x'], c['y'], c['chaos'], fmt(c['fill']), c['ratio'], c['ksh_seed'], c['perc_seed'],
-            c['tpc'], c['n_ticks'], c['change_tick'], c['ratio2'], c['interplay'],
+            c['tpc'], c['n_ticks'], c['change_tick'], c['ratio2'], c['interplay'], c['jitter'],
             'true' if c['name'] == 'mid_bar' else 'false', n, n, n))
     lines += ['};', '', 'constexpr int kNumCases = %d;' % len(cases), '', '}  // namespace golden', '']
     open(path, 'w').write('\n'.join(lines))

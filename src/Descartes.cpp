@@ -25,6 +25,7 @@ struct Descartes : Module, CalqueSource {
 		BELL_DENSITY_PARAM,
 		SHAKER_DENSITY_PARAM,
 		INTERPLAY_PARAM,
+		JITTER_PARAM,
 		MODE_PARAM,
 		PARAMS_LEN
 	};
@@ -107,6 +108,7 @@ struct Descartes : Module, CalqueSource {
 		configParam(BELL_DENSITY_PARAM, 0.f, 1.f, 0.5f, "Bell density", "%", 0.f, 100.f);
 		configParam(SHAKER_DENSITY_PARAM, 0.f, 1.f, 0.5f, "Shaker density", "%", 0.f, 100.f);
 		configParam(INTERPLAY_PARAM, 0.f, 1.f, 0.5f, "Interplay", "%", 0.f, 200.f);
+		configParam(JITTER_PARAM, 0.f, 1.f, 0.f, "Jitter", "%", 0.f, 100.f);
 		configSwitch(MODE_PARAM, 0.f, 1.f, 0.f, "Mode", {"Map", "Euclidean"});
 
 		configInput(X_INPUT, "Map X CV");
@@ -176,6 +178,7 @@ struct Descartes : Module, CalqueSource {
 		s.fill[2] = readControl(FILL_H_PARAM, FILL_H_INPUT);
 		s.ratio = readControl(RATIO_PARAM, RATIO_INPUT);
 		s.interplay = uint8_t(clamp(params[INTERPLAY_PARAM].getValue(), 0.f, 1.f) * 200.f + 0.5f);
+		s.jitter = uint8_t(clamp(params[JITTER_PARAM].getValue(), 0.f, 1.f) * descartes::kJitterMax + 0.5f);
 		s.euclidean = params[MODE_PARAM].getValue() > 0.5f;
 	}
 
@@ -295,6 +298,7 @@ struct DescartesWidget : ModuleWidget {
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(66.705, 36.5)), module, Descartes::BELL_DENSITY_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(66.705, 52.0)), module, Descartes::SHAKER_DENSITY_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(66.705, 67.5)), module, Descartes::INTERPLAY_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(66.705, 83.0)), module, Descartes::JITTER_PARAM));
 
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(8.745, 36.5)), module, Descartes::FILL_K_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(23.235, 36.5)), module, Descartes::FILL_S_PARAM));

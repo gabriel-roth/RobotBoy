@@ -32,8 +32,7 @@ uint8_t& field(descartes::Tuning& t, int id) {
 		case T::FLOOR_H_PARAM: return t.sparseFloor[2];
 		case T::STRICT_KS_PARAM: return t.strictKs;
 		case T::STRICT_H_PARAM: return t.strictH;
-		case T::STRICT_PAIR_PARAM: return t.strictPair;
-		default: return t.jitterScale;  // JITTER_PARAM
+		default: return t.strictPair;  // STRICT_PAIR_PARAM
 	}
 }
 
@@ -68,7 +67,6 @@ const TuningKnob kKnobs[kNumTuningKnobs] = {
 	{"K sparse floor", "sparse_floor_k", 255, ""},
 	{"S sparse floor", "sparse_floor_s", 255, ""},
 	{"H sparse floor", "sparse_floor_h", 255, ""},
-	{"Chaos jitter", "chaos_jitter", 200, "%"},
 	{"Strict K/S", "strict_ks", 255, ""},
 	{"Strict H", "strict_h", 255, ""},
 	{"Strict pair", "strict_pair", 255, ""},
@@ -150,8 +148,8 @@ struct DescartesTuningWidget : ModuleWidget {
 		// blocks of three columns, 14.49 apart with a 3 mm wider gutter
 		// between them, centred; rows 21 to 114 every 23.25. Left: the
 		// percussion-vs-K/S/H table (rows HI, LO, BELL, SHK; columns K, S,
-		// H). Right: pair penalties (two rows), floors, JITTER and EXPORT,
-		// then the strict targets KS, H, PAIR.
+		// H). Right: pair penalties (two rows), floors, EXPORT, then the
+		// strict targets KS, H, PAIR.
 		const float cols[6] = {10.535f, 25.025f, 39.515f, 57.005f, 71.495f, 85.985f};
 		const float rows[5] = {21.f, 44.25f, 67.5f, 90.75f, 114.f};
 		auto knob = [&](int col, int row, int id) {
@@ -163,7 +161,6 @@ struct DescartesTuningWidget : ModuleWidget {
 			knob(3 + k % 3, k / 3, DescartesTuning::PAIR_HI_LO_PARAM + k);
 		for (int k = 0; k < 3; k++)
 			knob(3 + k, 2, DescartesTuning::FLOOR_K_PARAM + k);
-		knob(3, 3, DescartesTuning::JITTER_PARAM);
 		for (int k = 0; k < 3; k++)
 			knob(3 + k, 4, DescartesTuning::STRICT_KS_PARAM + k);
 		addParam(createParamCentered<ExportButton>(mm2px(Vec(cols[5], rows[3])), module, DescartesTuning::EXPORT_PARAM));

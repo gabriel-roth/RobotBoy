@@ -11,8 +11,8 @@
 #    margins are (96.52 - 75.45) / 2 = 10.535 each side.
 #  - Rows from 21 to 114, 23.25 mm apart; labels (2.0) 7.5 below each control.
 #  - Left block: percussion vs K/S/H, rows HI, LO, BELL, SHK; columns K, S, H.
-#  - Right block: pair penalties (two rows), K/S/H floors, JITTER and EXPORT,
-#    then INTERPLAY's strict targets. The density scales and INTERPLAY are
+#  - Right block: pair penalties (two rows), K/S/H floors, EXPORT, then
+#    INTERPLAY's strict targets. The density scales, INTERPLAY and JITTER are
 #    knobs on Descartes itself.
 slug: DescartesTuning
 name: DESCARTES TUNING
@@ -74,8 +74,6 @@ elements:
     place: [{name: FLOOR_K_PARAM}, {name: FLOOR_S_PARAM}, {name: FLOOR_H_PARAM}]
   - row: {grid: right_labels, at: floor, size: 2.0}
     place: [FLOOR K, FLOOR S, FLOOR H]
-  - {name: JITTER_PARAM, grid: right, col: 1, row: misc}
-  - {text: JITTER, grid: right_labels, col: 1, row: misc, size: 2.0}
   - {name: EXPORT_PARAM, grid: right, col: 3, row: misc, widget: VCVButton}
   - {text: EXPORT, grid: right_labels, col: 3, row: misc, size: 2.0}
   - row: {grid: right, at: strict}

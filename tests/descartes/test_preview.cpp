@@ -145,15 +145,15 @@ int main() {
 	t.ksh[0][0] = 70;   // HI vs K
 	t.ksh[1][2] = 50;   // LO vs H
 	t.ksh[2][1] = 90;   // BELL vs S
-	t.jitterScale = 180;
-	for (const Settings& s : cfgs) {
+	for (Settings s : cfgs) {
 		tag++;
+		s.jitter = kJitterMax;
 		for (uint8_t tpc : {6, 3, 1}) testDrums(tpc, s, tag, t);
 	}
 	t.ksh[0][0] = 0;
 	t.ksh[3][0] = 120;  // SHAKER vs K
-	t.jitterScale = 0;
-	for (const Settings& s : cfgs) {
+	for (Settings s : cfgs) {
+		s.jitter = 40;
 		tag++;
 		for (uint8_t tpc : {6, 3, 1}) testDrums(tpc, s, tag, t);
 	}

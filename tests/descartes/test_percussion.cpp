@@ -32,6 +32,7 @@ static Settings caseSettings(const golden::Case& c) {
 		s.fill[i] = c.fill[i];
 	s.ratio = c.ratio;
 	s.interplay = c.interplay;
+	s.jitter = c.jitter;
 	s.euclidean = false;
 	return s;
 }
@@ -229,8 +230,6 @@ static void tuning() {
 		{"lo vs s", [](Tuning& t) { t.ksh[1][1] = 60; }},
 		{"bell vs h", [](Tuning& t) { t.ksh[2][2] = 60; }},
 		{"shaker vs k", [](Tuning& t) { t.ksh[3][0] = 60; }},
-		{"jitter 0", [](Tuning& t) { t.jitterScale = 0; }},
-		{"jitter 200", [](Tuning& t) { t.jitterScale = 200; }},
 		// INTERPLAY's strict targets (golden cases above 100 only)
 		{"strict ks", [](Tuning& t) { t.strictKs = 200; }},
 		{"strict h", [](Tuning& t) { t.strictH = 200; }},
@@ -256,7 +255,6 @@ static void tuning() {
 		t.setPair(0, 1, 0);
 		t.densityScale[3] = 200;
 		t.ksh[0][0] = 80;
-		t.jitterScale = 0;
 		e.setTuning(t);
 		e.seed(c.kshSeed, c.percSeed);
 		e.reset();
@@ -296,7 +294,7 @@ static void densityKnob() {
 	const Tuning t;
 	check(t.densityScale[0] == 100 && t.densityScale[1] == 100 && t.densityScale[2] == 70 && t.densityScale[3] == 130,
 	      "default density scales");
-	check(t.jitterScale == 133, "default jitter scale");
+
 }
 
 // INTERPLAY blends every penalty: 0 at I = 0, the fitted value at 100, the
@@ -388,6 +386,50 @@ static void interplayKeepsCount() {
 	}
 }
 
+// JITTER moves the percussion only: with Chaos 0 the K/S/H bar repeats
+// exactly, while the percussion changes from bar to bar
+static void jitterPercussionOnly() {
+	int percVaried = 0;
+	for (int pos = 0; pos < 5; pos++) {
+		Engine e;
+		Settings s;
+		s.x = 40 + 40 * pos;
+		s.y = 200 - 35 * pos;
+		s.chaos = 0;
+		s.ratio = 180;
+		s.jitter = kJitterMax;
+		uint8_t first[16] = {};
+		bool percDiffers = false;
+		for (int bar = 0; bar < 8; bar++)
+			for (int k = 0; k < 16; k++) {
+				StepOutput o = e.tick(s, 6);
+				if (bar == 0) {
+					first[k] = o.triggers;
+					continue;
+				}
+				check((o.triggers & 0x07) == (first[k] & 0x07), "jitter leaves K/S/H alone", pos, bar * 16 + k);
+				check(o.accents == 0 || (o.accents & ~0x07) == 0, "accents K/S/H only", pos);
+				if ((o.triggers & kPercBits) != (first[k] & kPercBits))
+					percDiffers = true;
+			}
+		percVaried += percDiffers;
+	}
+	check(percVaried == 5, "jitter varies the percussion bar to bar", percVaried);
+	// And with JITTER 0 and Chaos 0 every bar is the same
+	Engine e;
+	Settings s;
+	s.ratio = 180;
+	uint8_t first[16] = {};
+	for (int bar = 0; bar < 4; bar++)
+		for (int k = 0; k < 16; k++) {
+			StepOutput o = e.tick(s, 6);
+			if (bar == 0)
+				first[k] = o.triggers;
+			else
+				check(o.triggers == first[k], "no jitter, no chaos: bars repeat", bar, k);
+		}
+}
+
 int main() {
 	goldenCases();
 	ratioMidBar();
@@ -398,6 +440,7 @@ int main() {
 	tuning();
 	interplay();
 	interplayKeepsCount();
+	jitterPercussionOnly();
 	densityKnob();
 	if (failures) {
 		std::printf("test_percussion: %d failures\n", failures);

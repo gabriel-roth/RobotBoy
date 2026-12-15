@@ -26,6 +26,10 @@ namespace descartes {
 
 // 8-bit controls, as Grids reads them. In Euclidean mode x, y and chaos are the
 // kick, snare and hat lengths (the firmware's settings union).
+// The JITTER knob's spread at full CW (engine.py JITTER_MAX): the old
+// maximum, Chaos 255 at a 200 % jitter scale.
+constexpr int kJitterMax = 126;
+
 struct Settings {
 	uint8_t x = 128, y = 128, chaos = 0;
 	uint8_t fill[3] = {128, 128, 128};
@@ -33,6 +37,9 @@ struct Settings {
 	// INTERPLAY, 0-200 %: where percussion lands relative to K/S/H and each
 	// other (see interplayPenalty), not how much plays.
 	uint8_t interplay = 100;
+	// Percussion jitter spread, 0-kJitterMax (the JITTER knob). Chaos moves
+	// K/S/H only, as Grids.
+	uint8_t jitter = 0;
 	bool euclidean = false;
 };
 
@@ -69,8 +76,6 @@ struct Tuning {
 	// K/S/H fill at Ratio max for a fully dense part: Ratio thins each part
 	// proportionally toward fill * floor / 255 (engine.py SPARSE_FLOOR).
 	uint8_t sparseFloor[3] = {77, 64, 64};
-	// Percent of the Chaos jitter spread, 0-200 (engine.py JITTER_4).
-	uint8_t jitterScale = 133;
 	// INTERPLAY's strict targets, the penalties at 200 % (engine.py
 	// STRICT_4): strictKs for every vs-K and vs-S entry, strictH for every
 	// vs-H entry, strictPair for every pair.

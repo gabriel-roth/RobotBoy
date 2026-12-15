@@ -4,7 +4,7 @@
 #
 # Scratch panel: black and white, 15 HP, a plain grid of 4 columns x 7 rows
 # with text labels under each control, plus a fifth column with the three
-# percussion density knobs and INTERPLAY beside the Ratio column. The real panel design comes later. Keep every position
+# percussion density knobs, INTERPLAY and JITTER beside the Ratio column. The real panel design comes later. Keep every position
 # in sync with src/Descartes.cpp.
 #  - Columns as Tune's: 8.745 / 23.235 / 37.725 / 52.215, and a fifth at the
 #    same pitch, 66.705 (right margin 76.2 - 66.705 = 9.5).
@@ -51,6 +51,8 @@ elements:
   - {text: SHK DENS, grid: labels, col: 5, row: cv, size: 2.0}
   - {name: INTERPLAY_PARAM, grid: main, col: 5, row: fillcv}
   - {text: INTERPLAY, grid: labels, col: 5, row: fillcv, size: 2.0}
+  - {name: JITTER_PARAM, grid: main, col: 5, row: perc}
+  - {text: JITTER, grid: labels, col: 5, row: perc, size: 2.0}
 
   - row: {grid: main, at: fills}
     place: [{name: FILL_K_PARAM}, {name: FILL_S_PARAM}, {name: FILL_H_PARAM}, {name: MODE_PARAM, widget: CKSS}]

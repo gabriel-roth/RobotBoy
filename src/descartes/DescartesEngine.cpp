@@ -337,9 +337,9 @@ void Engine::drawBarRandomness(const Settings& s) {
 	uint8_t randomness = s.chaos >> 2;
 	for (uint8_t i = 0; i < kNumParts; i++)
 		perturbation_[i] = u8u8MulShift8(lfsrByte(kshRng_), randomness);
-	// The jitter scale changes the spread only, never the number or order of
-	// draws (slot-major, as engine.py)
-	int spread = (s.chaos >> 2) * tuning_.jitterScale / 100;
+	// JITTER sets the spread only, never the number or order of draws
+	// (slot-major, as engine.py)
+	int spread = s.jitter;
 	for (int slot = 0; slot < kNumPercOutputs; slot++)
 		for (int k = 0; k < 16; k++)
 			jitter_[slot][k] = ((lfsrByte(percRng_) * spread) >> 8) - (spread >> 1);

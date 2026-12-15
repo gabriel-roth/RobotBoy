@@ -32,7 +32,6 @@ struct DescartesTuning : Module {
 		FLOOR_K_PARAM,
 		FLOOR_S_PARAM,
 		FLOOR_H_PARAM,
-		JITTER_PARAM,
 		// INTERPLAY's strict targets (Descartes' INTERPLAY knob at 200 %)
 		STRICT_KS_PARAM,
 		STRICT_H_PARAM,
