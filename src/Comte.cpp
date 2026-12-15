@@ -1,5 +1,6 @@
 #include "Comte.hpp"
 #include "comte/ComteScheme.hpp"
+#include "shared/ScreenInk.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,11 +10,28 @@
 // 32nd-note step of the whole bar, and the play cursor: the column of the
 // step most recently evaluated.
 
-// Display rect (mm): the SCREEN rect in res/Comte.svg
-// (panel-specs/comte.yaml).
-static constexpr float kScreenX = 1.5f, kScreenY = 17.f, kScreenW = 94.6f, kScreenH = 106.f;
-// The FREEZE buttons and jacks, in line with the screen's rows
-static constexpr float kFreezeX = 104.16f, kFreezeInX = 114.36f, kRowY = 33.295f, kRowPitch = 13.5097f;
+// Display rect (mm) and the FREEZE buttons and jacks, in line with the screen's
+// rows. VCV: res/Comte.svg (panel-specs/comte.yaml). MetaModule: a wider screen,
+// to fill more of its 320 x 240 full-screen view (panel-specs/comte-mm.yaml);
+// the firmware resets displays wider than 400 px (135.46 mm).
+static constexpr float kScreenX = 1.5f, kScreenY = 17.f, kScreenH = 106.f;
+#ifdef METAMODULE
+static constexpr float kScreenW = 135.24f;
+static constexpr float kFreezeX = 144.8f, kFreezeInX = 155.f;
+#else
+static constexpr float kScreenW = 94.6f;
+static constexpr float kFreezeX = 104.16f, kFreezeInX = 114.36f;
+#endif
+static constexpr float kRowY = 33.295f, kRowPitch = 13.5097f;
+// Below the rows and at their right (mm); the row positions depend on it
+static constexpr float kScreenPad = 1.892f;
+
+// MetaModule has no neighbors on a panel: expanders are chosen from a menu
+#ifdef METAMODULE
+static const char* const kNoSource = "Add from Descartes's Expanders menu";
+#else
+static const char* const kNoSource = "Place next to Descartes";
+#endif
 
 int comteDefaultScheme = 0;
 
@@ -79,22 +97,32 @@ ComteSource* Comte::source() const {
 // The look: one hue per row on a plain screen, in one of Lucarne's color
 // schemes (comte/ComteScheme.hpp).
 //
-// VCV only. A MetaModule port would pass every color here through
-// lucarne::DisplayBoost (src/shared/DisplayBoost.hpp, kMetaModule) in rgb()
-// below, as Lucarne does; it isn't used on VCV.
-namespace comte {
-
-inline NVGcolor rgb(Rgb c, float alpha = 1.f) {
-	return nvgRGBAf(c.r / 255.f, c.g / 255.f, c.b / 255.f, alpha);
-}
-
-}  // namespace comte
+// MetaModule's NanoVG has no gradients (it fills with the inner color) and
+// renders every shape separately, clip included. So there the glows and clips
+// are left out, the play cursor is a flat column and only the sixteenths get a
+// dot when empty.
 
 struct ComteDisplay : widget::Widget {
 	Comte* module = nullptr;
 	ComteSnapshot snap;
 	bool demoReady = false;
 	comte::Colors colors = comte::colors(0);
+
+	NVGcolor ink(comte::Rgb c, float alpha = 1.f) const {
+		return screenInk(c, alpha, colors.bg);
+	}
+	// For text. MetaModule draws any colored text at full brightness, which a
+	// light screen swallows; grays it leaves alone.
+	NVGcolor textInk(comte::Rgb c, float alpha = 1.f) const {
+#ifdef METAMODULE
+		if (colors.bg.g > 0x80)
+			c = {0x40, 0x40, 0x40};
+		const NVGcolor n = ink(c, alpha);
+		return colors.bg.g > 0x80 ? nvgRGBf(n.g, n.g, n.g) : n;
+#else
+		return ink(c, alpha);
+#endif
+	}
 
 	static constexpr int kRows = comte::kRows;
 	static constexpr int kSteps = 32;
@@ -106,10 +134,12 @@ struct ComteDisplay : widget::Widget {
 			colors = comte::colors(module ? module->colorScheme.load() : 0);
 			NVGcontext* vg = args.vg;
 			nvgSave(vg);
+#ifndef METAMODULE
 			nvgScissor(vg, 0.f, 0.f, box.size.x, box.size.y);
+#endif
 			nvgBeginPath(vg);
 			nvgRect(vg, 0.f, 0.f, box.size.x, box.size.y);
-			nvgFillColor(vg, comte::rgb(colors.bg));
+			nvgFillColor(vg, ink(colors.bg));
 			nvgFill(vg);
 
 			if (!module) {
@@ -132,7 +162,7 @@ struct ComteDisplay : widget::Widget {
 			else if (!module->isBypassed()) {
 				ComteSource* src = module->source();
 				if (!src)
-					drawMessage(args, "Place next to Descartes");
+					drawMessage(args, kNoSource);
 				else {
 					// A read that keeps meeting a write keeps the last snapshot
 					ComteSnapshot fresh;
@@ -158,7 +188,7 @@ struct ComteDisplay : widget::Widget {
 		for (int r = 0; r < kRows; r++) {
 			nvgBeginPath(vg);
 			nvgCircle(vg, w * 0.5f + (r - 3) * gap, h * 0.44f, dot);
-			nvgFillColor(vg, comte::rgb(colors.row[r], 0.55f));
+			nvgFillColor(vg, ink(colors.row[r], 0.55f));
 			nvgFill(vg);
 		}
 		std::shared_ptr<window::Font> f = font();
@@ -166,7 +196,7 @@ struct ComteDisplay : widget::Widget {
 			return;
 		nvgFontFaceId(vg, f->handle);
 		nvgFontSize(vg, w * 0.045f);
-		nvgFillColor(vg, comte::rgb(colors.text));
+		nvgFillColor(vg, textInk(colors.text));
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		nvgText(vg, w * 0.5f, h * 0.52f, text, nullptr);
 	}
@@ -175,7 +205,7 @@ struct ComteDisplay : widget::Widget {
 		using namespace comte;
 		NVGcontext* vg = args.vg;
 		const float w = box.size.x, h = box.size.y;
-		const float pad = w * 0.02f;
+		const float pad = mm2px(kScreenPad);
 		const float labelW = w * 0.165f;   // row labels at the left (up to 7 letters)
 		const float headerH = h * 0.09f;  // room for the EUCLID and FROZEN tags
 		const float gx = labelW, gy = headerH;
@@ -192,7 +222,7 @@ struct ComteDisplay : widget::Widget {
 			nvgFontSize(vg, std::min(rowH * 0.4f, w * 0.036f));
 			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 			for (int r = 0; r < kRows; r++) {
-				nvgFillColor(vg, rgb(colors.row[r], 0.85f));
+				nvgFillColor(vg, textInk(colors.row[r], 0.85f));
 				const float ly = gy + (r + 0.5f) * rowH;
 				nvgText(vg, labelW * 0.5f, ly, kNames[r], nullptr);
 				// A frozen row's name is outlined, as the FROZEN tag
@@ -200,7 +230,7 @@ struct ComteDisplay : widget::Widget {
 					const float bw = labelW * 0.94f, bh = w * 0.055f;
 					nvgBeginPath(vg);
 					nvgRoundedRect(vg, (labelW - bw) * 0.5f, ly - bh * 0.5f, bw, bh, bh * 0.3f);
-					nvgStrokeColor(vg, rgb(colors.row[r], 0.85f));
+					nvgStrokeColor(vg, ink(colors.row[r], 0.85f));
 					nvgStrokeWidth(vg, 0.8f);
 					nvgStroke(vg);
 				}
@@ -215,10 +245,10 @@ struct ComteDisplay : widget::Widget {
 				const float tx = right - tw, ty = headerH * 0.5f - th * 0.5f;
 				nvgBeginPath(vg);
 				nvgRoundedRect(vg, tx, ty, tw, th, th * 0.5f);
-				nvgStrokeColor(vg, rgb(color, 0.7f));
+				nvgStrokeColor(vg, ink(color, 0.7f));
 				nvgStrokeWidth(vg, 0.8f);
 				nvgStroke(vg);
-				nvgFillColor(vg, rgb(color));
+				nvgFillColor(vg, textInk(color));
 				nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 				nvgText(vg, tx + tw * 0.5f, headerH * 0.5f, text, nullptr);
 				right = tx - fs * 0.6f;
@@ -234,16 +264,28 @@ struct ComteDisplay : widget::Widget {
 		}
 
 		nvgSave(vg);
+#ifndef METAMODULE
 		nvgIntersectScissor(vg, gx, gy, gw, gh);
+#endif
 
 		// A fill in this bar: its stretch lighter
 		if (snap.fill.fillStart >= 0) {
 			const float x = xOf(snap.fill.fillStart / descartes::kUnitsPerStep);
 			nvgBeginPath(vg);
 			nvgRect(vg, x, gy, gx + gw - x, gh);
-			nvgFillColor(vg, rgb(colors.hi, 0.06f));
+			nvgFillColor(vg, ink(colors.hi, 0.06f));
 			nvgFill(vg);
 		}
+
+#ifdef METAMODULE
+		// Play cursor: a flat column, under the beat lines
+		if (playing) {
+			nvgBeginPath(vg);
+			nvgRect(vg, xOf(snap.playStep), gy, colW, gh);
+			nvgFillColor(vg, ink(colors.hi, 0.16f));
+			nvgFill(vg);
+		}
+#endif
 
 		// Beat lines: faint every sixteenth, a little more every quarter, the
 		// downbeat strongest
@@ -252,11 +294,12 @@ struct ComteDisplay : widget::Widget {
 			nvgBeginPath(vg);
 			nvgMoveTo(vg, x, gy);
 			nvgLineTo(vg, x, gy + gh);
-			nvgStrokeColor(vg, rgb(step == 0 ? colors.downbeat : step % 8 == 0 ? colors.bar : colors.beat));
+			nvgStrokeColor(vg, ink(step == 0 ? colors.downbeat : step % 8 == 0 ? colors.bar : colors.beat));
 			nvgStrokeWidth(vg, step == 0 ? 1.4f : step % 8 == 0 ? 1.f : 0.6f);
 			nvgStroke(vg);
 		}
 
+#ifndef METAMODULE
 		// Play cursor: a soft vertical highlight, brightest at the column's
 		// centre
 		if (playing) {
@@ -264,15 +307,16 @@ struct ComteDisplay : widget::Widget {
 			const float half = colW * 1.2f;
 			nvgBeginPath(vg);
 			nvgRect(vg, cx - half, gy, 2.f * half, gh);
-			NVGpaint l = nvgLinearGradient(vg, cx - half, 0.f, cx, 0.f, rgb(colors.hi, 0.f), rgb(colors.hi, 0.1f));
+			NVGpaint l = nvgLinearGradient(vg, cx - half, 0.f, cx, 0.f, ink(colors.hi, 0.f), ink(colors.hi, 0.1f));
 			nvgFillPaint(vg, l);
 			nvgFill(vg);
 			nvgBeginPath(vg);
 			nvgRect(vg, cx, gy, half, gh);
-			NVGpaint rr = nvgLinearGradient(vg, cx, 0.f, cx + half, 0.f, rgb(colors.hi, 0.1f), rgb(colors.hi, 0.f));
+			NVGpaint rr = nvgLinearGradient(vg, cx, 0.f, cx + half, 0.f, ink(colors.hi, 0.1f), ink(colors.hi, 0.f));
 			nvgFillPaint(vg, rr);
 			nvgFill(vg);
 		}
+#endif
 
 		// Cells: a hit is a rounded cell in its row's color, an accent a
 		// tint toward the scheme's highlight with a soft glow; an empty step a dim dot (smaller off the
@@ -281,24 +325,28 @@ struct ComteDisplay : widget::Widget {
 		const float insetX = std::min(colW * 0.14f, 3.f), insetY = rowH * 0.16f;
 		const float cw = colW - 2.f * insetX, ch = rowH - 2.f * insetY;
 		const float radius = std::min(cw, ch) * 0.3f;
+#ifndef METAMODULE
 		auto glow = [&](float x, float y, float cw, Rgb c, float alpha) {
 			const float g = std::min(cw, ch) * 0.6f;
 			nvgBeginPath(vg);
 			nvgRect(vg, x - g, y - g, cw + 2.f * g, ch + 2.f * g);
-			nvgFillPaint(vg, nvgBoxGradient(vg, x, y, cw, ch, radius, g, rgb(c, alpha), rgb(c, 0.f)));
+			nvgFillPaint(vg, nvgBoxGradient(vg, x, y, cw, ch, radius, g, ink(c, alpha), ink(c, 0.f)));
 			nvgFill(vg);
 		};
+#endif
 		// From here on the fill's finer pattern
 		const int fillStep = snap.fill.start >= 0 ? snap.fill.start / descartes::kUnitsPerStep : kSteps;
 		auto cell = [&](int r, float x, float y, float cw, bool accent, bool now) {
 			Rgb c = accent ? mix(colors.row[r], colors.hi, 0.45f) : colors.row[r];
 			if (now)
 				c = mix(c, colors.hi, 0.5f);
+#ifndef METAMODULE
 			if (accent || now)
 				glow(x, y, cw, colors.row[r], now ? 0.7f : 0.35f);
+#endif
 			nvgBeginPath(vg);
 			nvgRoundedRect(vg, x, y, cw, ch, std::min(radius, cw * 0.3f));
-			nvgFillColor(vg, rgb(c, accent || now ? 1.f : 0.82f));
+			nvgFillColor(vg, ink(c, accent || now ? 1.f : 0.82f));
 			nvgFill(vg);
 		};
 		// A fill's hits in one row and step, each as wide as the time to the
@@ -344,10 +392,20 @@ struct ComteDisplay : widget::Widget {
 						cell(r, x, y, cw, accent, now);
 						continue;
 					}
+#ifdef METAMODULE
+					if (step & 1)
+						continue;
+					const float dot = std::max(cw * 0.22f, 2.5f);
+					nvgBeginPath(vg);
+					nvgRect(vg, x + (cw - dot) * 0.5f, y + (ch - dot) * 0.5f, dot, dot);
+					nvgFillColor(vg, ink(colors.row[r], now ? 0.6f : 0.35f));
+					nvgFill(vg);
+#else
 					nvgBeginPath(vg);
 					nvgCircle(vg, x + cw * 0.5f, y + ch * 0.5f, std::min(cw, ch) * (step & 1 ? 0.07f : 0.11f));
-					nvgFillColor(vg, rgb(colors.row[r], now ? 0.45f : (step & 1 ? 0.14f : 0.24f)));
+					nvgFillColor(vg, ink(colors.row[r], now ? 0.45f : (step & 1 ? 0.14f : 0.24f)));
 					nvgFill(vg);
+#endif
 				}
 			}
 		}
@@ -394,10 +452,12 @@ struct ComteWidget : ModuleWidget {
 				sub->addChild(createCheckMenuItem(lucarne::kSchemes[i].name, "",
 					[=]() { return module->colorScheme.load() == i; },
 					[=]() { withMenuUndo(module, "change color scheme", [=]() { module->colorScheme = i; }); }));
+#ifndef METAMODULE
 			sub->addChild(new MenuSeparator);
 			sub->addChild(createCheckMenuItem("Make default", "",
 				[=]() { return module->colorScheme.load() == comteDefaultScheme; },
 				[=]() { comteDefaultScheme = module->colorScheme.load(); }));
+#endif
 		}));
 	}
 };

@@ -51,6 +51,13 @@ target_sources(RobotBoy PRIVATE
     ${SRC}/src/shapes/StepSequence.cpp
     # Tune (pitch tracking from the CV Funk Tuner, see src/tune/NOTICE.md)
     ${SRC}/src/Tune.cpp
+    # Descartes (pattern generator from Grids, see src/descartes/NOTICE.md) + Comte
+    ${SRC}/src/Descartes.cpp
+    ${SRC}/src/Comte.cpp
+    ${SRC}/src/descartes/DescartesEngine.cpp
+    ${SRC}/src/descartes/Fills.cpp
+    ${SRC}/src/descartes/GridsResources.cpp
+    ${SRC}/src/descartes/PercTables.cpp
     # Native Loooop/Löp cores
     ${CMAKE_CURRENT_LIST_DIR}/loooop/LoooopCore.cc
     ${CMAKE_CURRENT_LIST_DIR}/loooop/LopCore.cc
@@ -99,8 +106,8 @@ target_compile_options(RobotBoy PRIVATE
     $<$<COMPILE_LANGUAGE:CXX>:-std=c++20>
     -funsafe-math-optimizations)
 
-# The plugin file carries the licences too (Robot Boy's, and the Beads and
-# CV Funk code's), so the assets are gathered with them at each build. The
+# The plugin file carries the licences too (Robot Boy's, and the Beads,
+# CV Funk and Grids code's), so the assets are gathered with them at each build. The
 # firmware loads only the images; the rest just travels in the file.
 set(STAGED_ASSETS ${CMAKE_CURRENT_BINARY_DIR}/staged-assets)
 add_custom_target(stage_assets
@@ -111,6 +118,8 @@ add_custom_target(stage_assets
     COMMAND ${CMAKE_COMMAND} -E copy ${SRC}/src/beads/vendor/LICENSE ${STAGED_ASSETS}/licenses/Beads-LICENSE
     COMMAND ${CMAKE_COMMAND} -E copy ${SRC}/src/beads/vendor/NOTICE.md ${STAGED_ASSETS}/licenses/Beads-NOTICE.md
     COMMAND ${CMAKE_COMMAND} -E copy ${SRC}/src/tune/NOTICE.md ${STAGED_ASSETS}/licenses/CVFunk-NOTICE.md
+    COMMAND ${CMAKE_COMMAND} -E copy ${SRC}/src/descartes/LICENSE ${STAGED_ASSETS}/licenses/Grids-LICENSE
+    COMMAND ${CMAKE_COMMAND} -E copy ${SRC}/src/descartes/NOTICE.md ${STAGED_ASSETS}/licenses/Grids-NOTICE.md
     VERBATIM)
 
 create_plugin(

@@ -2,7 +2,7 @@
   "MetaModuleBrandName": "Robot Boy",
   "MetaModuleBrandSlug": "RobotBoy",
   "MetaModulePluginMaintainer": "Gabriel Roth",
-  "MetaModuleDescription": "Combined plugin: Loooop and Löp loopers, MF-20, Onbetap, and Vespid filters, Particules granular texture synth, Ondes wavetable oscillator, Retours delay, Lucarne display expander for Particules and Retours, Skylark, Weaver and Lyrebird shape modulators, Mockingbird step recorder/sequencer with its Chick expander, and Tune tuner.",
+  "MetaModuleDescription": "Combined plugin: Loooop and Löp loopers, MF-20, Onbetap, and Vespid filters, Particules granular texture synth, Ondes wavetable oscillator, Retours delay, Lucarne display expander for Particules and Retours, Skylark, Weaver and Lyrebird shape modulators, Mockingbird step recorder/sequencer with its Chick expander, Tune tuner, and Descartes drum sequencer with its Comte display expander.",
   "MetaModuleIncludedModules": [
     {
       "slug": "Loooop", "name": "Loooop", "displayName": "Loooop",
@@ -141,7 +141,24 @@
       "order": ["Reset all Selects", "All Selects down 8", "All Selects up 8", "Ch 1", "Ch 2", "Ch 3", "Ch 4", "Ch 5", "Ch 6", "Ch 7", "Ch 8"],
       "names": { "Display 0": "Step 1", "Display 1": "Step 2", "Display 2": "Step 3", "Display 3": "Step 4", "Display 4": "Step 5", "Display 5": "Step 6", "Display 6": "Step 7", "Display 7": "Step 8" } },
     { "slug": "Tune", "name": "Tune", "displayName": "Tune",
-      "names": { "Display 0": "Readout", "Display 1": "Scope" } }
-
+      "names": { "Display 0": "Readout", "Display 1": "Scope" } },
+    { "slug": "Descartes", "name": "Descartes", "displayName": "Descartes",
+      "groups": {
+        "Kick": ["Kick density", "Kick density CV In", "Kick Out", "Kick accent Out"],
+        "Snare": ["Snare density", "Snare density CV In", "Snare Out", "Snare accent Out"],
+        "Hat": ["Hat density", "Hat density CV In", "Hat Out", "Hat accent Out"],
+        "Hand": ["Hand density", "Hand density CV In", "Hand high Out", "Hand low Out"],
+        "Bell": ["Bell density", "Bell density CV In", "Bell Out"],
+        "Shaker": ["Shaker density", "Shaker density CV In", "Shaker Out"]
+      },
+      "order": ["Tempo", "Swing", "Run", "Reset", "Freeze", "Map X", "Map Y", "Chaos", "Ratio", "Interplay", "Vary",
+                "Kick", "Snare", "Hat", "Hand", "Bell", "Shaker",
+                "Fill", "Fill every", "Fill length", "Fill type", "Display 0",
+                "Clock In", "Tempo CV In", "Swing CV In", "Run In", "Reset In", "Freeze In",
+                "Map X CV In", "Map Y CV In", "Chaos CV In", "Ratio CV In", "Interplay CV In", "Vary CV In",
+                "Fill In", "Fill every CV In", "Fill length CV In", "Fill type CV In", "Bar Out", "Fill Out"],
+      "names": { "Display 0": "Fill display" } },
+    { "slug": "Comte", "name": "Comte", "displayName": "Comte",
+      "names": { "Display 0": "Display" } }
   ]
 }

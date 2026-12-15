@@ -35,7 +35,7 @@ struct ComteSource {
 	virtual ~ComteSource() = default;
 };
 
-extern int comteDefaultScheme;   // "Make default", kept in settings.json
+extern int comteDefaultScheme;   // "Make default" (VCV), kept in settings.json
 
 struct Comte : Module, MenuUndoFilter {
 	// Row order: descartes::StepOutput's trigger bits

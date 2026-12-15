@@ -1,7 +1,10 @@
 #include "plugin.hpp"
 #include "Comte.hpp"
-#include "DescartesTuning.hpp"
 #include "descartes/Transport.hpp"
+#include "shared/ScreenInk.hpp"
+#ifndef METAMODULE
+#include "DescartesTuning.hpp"   // a dev tool, VCV only
+#endif
 #include <atomic>
 
 // Descartes: a topographic drum sequencer (Grids' pattern generator, see
@@ -120,7 +123,12 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 	// Samples between checks for a Comte, and between previews while one
 	// is attached
 	static constexpr int kExpanderDivision = 256;
+#ifdef METAMODULE
+	// About 30 a second: each works out the whole bar
+	static constexpr int kPreviewDivision = 1536;
+#else
 	static constexpr int kPreviewDivision = 32;
+#endif
 	// EVERY's positions, in bars
 	static constexpr int kNumEvery = 6;
 	static constexpr int kEveryBars[kNumEvery] = {0, 2, 4, 8, 16, 32};
@@ -584,6 +592,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 	// defaults. Read here, every kExpanderDivision samples, with no pointer
 	// kept between checks.
 	void checkTuning() {
+#ifndef METAMODULE
 		DescartesTuning* t = dynamic_cast<DescartesTuning*>(rightExpander.module);
 		if (!t || t->isBypassed())
 			t = dynamic_cast<DescartesTuning*>(leftExpander.module);
@@ -593,6 +602,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		if (t)
 			t->readTuning(tuning);
 		baseTuning = tuning;
+#endif
 	}
 
 	// Is a Comte on either side showing this module, and not bypassed? (A
@@ -605,7 +615,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		comtes[0] = shows(rightExpander.module);
 		comtes[1] = shows(leftExpander.module);
 		bool attached = comtes[0] || comtes[1];
-		// Publish at once on attaching, not up to 32 samples later
+		// Publish at once on attaching
 		if (attached && !comteAttached)
 			previewDivider.reset();
 		comteAttached = attached;
@@ -797,6 +807,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 // setting of the knob being turned
 struct FillDisplay : widget::Widget {
 	Descartes* module = nullptr;
+	static constexpr lucarne::Rgb kBackground{0x14, 0x14, 0x14};
 	static constexpr float kHold = 1.2f;   // seconds a setting stays up
 	static constexpr int kKnobs = 3;
 	float last[kKnobs] = {-1.f, -1.f, -1.f};
@@ -809,7 +820,7 @@ struct FillDisplay : widget::Widget {
 		};
 		const double now = system::getTime();
 		for (int i = 0; module && i < kKnobs; i++) {
-			const float v = module->params[kParams[i]].getValue();
+			const float v = std::round(module->params[kParams[i]].getValue());
 			if (last[i] >= 0.f && v != last[i]) {
 				turned = i;
 				until = now + kHold;
@@ -840,7 +851,7 @@ struct FillDisplay : widget::Widget {
 	void draw(const DrawArgs& args) override {
 		nvgBeginPath(args.vg);
 		nvgRect(args.vg, 0.f, 0.f, box.size.x, box.size.y);
-		nvgFillColor(args.vg, nvgRGB(0x14, 0x14, 0x14));
+		nvgFillColor(args.vg, screenInk(kBackground, 1.f, kBackground));
 		nvgFill(args.vg);
 	}
 
@@ -853,7 +864,7 @@ struct FillDisplay : widget::Widget {
 				nvgFontFaceId(args.vg, f->handle);
 				nvgFontSize(args.vg, mm2px(4.6f));
 				nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-				nvgFillColor(args.vg, nvgRGBA(0xff, 0xff, 0xff, bright ? 0xf0 : 0x70));
+				nvgFillColor(args.vg, screenInk({0xff, 0xff, 0xff}, (bright ? 0xf0 : 0x70) / 255.f, kBackground));
 				nvgText(args.vg, box.size.x * 0.5f, box.size.y * 0.5f, string::uppercase(text()).c_str(), nullptr);
 			}
 		}
