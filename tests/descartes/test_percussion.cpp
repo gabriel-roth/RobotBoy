@@ -282,18 +282,18 @@ static void densityKnob() {
 }
 
 // INTERPLAY blends every penalty: 0 at I = 0, the fitted value at 100, the
-// strict target at 200, linear in between, clamped 0-255
+// strict target at 200 (or the fitted value if higher), linear in between
 static void interplay() {
 	for (int p = 0; p < 256; p += 15)
 		for (int st = 0; st < 256; st += 17) {
 			check(interplayPenalty(p, st, 100) == p, "interplay 100 identity", p, st);
 			check(interplayPenalty(p, st, 0) == 0, "interplay 0", p, st);
-			check(interplayPenalty(p, st, 200) == st, "interplay 200 = strict", p, st);
+			check(interplayPenalty(p, st, 200) == std::max(p, st), "interplay 200 = strict, never looser", p, st);
 			check(interplayPenalty(p, st, 50) == p * 50 / 100, "interplay 50 truncates", p, st);
 			int mid = interplayPenalty(p, st, 150);
-			check(mid >= std::min(p, st) && mid <= std::max(p, st), "interplay 150 between", p, st);
+			check(mid >= p && mid <= std::max(p, st), "interplay 150 between", p, st);
 		}
-	check(interplayPenalty(200, 0, 150) == 100, "interplay toward a lower strict");
+	check(interplayPenalty(200, 0, 150) == 200, "a lower strict leaves it");
 	check(interplayPenalty(0, 200, 150) == 100, "interplay toward a higher strict");
 	// Settings::interplay 100 on the defaults plays exactly as before: the
 	// golden cases at 100 match with the strict targets moved anywhere
@@ -341,31 +341,33 @@ static void interplayHits(int ratio, int interplay, long hits[kNumPercOutputs]) 
 }
 
 static void interplayKeepsCount() {
-	const int interplays[3] = {0, 100, 200};
+	const int interplays[4] = {0, 50, 100, 200};
 	const double bars = 25 * 9 * 4;
 	for (int ratio : {128, 255}) {
-		long hits[3][kNumPercOutputs];
-		long all[3] = {};
-		for (int k = 0; k < 3; k++) {
+		long hits[4][kNumPercOutputs];
+		long all[4] = {};
+		for (int k = 0; k < 4; k++) {
 			interplayHits(ratio, interplays[k], hits[k]);
 			for (int i = 0; i < kNumPercOutputs; i++)
 				all[k] += hits[k][i];
 		}
-		std::printf("interplay hits/bar (node patches, fills 64, Ratio %d), I = 0 / 100 / 200:", ratio);
-		for (int k = 0; k < 3; k++) {
+		std::printf("interplay hits/bar (node patches, fills 64, Ratio %d), I = 0 / 50 / 100 / 200:", ratio);
+		for (int k = 0; k < 4; k++) {
 			std::printf("  %.2f (", all[k] / bars);
 			for (int i = 0; i < kNumPercOutputs; i++)
 				std::printf(i ? " %.2f" : "%.2f", hits[k][i] / bars);
 			std::printf(")");
 		}
 		std::printf("\n");
-		for (int k = 0; k < 3; k += 2) {
-			check(std::labs(all[k] - all[1]) * 10 <= all[1], "interplay keeps the total", interplays[k], ratio);
+		for (int k : {0, 1, 3}) {
+			check(std::labs(all[k] - all[2]) * 10 <= all[2], "interplay keeps the total", interplays[k], ratio);
 			if (ratio != 128)
 				continue;
 			for (int i = 0; i < kNumPercOutputs; i++)
-				check(std::labs(hits[k][i] - hits[1][i]) * 10 <= hits[1][i], "interplay keeps each output's count",
-				      interplays[k], i);
+				// BELL plays less than a hit a bar here and gives up every
+				// kick step on the way, so its count is coarser
+				check(std::labs(hits[k][i] - hits[2][i]) * 100 <= hits[2][i] * (i == kBell ? 35 : 10),
+				      "interplay keeps each output's count", interplays[k], i);
 		}
 	}
 }

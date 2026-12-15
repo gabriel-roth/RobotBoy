@@ -137,10 +137,8 @@ int interplayPenalty(int p, int strict, int interplay) {
 	int v;
 	if (interplay <= 100)
 		v = p * interplay / 100;
-	else if (strict >= p)
-		v = p + (strict - p) * (interplay - 100) / 100;
 	else
-		v = p - (p - strict) * (interplay - 100) / 100;
+		v = p + (strict > p ? strict - p : 0) * (interplay - 100) / 100;
 	return v < 0 ? 0 : v > 255 ? 255 : v;
 }
 
@@ -157,8 +155,9 @@ int percThreshold(int slot, uint8_t fill, int amount, uint8_t x, uint8_t y, int 
 		interplay = 0;
 	if (interplay > 200)
 		interplay = 200;
-	int k = interplay <= 100 ? 0 : 1;
-	int w = interplay <= 100 ? interplay * 256 / 100 : (interplay - 100) * 256 / 100;
+	// Slices at 0, 50, 100 and 200
+	int k = interplay <= 50 ? 0 : interplay <= 100 ? 1 : 2;
+	int w = k < 2 ? (interplay - 50 * k) * 256 / 50 : (interplay - 100) * 256 / 100;
 	return lerp256(sliceThreshold(slot, fill, amount, x, y, k), sliceThreshold(slot, fill, amount, x, y, k + 1), w);
 }
 

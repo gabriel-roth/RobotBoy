@@ -77,7 +77,7 @@ struct Tuning {
 	uint8_t ksh[kNumPercOutputs][3] = {
 		{0, 0, 0},
 		{0, 0, 0},
-		{0, 0, 0},
+		{160, 100, 0},
 		{0, 69, 0},
 	};
 	// Per output, percent of the percussion amount it plays at (0-200; 100 =
@@ -87,7 +87,8 @@ struct Tuning {
 	// K/S/H fill at Ratio max for a fully dense part: Ratio thins each part
 	// proportionally toward fill * floor / 255 (engine.py SPARSE_FLOOR).
 	uint8_t sparseFloor[3] = {77, 64, 64};
-	// INTERPLAY's strict targets, the penalties at 200 % (engine.py
+	// INTERPLAY's strict targets, the penalties at 200 % where they're higher
+	// than the values above (engine.py
 	// STRICT_4): strictKs for every vs-K and vs-S entry, strictH for every
 	// vs-H entry, strictPair for every pair.
 	uint8_t strictKs = 85;
@@ -107,7 +108,8 @@ inline uint8_t densityScaleFromKnob(float knob, int atNoon) {
 }
 
 // One penalty at INTERPLAY `interplay` (0-200 %): p * I / 100 up to 100,
-// then from p toward `strict`, reached at 200. Clamped 0-255 (engine.py
+// then from p toward `strict`, reached at 200, or still p if strict is lower.
+// Clamped 0-255 (engine.py
 // interplay_penalty).
 int interplayPenalty(int p, int strict, int interplay);
 

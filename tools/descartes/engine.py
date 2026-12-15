@@ -27,10 +27,10 @@ class PercConfig:
                 already fired on the step is > 0. pair is symmetric.
     A slot whose scaled amount is 0 never fires and blocks nothing.
     INTERPLAY I (0..200 %) blends all 18 penalties (interplay_penalty): 0 at
-    I = 0, the fitted values at 100, the strict targets at 200. `strict` is
+    I = 0, the fitted values at 100, the strict targets (where higher) at 200. `strict` is
     (STRICT KS for every vs-K and vs-S entry, STRICT H for every vs-H entry,
     STRICT PAIR for every pair); None: the fitted values (I > 100 changes
-    nothing). The threshold tables are calibrated at I = 0, 100, 200.
+    nothing). The threshold tables are calibrated at I = 0, 50, 100, 200.
     All integers, so the C++ can match it exactly.
     """
 
@@ -132,7 +132,7 @@ PAIR_4 = [[0, 74, 22, 30],   # HAND HI, HAND LO, BELL, SHAKER
           [30, 11, 18, 0]]
 KSH_4 = [[0, 0, 0],          # row s: penalty when K, S, H fired on the step
          [0, 0, 0],
-         [0, 0, 0],
+         [160, 100, 0],      # BELL off the kick and snare, by ear 2026-12-15 (corpus: none)
          [0, 69, 0]]         # SHAKER vs snare, vs hat. Hat at 0, the floor: the
                              # corpus's on-hat share (0.536) is out of reach (0.25)
 # Defaults of the module's density knobs at noon (HAND for both HAND outputs)
@@ -172,14 +172,13 @@ class Lfsr:
 
 def interplay_penalty(p, strict, interplay):
     """One penalty at INTERPLAY 0..200 %: p * I / 100 up to 100, then from p
-    toward `strict` (reached at 200). Non-negative operands, so // truncates
+    toward `strict` (reached at 200), or staying at p if strict is lower: more
+    INTERPLAY never loosens a penalty. Non-negative operands, so // truncates
     like C; clamped 0..255."""
     if interplay <= 100:
         v = p * interplay // 100
-    elif strict >= p:
-        v = p + (strict - p) * (interplay - 100) // 100
     else:
-        v = p - (p - strict) * (interplay - 100) // 100
+        v = p + max(0, strict - p) * (interplay - 100) // 100
     return max(0, min(255, v))
 
 
@@ -229,13 +228,15 @@ def node_threshold(table, node, slot, fill, amount):
 
 def perc_threshold(table, slot, fill, amount, x, y, interplay=100):
     """Threshold at map position x, y: the four nodes blended like ReadDrumMap.
-    A table with an INTERPLAY axis (25, n, fills, amounts, 3: I = 0, 100, 200)
+    A table with an INTERPLAY axis (25, n, fills, amounts, 4: I = 0, 50, 100, 200)
     is read at both slices around `interplay` and blended linearly."""
     if table.ndim == 5:
         if interplay <= 100:
-            lo, hi, w = 0, 1, interplay * 256 // 100
+            lo = 0 if interplay <= 50 else 1
+            w = (interplay - 50 * lo) * 256 // 50
         else:
-            lo, hi, w = 1, 2, (interplay - 100) * 256 // 100
+            lo, w = 2, (interplay - 100) * 256 // 100
+        hi = lo + 1
         return lerp256(perc_threshold(table[..., lo], slot, fill, amount, x, y),
                        perc_threshold(table[..., hi], slot, fill, amount, x, y), w)
     i, j = x >> 6, y >> 6
@@ -251,7 +252,7 @@ class Engine:
     def __init__(self, tables, thresholds=None, seed=0x21, perc_seed=0x5A5A, config=THREE):
         self.config = config
         self.tables = tables            # (25, n, 128) uint8
-        self.thresholds = thresholds    # (25, n, 9, 33[, 3]) uint8: node, slot, skeleton fill, amount[, I]
+        self.thresholds = thresholds    # (25, n, 9, 33[, 4]) uint8: node, slot, skeleton fill, amount[, I]
         # K/S/H use the firmware's generator, advanced on every tick as Evaluate()
         # does; percussion jitter has its own, so K/S/H's random stream is the
         # firmware's whatever Ratio is.
