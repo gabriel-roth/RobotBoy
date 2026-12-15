@@ -20,6 +20,8 @@
 #include "GridsResources.hpp"
 #include "PercTables.hpp"
 
+#include <initializer_list>
+
 namespace descartes {
 
 namespace {
@@ -180,27 +182,118 @@ void evalDrums(uint8_t step, const Settings& s, const Tuning& tu, const uint8_t 
 	}
 }
 
-// Euclidean part i at counter value `counter` (reduced modulo the length here;
-// the engine's own wrap is lazy). Even steps only.
-void evalEuclidean(uint8_t step, const Settings& s, const int counters[3], StepOutput& out) {
-	if (step & 1)
-		return;
-	const uint8_t lengths[kNumParts] = {s.x, s.y, s.chaos};
-	for (uint8_t i = 0; i < kNumParts; i++) {
-		int length = (lengths[i] >> 3) + 1;
-		uint8_t density = s.fill[i] >> 3;
-		uint16_t address = (length - 1) * 32 + density;
-		int c = ((counters[i] % length) + length) % length;
-		uint32_t stepMask = uint32_t(1) << c;
-		if (grids::lut_res_euclidean[address] & stepMask)
-			out.triggers |= 1 << i;
-		if (c == 0)
-			out.accents |= 1 << i;
-	}
+// Grids' Euclidean pattern: `length` steps as bits, the first step bit 0.
+uint32_t euclideanMask(int length, int density) {
+	return grids::lut_res_euclidean[(length - 1) * 32 + density];
 }
 
+// A K/S/H loop's density index, thinned by Ratio. Ratio 0 is the firmware's.
+// Thinning never silences a loop that had a hit.
+int thinnedDensity(int length, uint8_t fill, uint8_t floor, uint8_t ratio) {
+	int full = fill >> 3;
+	int d = effectiveFill(fill, floor, ratio) >> 3;
+	while (d < full && !euclideanMask(length, d))
+		d++;
+	return d;
+}
+
+// Hits per step at amount 255 and a density scale of 100 %, in percent:
+// matched to the drum map's average hit counts.
+const uint8_t kEuclideanWeight[kNumPercOutputs] = {28, 19, 26, 52};
+
+// How far into a gap the hits start, in eighths: HAND HI a quarter in, the
+// others half, so equal loops don't double.
+const uint8_t kEuclideanPhase[kNumPercOutputs] = {2, 4, 4, 4};
+
+inline int bitCount(uint32_t m) {
+	int n = 0;
+	for (; m; m &= m - 1)
+		n++;
+	return n;
+}
+
+inline int wrap(int v, int length) {
+	return ((v % length) + length) % length;
+}
+
+// `share` percent of the hits in `mask`, spread evenly among them.
+uint32_t shareOfHits(uint32_t mask, int share) {
+	int total = bitCount(mask);
+	int take = (total * share + 50) / 100;
+	uint32_t out = 0;
+	for (int step = 0, k = 0; step < 32; step++) {
+		if (!(mask & (uint32_t(1) << step)))
+			continue;
+		if ((k + 1) * take / total > k * take / total)
+			out |= uint32_t(1) << step;
+		k++;
+	}
+	return out;
+}
+
+// `hits` hits spread evenly over the steps of a `length`-step loop that
+// aren't in `blocked`; all of those steps if there are fewer.
+uint32_t spreadHits(int length, uint32_t blocked, int hits, int phase) {
+	uint8_t open[32];
+	int n = 0;
+	for (int step = 0; step < length; step++)
+		if (!(blocked & (uint32_t(1) << step)))
+			open[n++] = step;
+	if (hits > n)
+		hits = n;
+	uint32_t out = 0;
+	for (int k = 0; k < hits; k++)
+		out |= uint32_t(1) << open[(k * n * 8 + n * phase) / (hits * 8)];
+	return out;
+}
+
+// JITTER: each hit moves to the next or previous step outside `blocked` if
+// its draw is inside the knob's range and that step isn't already a hit.
+uint32_t jitterHits(int length, uint32_t hits, uint32_t blocked, uint8_t jitter, const int8_t draws[16]) {
+	int range = jitter * 3 / 5;
+	if (!range)
+		return hits;
+	uint32_t out = hits;
+	for (int step = 0, k = 0; step < length; step++) {
+		if (!(hits & (uint32_t(1) << step)))
+			continue;
+		int draw = draws[k++ & 15];
+		if ((draw < 0 ? -draw : draw) >= range)
+			continue;
+		int to = step;
+		do {
+			to = wrap(to + (draw < 0 ? -1 : 1), length);
+		} while (to != step && (blocked & (uint32_t(1) << to)));
+		if (out & (uint32_t(1) << to))
+			continue;
+		out &= ~(uint32_t(1) << step);
+		out |= uint32_t(1) << to;
+	}
+	return out;
+}
+
+// Hits that land on `taken` move on to the next step that's open and free;
+// with none left they are dropped.
+uint32_t stepAside(int length, uint32_t hits, uint32_t blocked, uint32_t taken) {
+	uint32_t out = hits & ~taken;
+	for (int step = 0; step < length; step++) {
+		if (!(hits & taken & (uint32_t(1) << step)))
+			continue;
+		for (int n = 1; n < length; n++) {
+			uint32_t to = uint32_t(1) << wrap(step + n, length);
+			if (!((blocked | taken | out) & to)) {
+				out |= to;
+				break;
+			}
+		}
+	}
+	return out;
+}
+
+// `held`: percussion outputs whose hits are already in `out` (channel FREEZE);
+// the others leave room for them.
 void evalPercussion(uint8_t step, const Settings& s, const Tuning& tu, const int8_t jitter[kNumPercOutputs][16],
-                    StepOutput& out) {
+                    uint8_t held, StepOutput& out) {
 	// Sixteenth notes only; amount 0 (always at Ratio 0) plays no percussion.
 	if (step & 1)
 		return;
@@ -232,19 +325,34 @@ void evalPercussion(uint8_t step, const Settings& s, const Tuning& tu, const int
 	// SHAKER); one fires if its margin minus pair[i][j] for every output j
 	// already fired on the step is above 0. An output scaled to amount 0
 	// never fires and blocks nothing.
+	//
+	// A held output's hit takes its turn at its live margin, so freezing it
+	// changes nothing by itself; if it wouldn't play live now, it goes first
+	// and the others make room for it.
+	const uint8_t heldFired = (out.triggers >> 3) & held;
+	uint8_t fired = 0;
 	int margin[kNumPercOutputs];
 	int order[kNumPercOutputs];
 	int numActive = 0;
 	for (int slot = 0; slot < kNumPercOutputs; slot++) {
 		int a = scaledAmount(amount, tu.densityScale[slot]);
-		if (a == 0)
+		const uint8_t bit = 1 << slot;
+		if ((held & bit) && !(heldFired & bit))
 			continue;
+		if (a == 0) {
+			fired |= heldFired & bit;
+			continue;
+		}
 		int kshPenalty = 0;
 		for (int p = 0; p < kNumParts; p++)
 			if (ksh & (1 << p))
 				kshPenalty += kshPen[slot][p];
 		margin[slot] = percLevel(slot, context, s.x, s.y) + jitter[slot][sixteenth] -
 		               percThreshold(slot, fill, a, s.x, s.y, interplay) - kshPenalty;
+		if ((heldFired & bit) && margin[slot] <= 0) {
+			fired |= bit;
+			continue;
+		}
 		// Insertion by margin, descending; equal margins keep slot order
 		int k = numActive++;
 		while (k > 0 && margin[order[k - 1]] < margin[slot]) {
@@ -253,14 +361,13 @@ void evalPercussion(uint8_t step, const Settings& s, const Tuning& tu, const int
 		}
 		order[k] = slot;
 	}
-	uint8_t fired = 0;
 	for (int k = 0; k < numActive; k++) {
 		int i = order[k];
 		int m = margin[i];
 		for (int j = 0; j < kNumPercOutputs; j++)
 			if (fired & (1 << j))
 				m -= pairPen[i][j];
-		if (m > 0) {
+		if (m > 0 || (heldFired & (1 << i))) {
 			fired |= 1 << i;
 			out.triggers |= 1 << (3 + i);
 		}
@@ -294,8 +401,13 @@ void Engine::reset() {
 	step_ = 0;
 	pulse_ = 0;
 	playedMask_ = 0;
-	for (uint8_t i = 0; i < kNumParts; i++)
+	for (uint8_t i = 0; i < kNumParts; i++) {
 		euclideanStep_[i] = 0;
+		euclideanRepeat_[i] = 0;
+	}
+	for (HeldChannel& h : held_)
+		h.pos = 0;
+	releaseChannels();
 	lastStep_ = -1;
 }
 
@@ -315,15 +427,18 @@ StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
 		const Settings& e = effective(s);
 		out.evaluated = true;
 		lastStep_ = step_;
+		if (step_ == 0 || !waitForBar_)
+			releaseChannels();
 		// The live draws, frozen or not, as an engine that never froze would
-		// make them (it draws in drum mode only)
-		if (!s.euclidean)
-			drawBarRandomness(s);
+		// make them
+		drawBarRandomness(s);
 		if (e.euclidean) {
-			evaluateEuclidean(e, out);
+			wrapEuclideanCounters(e);
+			EuclideanLoops loops;
+			buildLoops(e, loops);
+			evalEuclidean(step_, 0, loops, out);
 		} else {
-			evalDrums(step_, e, effectiveTuning(), effectivePerturbation(), out);
-			evalPercussion(step_, e, effectiveTuning(), effectiveJitter(), out);
+			evalMap(step_, 0, e, out);
 		}
 		// Record what played; a new bar starts empty
 		if (step_ == 0)
@@ -340,6 +455,9 @@ StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
 		if (!(step_ & 1)) {
 			for (uint8_t i = 0; i < kNumParts; i++)
 				++euclideanStep_[i];
+			for (HeldChannel& h : held_)
+				if (++h.pos >= h.full)
+					h.pos = 0;
 		}
 		++step_;
 	}
@@ -351,6 +469,14 @@ StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
 void Engine::drawBarRandomness(const Settings& s) {
 	if (step_ != 0)
 		return;
+	if (s.euclidean) {
+		// The firmware draws nothing here, so only the percussion generator
+		// runs: a byte per slot and hit, scaled by JITTER when it's used
+		for (int slot = 0; slot < kNumPercOutputs; slot++)
+			for (int k = 0; k < 16; k++)
+				euclideanDraws_[slot][k] = int8_t(int(lfsrByte(percRng_)) - 128);
+		return;
+	}
 	// One random boost per part for the cycle (K/S/H generator), and a jitter
 	// per percussion slot and sixteenth (the percussion generator, whatever
 	// Ratio is; the K/S/H stream is separate and unaffected).
@@ -365,20 +491,241 @@ void Engine::drawBarRandomness(const Settings& s) {
 			jitter_[slot][k] = ((lfsrByte(percRng_) * spread) >> 8) - (spread >> 1);
 }
 
-void Engine::evaluateEuclidean(const Settings& s, StepOutput& out) {
+void Engine::wrapEuclideanCounters(const Settings& s) {
 	// Refresh only on sixteenth notes; wrap the counters in place, as the
 	// firmware does (they are uint8_t and would otherwise overflow unevenly).
 	if (step_ & 1)
 		return;
 	const uint8_t lengths[kNumParts] = {s.x, s.y, s.chaos};
-	int counters[kNumParts];
 	for (uint8_t i = 0; i < kNumParts; i++) {
 		uint8_t length = (lengths[i] >> 3) + 1;
-		while (euclideanStep_[i] >= length)
+		while (euclideanStep_[i] >= length) {
 			euclideanStep_[i] -= length;
-		counters[i] = euclideanStep_[i];
+			euclideanRepeat_[i]++;
+		}
+		euclideanRepeat_[i] %= loopRepeats(length);
 	}
-	evalEuclidean(step_, s, counters, out);
+}
+
+void Engine::buildLoops(const Settings& s, EuclideanLoops& l) const {
+	const Tuning& tu = effectiveTuning();
+	const uint8_t lengths[kNumParts] = {s.x, s.y, s.chaos};
+	uint32_t parent[kNumParts];  // the K/S/H hits over the whole `full` steps
+	for (int i = 0; i < kNumParts; i++) {
+		const HeldChannel& h = held_[i];
+		if (h.held && h.euclidean) {
+			l.length[i] = h.length;
+			l.full[i] = h.full;
+			l.ksh[i] = h.triggers;
+			l.pos[i] = h.pos;
+		} else if (h.held) {
+			// Held in map mode: its sixteenths are a 16-step loop on the bar
+			l.length[i] = l.full[i] = 16;
+			l.ksh[i] = 0;
+			for (int k = 0; k < 16; k++)
+				if (h.triggers & (uint32_t(1) << (2 * k)))
+					l.ksh[i] |= uint32_t(1) << k;
+			l.pos[i] = ((step_ + 1) >> 1) & 15;
+		} else {
+			int length = (lengths[i] >> 3) + 1;
+			l.length[i] = length;
+			l.full[i] = length * loopRepeats(length);
+			l.ksh[i] = euclideanMask(length, thinnedDensity(length, s.fill[i], tu.sparseFloor[i], s.ratio));
+			l.pos[i] = (euclideanRepeat_[i] * length + euclideanStep_[i]) % l.full[i];
+		}
+		parent[i] = 0;
+		for (int k = 0; k < l.full[i]; k++)
+			if (l.ksh[i] & (uint32_t(1) << (k % l.length[i])))
+				parent[i] |= uint32_t(1) << k;
+	}
+
+	uint8_t amount = percAmount(s.ratio);
+	int interplay = s.interplay > 200 ? 200 : s.interplay;
+	uint32_t blocked[kNumParts];  // by INTERPLAY, all of the parent's hits from 100 %
+	for (int i = 0; i < kNumParts; i++)
+		blocked[i] = shareOfHits(parent[i], interplay > 100 ? 100 : interplay);
+	auto place = [&](int slot, uint32_t taken) {
+		int p = kPercParent[slot];
+		int a = scaledAmount(amount, tu.densityScale[slot]);
+		int hits = (l.full[p] * kEuclideanWeight[slot] * a + 12750) / 25500;
+		return spreadHits(l.full[p], blocked[p] | taken, hits, kEuclideanPhase[slot]);
+	};
+	l.perc[kHandHi] = place(kHandHi, 0);
+	l.perc[kHandLo] = place(kHandLo, 0);
+	l.perc[kBell] = place(kBell, l.perc[kHandLo]);
+	l.perc[kShaker] = place(kShaker, 0);
+	// Both are placed before either is moved, so JITTER on one doesn't
+	// rearrange the other
+	for (int slot = 0; slot < kNumPercOutputs; slot++) {
+		int p = kPercParent[slot];
+		uint32_t taken = slot == kHandLo ? l.perc[kBell] : slot == kBell ? l.perc[kHandLo] : 0;
+		l.perc[slot] = jitterHits(l.full[p], l.perc[slot], blocked[p] | taken, s.jitter, effectiveEuclideanDraws()[slot]);
+	}
+	// A held HAND LO or BELL has its own hits: the other makes room for
+	// those, if its loop is the same length. Nothing moves while they are
+	// where the live ones would be, so freezing one changes nothing.
+	for (int slot : {int(kHandLo), int(kBell)}) {
+		const HeldChannel& h = held_[kNumParts + (slot == kHandLo ? kBell : kHandLo)];
+		if (!h.held || !h.euclidean || h.full != l.full[0])
+			continue;
+		uint32_t taken = 0;
+		for (int k = 0; k < h.full; k++)
+			if (h.triggers & (uint32_t(1) << wrap(k + h.pos - l.pos[0], h.full)))
+				taken |= uint32_t(1) << k;
+		l.perc[slot] = stepAside(l.full[0], l.perc[slot], blocked[0], taken);
+	}
+	for (int slot = 0; slot < kNumPercOutputs; slot++)
+		l.yield[slot] = interplay > 100 ? shareOfHits(l.perc[slot], interplay - 100) : 0;
+}
+
+void Engine::evalHeld(int channel, uint8_t step, int offset, StepOutput& out) const {
+	const HeldChannel& h = held_[channel];
+	const uint8_t bit = 1 << channel;
+	if (!h.euclidean) {
+		if (h.triggers & (uint32_t(1) << step))
+			out.triggers |= bit;
+		if (h.accents & (uint32_t(1) << step))
+			out.accents |= bit;
+		return;
+	}
+	if (step & 1)
+		return;
+	int p = wrap(h.pos + offset, h.full) % h.length;
+	if ((h.triggers & (uint32_t(1) << p)) && !((h.yield & (uint32_t(1) << p)) && (out.triggers & 0x07)))
+		out.triggers |= bit;
+	if (channel < kNumParts && p == 0)
+		out.accents |= bit;
+}
+
+void Engine::evalMap(uint8_t step, int offset, const Settings& s, StepOutput& out) const {
+	evalDrums(step, s, effectiveTuning(), effectivePerturbation(), out);
+	for (int c = 0; c < kNumParts; c++) {
+		if (!held_[c].held)
+			continue;
+		out.triggers &= ~(1 << c);
+		out.accents &= ~(1 << c);
+		evalHeld(c, step, offset, out);
+	}
+	uint8_t heldPerc = 0;
+	for (int slot = 0; slot < kNumPercOutputs; slot++) {
+		if (!held_[kNumParts + slot].held)
+			continue;
+		heldPerc |= 1 << slot;
+		evalHeld(kNumParts + slot, step, offset, out);
+	}
+	evalPercussion(step, s, effectiveTuning(), effectiveJitter(), heldPerc, out);
+}
+
+void Engine::evalEuclidean(uint8_t step, int offset, const EuclideanLoops& l, StepOutput& out) const {
+	// Sixteenth notes only; a channel held in map mode keeps its 32nds
+	const bool sixteenth = !(step & 1);
+	for (int c = 0; c < kNumParts; c++) {
+		if (held_[c].held) {
+			evalHeld(c, step, offset, out);
+		} else if (sixteenth) {
+			int p = wrap(l.pos[c] + offset, l.full[c]) % l.length[c];
+			if (l.ksh[c] & (uint32_t(1) << p))
+				out.triggers |= 1 << c;
+			if (p == 0)
+				out.accents |= 1 << c;
+		}
+	}
+	const bool ksh = out.triggers & 0x07;
+	for (int slot = 0; slot < kNumPercOutputs; slot++) {
+		if (held_[kNumParts + slot].held) {
+			evalHeld(kNumParts + slot, step, offset, out);
+		} else if (sixteenth) {
+			int i = kPercParent[slot];
+			uint32_t bit = uint32_t(1) << wrap(l.pos[i] + offset, l.full[i]);
+			if ((l.perc[slot] & bit) && !((l.yield[slot] & bit) && ksh))
+				out.triggers |= 1 << (kNumParts + slot);
+		}
+	}
+}
+
+void Engine::setChannelFreeze(int channel, bool on, const Settings& live) {
+	if (channel < 0 || channel >= kNumChannels)
+		return;
+	HeldChannel& h = held_[channel];
+	if (h.held) {
+		h.releasePending = !on;
+		if (!waitForBar_)
+			releaseChannels();
+		return;
+	}
+	if (!on)
+		return;
+	// What the channel is playing now, the other held channels included
+	const Settings& s = effective(live);
+	HeldChannel n;
+	n.held = true;
+	n.euclidean = s.euclidean;
+	if (s.euclidean) {
+		EuclideanLoops l;
+		buildLoops(s, l);
+		if (channel < kNumParts) {
+			n.length = l.length[channel];
+			n.full = l.full[channel];
+			n.pos = l.pos[channel];
+			n.triggers = l.ksh[channel];
+		} else {
+			int slot = channel - kNumParts;
+			int i = kPercParent[slot];
+			n.length = n.full = l.full[i];
+			n.pos = l.pos[i];
+			n.triggers = l.perc[slot];
+			n.yield = l.yield[slot];
+		}
+	} else {
+		Preview p;
+		preview(live, p);
+		for (int k = 0; k < kStepsPerPattern; k++) {
+			if (p.triggers[k] & (1 << channel))
+				n.triggers |= uint32_t(1) << k;
+			if (p.accents[k] & (1 << channel))
+				n.accents |= uint32_t(1) << k;
+		}
+	}
+	h = n;
+	freezeVersion_++;
+}
+
+// Under the main FREEZE nothing changes, so releases wait for it.
+void Engine::releaseChannels() {
+	if (frozen_)
+		return;
+	for (HeldChannel& h : held_) {
+		if (h.held && h.releasePending) {
+			h = HeldChannel();
+			freezeVersion_++;
+		}
+	}
+}
+
+void Engine::restoreChannel(int channel, const HeldChannel& h) {
+	if (channel < 0 || channel >= kNumChannels)
+		return;
+	HeldChannel n = h;
+	if (n.length < 1 || n.length > 32 || n.full < n.length || n.full > 32 || n.full % n.length)
+		n = HeldChannel();
+	n.pos = 0;
+	n.releasePending = false;
+	held_[channel] = n;
+	freezeVersion_++;
+}
+
+uint8_t Engine::heldChannels() const {
+	uint8_t m = 0;
+	for (int c = 0; c < kNumChannels; c++)
+		m |= held_[c].held << c;
+	return m;
+}
+
+uint8_t Engine::releasingChannels() const {
+	uint8_t m = 0;
+	for (int c = 0; c < kNumChannels; c++)
+		m |= (held_[c].held && held_[c].releasePending) << c;
+	return m;
 }
 
 void Engine::pressFreeze(const Settings& live) {
@@ -398,8 +745,10 @@ void Engine::freeze(const Settings& live) {
 	for (int i = 0; i < kNumParts; i++)
 		frozenState_.perturbation[i] = perturbation_[i];
 	for (int slot = 0; slot < kNumPercOutputs; slot++)
-		for (int k = 0; k < 16; k++)
+		for (int k = 0; k < 16; k++) {
 			frozenState_.jitter[slot][k] = jitter_[slot][k];
+			frozenState_.euclideanDraws[slot][k] = euclideanDraws_[slot][k];
+		}
 	frozen_ = true;
 	unfreezePending_ = false;
 	freezeVersion_++;
@@ -421,33 +770,18 @@ void Engine::restoreFrozen(const FrozenState& f) {
 
 void Engine::preview(const Settings& live, Preview& out) const {
 	const Settings& s = effective(live);
+	EuclideanLoops loops;
+	if (s.euclidean)
+		buildLoops(s, loops);
+	// Sixteenths from the loops' positions (the next even step's) to step k
+	const int next = (step_ + 1) >> 1;
 	for (uint8_t k = 0; k < kStepsPerPattern; k++) {
 		StepOutput o = {true, 0, 0};
-		if (s.euclidean) {
-			const uint8_t lengths[kNumParts] = {s.x, s.y, s.chaos};
-			int counters[kNumParts];
-			for (uint8_t i = 0; i < kNumParts; i++) {
-				int length = (lengths[i] >> 3) + 1;
-				int c = euclideanStep_[i] % length;
-				int n = 0;
-				if (k >= step_) {
-					for (int e = step_; e < k; e++)
-						if (!(e & 1))
-							n++;
-					c += n;
-				} else {
-					for (int e = k; e < step_; e++)
-						if (!(e & 1))
-							n++;
-					c -= n;
-				}
-				counters[i] = c;
-			}
-			evalEuclidean(k, s, counters, o);
-		} else {
-			evalDrums(k, s, effectiveTuning(), effectivePerturbation(), o);
-			evalPercussion(k, s, effectiveTuning(), effectiveJitter(), o);
-		}
+		const int offset = (k >> 1) - next;
+		if (s.euclidean)
+			evalEuclidean(k, offset, loops, o);
+		else
+			evalMap(k, offset, s, o);
 		out.triggers[k] = o.triggers;
 		out.accents[k] = o.accents;
 	}

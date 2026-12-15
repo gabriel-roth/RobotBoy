@@ -1,6 +1,6 @@
 // Descartes percussion layer vs the reference model (tools/descartes/engine.py):
 // golden vectors from golden.py must match tick for tick, and the structural
-// rules hold (no percussion at Ratio 0, on odd steps, or in Euclidean mode).
+// rules hold (no percussion at Ratio 0 or on odd steps; Euclidean mode has its own test).
 #include "descartes/DescartesEngine.hpp"
 #include "golden_vectors.hpp"
 #include <algorithm>
@@ -134,22 +134,6 @@ static void oddStepsNoPercussion() {
 		}
 	}
 	check(evenHits > 0, "odd_steps_no_percussion: even steps have percussion");
-}
-
-static void euclideanNoPercussion() {
-	std::mt19937 rng(79);
-	for (int n = 0; n < 300; n++) {
-		Settings s = randomSettings(rng);
-		s.ratio = 255;
-		s.euclidean = true;
-		uint8_t tpc = kTicks[n % 3];
-		Engine e;
-		e.reset();
-		for (int t = 0; t < 96 * 6 / tpc; t++) {
-			StepOutput o = e.tick(s, tpc);
-			check(!(o.triggers & kPercBits), "euclidean_no_percussion", n, t);
-		}
-	}
 }
 
 static void amountEndpoints() {
@@ -435,7 +419,6 @@ int main() {
 	ratioMidBar();
 	ratioZeroNoPercussion();
 	oddStepsNoPercussion();
-	euclideanNoPercussion();
 	amountEndpoints();
 	tuning();
 	interplay();

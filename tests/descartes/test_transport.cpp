@@ -211,7 +211,7 @@ static void resolution_change_resets_pulse() {
 }
 
 // Review Focus 2: Mode switched at random points (and the lengths with it)
-// never leaves the step out of range or percussion on in Euclidean mode, and
+// never leaves the step out of range or percussion on at Ratio 0, and
 // gates still fall.
 static void mode_switch_mid_pattern_in_range() {
 	std::mt19937 rng(3);
@@ -235,8 +235,8 @@ static void mode_switch_mid_pattern_in_range() {
 				TransportOut o = t.process(true, false, false, s);
 				check(t.engine().step() < 32, "mode_switch: step in range", c, t.engine().step());
 				check(!(o.triggers & 0x80) && !(o.accents & 0xF8), "mode_switch: output bits in range", c);
-				if (s.euclidean)
-					check(!(o.triggers & 0x78), "mode_switch: no percussion in Euclidean mode", c);
+				if (s.ratio == 0)
+					check(!(o.triggers & 0x78), "mode_switch: no percussion at Ratio 0", c);
 				idle(t, s, 3);
 				TransportOut f = t.process(false, true, false, s);
 				if (gate)

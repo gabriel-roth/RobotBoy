@@ -70,6 +70,8 @@ static void frozenRepeats() {
 		Settings a = settingsA(), b = settingsB();
 		a.euclidean = euclid;
 		b.euclidean = !euclid;
+		if (euclid)
+			a.jitter = 0;   // the twin would draw anew every bar
 		playBar(e, a);
 		playBar(twin, a);
 		e.pressFreeze(a);
@@ -95,6 +97,7 @@ static void frozenRepeats() {
 	Engine frozen, live;
 	Settings a = settingsA(), b = settingsB();
 	a.euclidean = true;
+	a.jitter = 0;
 	frozen.pressFreeze(a);
 	for (int t = 0; t < 5 * 16; t++) {
 		StepOutput f = frozen.tick(t % 3 ? b : a, 6);

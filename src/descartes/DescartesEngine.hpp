@@ -46,6 +46,17 @@ struct Settings {
 // Percussion outputs, in evaluation order (engine.py engine.FOUR slots).
 enum PercOutput { kHandHi, kHandLo, kBell, kShaker, kNumPercOutputs };
 
+// In Euclidean mode each percussion output plays in the rests of one K/S/H
+// loop: HAND HI the snare's, HAND LO and BELL the kick's, SHAKER the hat's.
+constexpr int kPercParent[kNumPercOutputs] = {1, 0, 0, 2};
+// A percussion loop is its parent's repeated up to at least 16 steps.
+constexpr int loopRepeats(int length) {
+	return length >= 16 ? 1 : (15 + length) / length;
+}
+
+// K, S, H, then the percussion outputs: StepOutput's trigger bits.
+constexpr int kNumChannels = 3 + kNumPercOutputs;
+
 // The percussion model's adjustable values (the module's Tuning menu). The
 // defaults are engine.FOUR and reproduce tools/descartes/engine.py exactly.
 struct Tuning {
@@ -140,6 +151,29 @@ struct FrozenState {
 	Tuning tuning;
 	uint8_t perturbation[3] = {};
 	int8_t jitter[kNumPercOutputs][16] = {};
+	int8_t euclideanDraws[kNumPercOutputs][16] = {};
+};
+
+// A channel held by its own FREEZE, whatever the settings do. Held in map
+// mode: the bar's 32 steps. Held in Euclidean mode: its loop, running on from
+// where it was, `triggers` bit 0 its first step.
+struct HeldChannel {
+	bool held = false;
+	bool releasePending = false;
+	bool euclidean = false;
+	uint8_t length = 1;     // Euclidean loop, steps
+	uint8_t full = 1;       // the same repeated (loopRepeats); percussion: = length
+	uint8_t pos = 0;        // in `full`, at the next even step
+	uint32_t triggers = 0;
+	uint32_t accents = 0;   // map mode; a Euclidean accent is the loop's first step
+	uint32_t yield = 0;     // hits that give way to K/S/H (INTERPLAY over 100 %)
+};
+
+// The settings' Euclidean loops, as bit masks, and where they are.
+struct EuclideanLoops {
+	int length[3], full[3], pos[3];  // K, S, H; pos in `full`, at the next even step
+	uint32_t ksh[3];                 // over length
+	uint32_t perc[kNumPercOutputs], yield[kNumPercOutputs];  // over the parent's full
 };
 
 // Calque's "Keep played steps": the bits to show for `step`. Steps up to the
@@ -220,17 +254,38 @@ public:
 	uint32_t playedMask() const { return playedMask_; }
 	// A frozen patch reloading: frozen with `f` latched, nothing pending
 	void restoreFrozen(const FrozenState& f);
-	// Changes whenever frozen() or frozenState() does (not for a pending
+	// Changes whenever frozen(), frozenState() or a held channel does (not for a pending
 	// unfreeze, which saves as frozen)
 	uint32_t freezeVersion() const { return freezeVersion_; }
 
+	// FREEZE per channel (0-6, StepOutput's trigger bits). On: hold what the
+	// channel plays now and repeat it; the live percussion still hears it.
+	// Off: release, at the bar start if wait-for-bar is on, and never while
+	// the main FREEZE is on. Call it with the wanted state as often as you
+	// like.
+	void setChannelFreeze(int channel, bool on, const Settings& live);
+	uint8_t heldChannels() const;       // bit per channel, releasing ones included
+	uint8_t releasingChannels() const;
+	const HeldChannel& heldChannel(int channel) const { return held_[channel]; }
+	// A patch reloading; starts from the loop's first step. Bad values clear it.
+	void restoreChannel(int channel, const HeldChannel& h);
+
 private:
+	void releaseChannels();
+	void wrapEuclideanCounters(const Settings& s);
+	void buildLoops(const Settings& s, EuclideanLoops& l) const;
+	// `offset`: sixteenths from the loops' positions to `step`
+	void evalHeld(int channel, uint8_t step, int offset, StepOutput& out) const;
+	void evalMap(uint8_t step, int offset, const Settings& s, StepOutput& out) const;
+	void evalEuclidean(uint8_t step, int offset, const EuclideanLoops& l, StepOutput& out) const;
+	const int8_t (*effectiveEuclideanDraws() const)[16] {
+		return frozen_ ? frozenState_.euclideanDraws : euclideanDraws_;
+	}
 	void drawBarRandomness(const Settings& s);
 	const Settings& effective(const Settings& live) const { return frozen_ ? frozenState_.settings : live; }
 	const Tuning& effectiveTuning() const { return frozen_ ? frozenState_.tuning : tuning_; }
 	const uint8_t* effectivePerturbation() const { return frozen_ ? frozenState_.perturbation : perturbation_; }
 	const int8_t (*effectiveJitter() const)[16] { return frozen_ ? frozenState_.jitter : jitter_; }
-	void evaluateEuclidean(const Settings& s, StepOutput& out);
 
 	uint16_t kshRng_;
 	uint16_t percRng_;
@@ -238,8 +293,11 @@ private:
 	uint8_t step_ = 0;
 	int8_t lastStep_ = -1;
 	uint8_t euclideanStep_[3] = {};
+	uint8_t euclideanRepeat_[3] = {};  // which repeat of the loop, for its percussion
+	HeldChannel held_[kNumChannels];
 	uint8_t perturbation_[3] = {};
 	int8_t jitter_[kNumPercOutputs][16] = {};  // percussion slot x sixteenth, drawn at step 0
+	int8_t euclideanDraws_[kNumPercOutputs][16] = {};  // the same for Euclidean mode, unscaled
 	Tuning tuning_;
 	bool frozen_ = false;
 	bool unfreezePending_ = false;
