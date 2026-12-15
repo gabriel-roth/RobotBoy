@@ -33,17 +33,18 @@ struct DescartesTuning : Module {
 		FLOOR_S_PARAM,
 		FLOOR_H_PARAM,
 		JITTER_PARAM,
-		INTERPLAY_PARAM,
+		// INTERPLAY's strict targets (Descartes' INTERPLAY knob at 200 %)
+		STRICT_KS_PARAM,
+		STRICT_H_PARAM,
+		STRICT_PAIR_PARAM,
 		EXPORT_PARAM,
 		PARAMS_LEN
 	};
 
 	DescartesTuning();
-	// The knobs as a Tuning, INTERPLAY applied. No allocation: Descartes calls
-	// it from the audio thread.
+	// The knobs as a Tuning. No allocation: Descartes calls it from the audio
+	// thread.
 	void readTuning(descartes::Tuning& t);
-	// The knobs as a Tuning, INTERPLAY not applied (what EXPORT writes).
-	void readKnobs(descartes::Tuning& t);
 	// EXPORT: a save dialog, then the file. UI thread only.
 	void exportTuning();
 };

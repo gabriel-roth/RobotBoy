@@ -55,9 +55,11 @@ def corpus(d, shaker):
     return metrics(d['P'], d['K'], d['S'], d['H'], shaker)
 
 
-def generate(levels, thresholds, config, positions=POSITIONS, settings=SETTINGS):
-    """Chaos-0 bars for every position x setting. Returns perc (N, n, 16), K, S, H (N, 16)."""
+def generate(levels, thresholds, config, positions=POSITIONS, settings=SETTINGS, interplay=100):
+    """Chaos-0 bars for every position x setting at INTERPLAY `interplay`.
+    Returns perc (N, n, 16), K, S, H (N, 16)."""
     blend = calibrate.blended_tables(levels, positions)
+    cfg_i = config.at_interplay(interplay)
     out, Ks, Ss, Hs = [], [], [], []
     for ratio, dv in settings:
         dens = (dv,) * 3
@@ -68,27 +70,32 @@ def generate(levels, thresholds, config, positions=POSITIONS, settings=SETTINGS)
         if amount == 0:
             perc = np.zeros((len(positions), config.n, 16), bool)
         else:
-            thr = np.array([[engine.perc_threshold(thresholds, s, fill, amounts[s], x, y) for s in range(config.n)]
-                            for x, y in positions])
+            thr = np.array([[engine.perc_threshold(thresholds, s, fill, amounts[s], x, y, interplay)
+                             for s in range(config.n)] for x, y in positions])
             active = np.array([a > 0 for a in amounts])[None, :]
-            perc = calibrate.simulate(blend, ksh, thr, config, active=active)
+            perc = calibrate.simulate(blend, ksh, thr, cfg_i, active=active)
         out.append(perc)
         Ks.append((ksh & 1) > 0); Ss.append((ksh & 2) > 0); Hs.append((ksh & 4) > 0)
     return np.concatenate(out), np.concatenate(Ks), np.concatenate(Ss), np.concatenate(Hs)
 
 
-def model(levels, thresholds, config, positions=POSITIONS, settings=SETTINGS):
-    perc, K, S, H = generate(levels, thresholds, config, positions, settings)
-    return metrics(perc, K, S, H, shaker_index(config))
+def model(levels, thresholds, config, positions=POSITIONS, settings=SETTINGS, interplay=100):
+    perc, K, S, H = generate(levels, thresholds, config, positions, settings, interplay)
+    m = metrics(perc, K, S, H, shaker_index(config))
+    # Share of all percussion hits (every output) on steps where no K/S/H fires
+    any_ksh = (K | S | H)[:, None, :]
+    total = perc.sum()
+    m['off_all'] = (perc & ~any_ksh).sum() / total if total else np.nan
+    return m
 
 
 def check(levels, thresholds, config, cases=((16, 16, 128, 128), (128, 128, 255, 128), (240, 240, 192, 64),
-                                             (64, 200, 128, 64), (200, 40, 255, 200))):
+                                             (64, 200, 128, 64), (200, 40, 255, 200)), interplay=100):
     """Vectorised bars equal engine.Engine bars at Chaos 0 (raises otherwise)."""
     for x, y, ratio, dv in cases:
         e = engine.Engine(levels, thresholds, config=config)
-        bar = e.bar(x, y, 0, (dv,) * 3, ratio)
-        perc, K, S, H = generate(levels, thresholds, config, [(x, y)], [(ratio, dv)])
+        bar = e.bar(x, y, 0, (dv,) * 3, ratio, interplay)
+        perc, K, S, H = generate(levels, thresholds, config, [(x, y)], [(ratio, dv)], interplay)
         if not (np.array_equal(bar[3:], perc[0]) and np.array_equal(bar[0], K[0])
                 and np.array_equal(bar[1], S[0]) and np.array_equal(bar[2], H[0])):
             raise AssertionError('perc_metrics.generate differs from engine at %s' % ((x, y, ratio, dv),))

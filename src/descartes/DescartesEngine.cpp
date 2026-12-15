@@ -78,16 +78,29 @@ inline int lerp256(int p, int q, int w) {
 	return (p * (256 - w) + q * w) >> 8;
 }
 
-// One node's threshold, bilinear over skeleton fill (0..255) and amount
-// (0..510).
-uint8_t nodeThreshold(int node, int slot, uint8_t fill, int amount) {
+// One node's threshold in INTERPLAY slice `k`, bilinear over skeleton fill
+// (0..255) and amount (0..510).
+uint8_t nodeThreshold(int node, int slot, uint8_t fill, int amount, int k) {
 	int fi, fw, ai, aw;
 	interpIndex(fill, kThresholdFills, 255, fi, fw);
 	interpIndex(amount, kThresholdAmounts, kThresholdAmountMax, ai, aw);
-	const uint8_t(*t)[kThresholdAmounts] = kPercThreshold[node][slot];
-	int lo = lerp256(t[fi][ai], t[fi][ai + 1], aw);
-	int hi = lerp256(t[fi + 1][ai], t[fi + 1][ai + 1], aw);
+	const uint8_t(*t)[kThresholdAmounts][kThresholdInterplays] = kPercThreshold[node][slot];
+	int lo = lerp256(t[fi][ai][k], t[fi][ai + 1][k], aw);
+	int hi = lerp256(t[fi + 1][ai][k], t[fi + 1][ai + 1][k], aw);
 	return lerp256(lo, hi, fw);
+}
+
+// Threshold in INTERPLAY slice k, the four nodes blended like ReadDrumMap.
+uint8_t sliceThreshold(int slot, uint8_t fill, int amount, uint8_t x, uint8_t y, int k) {
+	uint8_t i = x >> 6;
+	uint8_t j = y >> 6;
+	uint8_t fx = x << 2;
+	uint8_t fy = y << 2;
+	uint8_t a = nodeThreshold(i * 5 + j, slot, fill, amount, k);
+	uint8_t b = nodeThreshold((i + 1) * 5 + j, slot, fill, amount, k);
+	uint8_t c = nodeThreshold(i * 5 + j + 1, slot, fill, amount, k);
+	uint8_t d = nodeThreshold((i + 1) * 5 + j + 1, slot, fill, amount, k);
+	return u8Mix(u8Mix(a, b, fx), u8Mix(c, d, fx), fy);
 }
 
 // Percussion level for a slot and context, the four nodes blended like
@@ -118,16 +131,15 @@ uint8_t percAmount(uint8_t ratio) {
 	return ratio * ratio / 255;
 }
 
-Tuning withInterplay(const Tuning& t, int percent) {
-	Tuning out = t;
-	if (percent < 0)
-		percent = 0;
-	for (int j = 0; j < kNumPercOutputs; j++)
-		for (int s = 0; s < kNumPercOutputs; s++) {
-			int v = t.pair[j][s] * percent / 100;
-			out.pair[j][s] = v > 255 ? 255 : uint8_t(v);
-		}
-	return out;
+int interplayPenalty(int p, int strict, int interplay) {
+	int v;
+	if (interplay <= 100)
+		v = p * interplay / 100;
+	else if (strict >= p)
+		v = p + (strict - p) * (interplay - 100) / 100;
+	else
+		v = p - (p - strict) * (interplay - 100) / 100;
+	return v < 0 ? 0 : v > 255 ? 255 : v;
 }
 
 int scaledAmount(uint8_t amount, int scale) {
@@ -138,16 +150,14 @@ int scaledAmount(uint8_t amount, int scale) {
 	return amount * scale / 100;
 }
 
-int percThreshold(int slot, uint8_t fill, int amount, uint8_t x, uint8_t y) {
-	uint8_t i = x >> 6;
-	uint8_t j = y >> 6;
-	uint8_t fx = x << 2;
-	uint8_t fy = y << 2;
-	uint8_t a = nodeThreshold(i * 5 + j, slot, fill, amount);
-	uint8_t b = nodeThreshold((i + 1) * 5 + j, slot, fill, amount);
-	uint8_t c = nodeThreshold(i * 5 + j + 1, slot, fill, amount);
-	uint8_t d = nodeThreshold((i + 1) * 5 + j + 1, slot, fill, amount);
-	return u8Mix(u8Mix(a, b, fx), u8Mix(c, d, fx), fy);
+int percThreshold(int slot, uint8_t fill, int amount, uint8_t x, uint8_t y, int interplay) {
+	if (interplay < 0)
+		interplay = 0;
+	if (interplay > 200)
+		interplay = 200;
+	int k = interplay <= 100 ? 0 : 1;
+	int w = interplay <= 100 ? interplay * 256 / 100 : (interplay - 100) * 256 / 100;
+	return lerp256(sliceThreshold(slot, fill, amount, x, y, k), sliceThreshold(slot, fill, amount, x, y, k + 1), w);
 }
 
 namespace {
@@ -205,6 +215,17 @@ void evalPercussion(uint8_t step, const Settings& s, const Tuning& tu, const int
 	int sixteenth = step >> 1;
 	uint8_t ksh = out.triggers & 0x07;
 	int context = ksh + 8 * sixteenth;
+	// INTERPLAY blends every penalty between 0 (I = 0), the fitted value
+	// (100) and its strict target (200).
+	int interplay = s.interplay > 200 ? 200 : s.interplay;
+	int kshPen[kNumPercOutputs][kNumParts];
+	int pairPen[kNumPercOutputs][kNumPercOutputs];
+	for (int i = 0; i < kNumPercOutputs; i++) {
+		for (int p = 0; p < kNumParts; p++)
+			kshPen[i][p] = interplayPenalty(tu.ksh[i][p], p == 2 ? tu.strictH : tu.strictKs, interplay);
+		for (int j = 0; j < kNumPercOutputs; j++)
+			pairPen[i][j] = i == j ? 0 : interplayPenalty(tu.pair[i][j], tu.strictPair, interplay);
+	}
 	// Margin order (engine.py, order 'margin'): each output's margin is its
 	// level + jitter - threshold - its K/S/H penalties. Outputs are decided
 	// highest margin first, ties in slot order (HAND HI, HAND LO, BELL,
@@ -221,9 +242,9 @@ void evalPercussion(uint8_t step, const Settings& s, const Tuning& tu, const int
 		int kshPenalty = 0;
 		for (int p = 0; p < kNumParts; p++)
 			if (ksh & (1 << p))
-				kshPenalty += tu.ksh[slot][p];
+				kshPenalty += kshPen[slot][p];
 		margin[slot] = percLevel(slot, context, s.x, s.y) + jitter[slot][sixteenth] -
-		               percThreshold(slot, fill, a, s.x, s.y) - kshPenalty;
+		               percThreshold(slot, fill, a, s.x, s.y, interplay) - kshPenalty;
 		// Insertion by margin, descending; equal margins keep slot order
 		int k = numActive++;
 		while (k > 0 && margin[order[k - 1]] < margin[slot]) {
@@ -238,7 +259,7 @@ void evalPercussion(uint8_t step, const Settings& s, const Tuning& tu, const int
 		int m = margin[i];
 		for (int j = 0; j < kNumPercOutputs; j++)
 			if (fired & (1 << j))
-				m -= tu.pair[i][j];
+				m -= pairPen[i][j];
 		if (m > 0) {
 			fired |= 1 << i;
 			out.triggers |= 1 << (3 + i);

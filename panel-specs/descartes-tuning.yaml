@@ -11,8 +11,9 @@
 #    margins are (96.52 - 75.45) / 2 = 10.535 each side.
 #  - Rows from 21 to 114, 23.25 mm apart; labels (2.0) 7.5 below each control.
 #  - Left block: percussion vs K/S/H, rows HI, LO, BELL, SHK; columns K, S, H.
-#  - Right block: pair penalties (two rows), K/S/H floors, then JITTER,
-#    INTERPLAY, EXPORT. The density scales are knobs on Descartes itself.
+#  - Right block: pair penalties (two rows), K/S/H floors, JITTER and EXPORT,
+#    then INTERPLAY's strict targets. The density scales and INTERPLAY are
+#    knobs on Descartes itself.
 slug: DescartesTuning
 name: DESCARTES TUNING
 hp: 19
@@ -36,10 +37,10 @@ grids:
     rows: {from: 28.5, to: 121.5, count: 5, names: [r1, r2, r3, r4, r5]}
   right:
     cols: [57.005, 71.495, 85.985]
-    rows: {from: 21, to: 90.75, count: 4, names: [pairs1, pairs2, floor, misc]}
+    rows: {from: 21, to: 114, count: 5, names: [pairs1, pairs2, floor, misc, strict]}
   right_labels:
     cols: [57.005, 71.495, 85.985]
-    rows: {from: 28.5, to: 98.25, count: 4, names: [pairs1, pairs2, floor, misc]}
+    rows: {from: 28.5, to: 121.5, count: 5, names: [pairs1, pairs2, floor, misc, strict]}
 
 elements:
   # Percussion vs K/S/H
@@ -73,7 +74,11 @@ elements:
     place: [{name: FLOOR_K_PARAM}, {name: FLOOR_S_PARAM}, {name: FLOOR_H_PARAM}]
   - row: {grid: right_labels, at: floor, size: 2.0}
     place: [FLOOR K, FLOOR S, FLOOR H]
-  - row: {grid: right, at: misc}
-    place: [{name: JITTER_PARAM}, {name: INTERPLAY_PARAM}, {name: EXPORT_PARAM, widget: VCVButton}]
-  - row: {grid: right_labels, at: misc, size: 2.0}
-    place: [JITTER, INTERPLAY, EXPORT]
+  - {name: JITTER_PARAM, grid: right, col: 1, row: misc}
+  - {text: JITTER, grid: right_labels, col: 1, row: misc, size: 2.0}
+  - {name: EXPORT_PARAM, grid: right, col: 3, row: misc, widget: VCVButton}
+  - {text: EXPORT, grid: right_labels, col: 3, row: misc, size: 2.0}
+  - row: {grid: right, at: strict}
+    place: [{name: STRICT_KS_PARAM}, {name: STRICT_H_PARAM}, {name: STRICT_PAIR_PARAM}]
+  - row: {grid: right_labels, at: strict, size: 2.0}
+    place: [STRICT KS, STRICT H, STRICT PAIR]

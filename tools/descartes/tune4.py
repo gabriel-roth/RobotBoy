@@ -20,6 +20,11 @@ Error terms:
   size    1e-6 x sum of the penalties, so the smallest win ties
 
 Stages (integer coordinate descent from engine.FOUR's values):
+  strict  the INTERPLAY strict targets (STRICT KS, STRICT PAIR; STRICT H =
+          STRICT KS / 2): at I = 200 (penalties = the strict targets),
+          Ratio 255, the share of all percussion hits off K/S/H steps should
+          be OFF_ALL_TARGET and the mean pair same-step rate half the
+          corpus's; minimising the two squared errors
   pairs   the six symmetric pair penalties (outputs decided highest margin
           first; an output loses pair[i][j] for each output j already fired),
           minimising pairs + 10 x the old one-sided SHAKER term (off-K/S/H
@@ -29,7 +34,7 @@ Stages (integer coordinate descent from engine.FOUR's values):
 
 History: 2026-12-14 fixed-order fit (pairs + SHAKER vs S/H) -> PAIR_4_FIXED,
 KSH_4 79/48. 2026-12-15 margin order, stage pairs -> 57/38/23/17/10/12.
-2026-12-15 stage ksh (values in engine.py). The chosen values are copied by
+2026-12-15 stage ksh -> SHAKER vs S 73, H 0; joint; pairs again with K/S/H held -> 74/22/30/1/11/18, SHAKER vs S 69, H 0. 2026-12-15 stage strict -> STRICT_4 69/34/46. The chosen values are copied by
 hand into engine.FOUR, the C++ Tuning defaults and the expander, then
 `train.py ... --model 4out` writes tables4.npz and PercTables.cpp.
 """
@@ -49,6 +54,7 @@ KSH = [('ksh', 3, 1), ('ksh', 3, 2)]    # SHAKER vs S, vs H
 STAGES = {'pairs': PAIRS, 'ksh': KSH, 'joint': PAIRS + KSH}
 SHARES = ('on_s', 'on_h', 'off')
 FIT_POINTS = 17           # amount points calibrated per candidate (0..255)
+OFF_ALL_TARGET = 0.67
 BASE = engine.FOUR.with_density((100,) * 4)
 LO, HI = 0, 255          # the C++ Tuning and the expander's knobs hold 0..255
 STEPS = (32, 16, 8, 4, 2, 1)
@@ -103,6 +109,51 @@ class Objective:
         return self.measure(v)[0]
 
 
+class StrictObjective:
+    """Stage strict: v = (STRICT KS, STRICT PAIR), STRICT H = KS // 2."""
+
+    def __init__(self, levels, corpus):
+        self.levels = levels
+        iu = np.triu_indices(4, 1)
+        self.pair_target = float(np.nanmean(corpus['pair'][iu])) / 2
+        self.cache = {}
+
+    @staticmethod
+    def strict(v):
+        return (int(v[0]), int(v[0]) // 2, int(v[1]))
+
+    def measure(self, v):
+        key = tuple(int(x) for x in v)
+        if key not in self.cache:
+            cfg = BASE.with_strict(self.strict(key)).at_interplay(200)
+            th = calibrate.calibrate(self.levels, cfg, points=FIT_POINTS)
+            full = pm.model(self.levels, th, cfg, settings=pm.FULL)
+            iu = np.triu_indices(4, 1)
+            mean_pair = float(np.nanmean(full['pair'][iu]))
+            e = (full['off_all'] - OFF_ALL_TARGET) ** 2 + (mean_pair - self.pair_target) ** 2
+            self.cache[key] = (e + 1e-7 * sum(key), full['off_all'], mean_pair, full, th)
+        return self.cache[key]
+
+    def __call__(self, v):
+        return self.measure(v)[0]
+
+
+def fit_strict(levels, corpus):
+    f = StrictObjective(levels, corpus)
+    base_th = calibrate.calibrate(levels, BASE, points=FIT_POINTS)
+    at100 = pm.model(levels, base_th, BASE, settings=pm.FULL)
+    iu = np.triu_indices(4, 1)
+    print('I = 100: off-K/S/H share of all hits %.3f, mean pair rate %.3f (corpus %.3f)'
+          % (at100['off_all'], np.nanmean(at100['pair'][iu]), np.nanmean(corpus['pair'][iu])))
+    print('targets at I = 200: off share %.3f, mean pair rate %.3f' % (OFF_ALL_TARGET, f.pair_target))
+    start = [128, 128]
+    v = descend(f, start)
+    j, off, mp, full, th = f.measure(v)
+    print('\nresult: STRICT KS %d, STRICT H %d, STRICT PAIR %d' % f.strict(v))
+    print('at I = 200: off share %.3f, mean pair rate %.3f, pair rates %s, hits/bar %s  (%d candidates)'
+          % (off, mp, np.round(full['pair'][iu], 3), np.round(full['hits'], 2), len(f.cache)))
+
+
 def descend(f, v):
     v = list(v)
     best = f(v)
@@ -126,10 +177,13 @@ def main():
     stage = sys.argv[sys.argv.index('--stage') + 1] if '--stage' in sys.argv else 'pairs'
     args = [x for x in args if x != stage]
     data = args[0] if args else os.path.expanduser('~/Dev/RobotBoy/local/descartes/data')
-    params = STAGES[stage]
     d = model.load(data, slots='4out')
     levels, _, _ = train.train_levels(d)
     corpus = pm.corpus(d, 3)
+    if stage == 'strict':
+        fit_strict(levels, corpus)
+        return
+    params = STAGES[stage]
     f = Objective(levels, corpus, stage, params)
     start = start_values(params)
     j0, ep0, es0, full0, typ0, _ = f.measure(start)

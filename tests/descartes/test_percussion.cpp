@@ -5,6 +5,7 @@
 #include "golden_vectors.hpp"
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <random>
 
 using namespace descartes;
@@ -30,6 +31,7 @@ static Settings caseSettings(const golden::Case& c) {
 	for (int i = 0; i < 3; i++)
 		s.fill[i] = c.fill[i];
 	s.ratio = c.ratio;
+	s.interplay = c.interplay;
 	s.euclidean = false;
 	return s;
 }
@@ -229,6 +231,10 @@ static void tuning() {
 		{"shaker vs k", [](Tuning& t) { t.ksh[3][0] = 60; }},
 		{"jitter 0", [](Tuning& t) { t.jitterScale = 0; }},
 		{"jitter 200", [](Tuning& t) { t.jitterScale = 200; }},
+		// INTERPLAY's strict targets (golden cases above 100 only)
+		{"strict ks", [](Tuning& t) { t.strictKs = 200; }},
+		{"strict h", [](Tuning& t) { t.strictH = 200; }},
+		{"strict pair", [](Tuning& t) { t.strictPair = 200; }},
 	};
 	int i = 0;
 	for (const Edit& ed : edits) {
@@ -293,40 +299,76 @@ static void densityKnob() {
 	check(t.jitterScale == 133, "default jitter scale");
 }
 
-// INTERPLAY scales every pair penalty, clamps at 255, leaves the rest alone
+// INTERPLAY blends every penalty: 0 at I = 0, the fitted value at 100, the
+// strict target at 200, linear in between, clamped 0-255
 static void interplay() {
-	Tuning t;
-	t.setPair(0, 1, 200);
-	t.ksh[3][1] = 90;
-	t.densityScale[2] = 150;
-	Tuning same = withInterplay(t, 100);
-	for (int j = 0; j < 4; j++)
-		for (int s = 0; s < 4; s++)
-			check(same.pair[j][s] == t.pair[j][s], "interplay 100 identity", j, s);
-	Tuning zero = withInterplay(t, 0);
-	for (int j = 0; j < 4; j++)
-		for (int s = 0; s < 4; s++)
-			check(zero.pair[j][s] == 0, "interplay 0", j, s);
-	Tuning dbl = withInterplay(t, 200);
-	check(dbl.pair[0][1] == 255, "interplay clamps 200 * 2", dbl.pair[0][1]);
-	for (int j = 0; j < 4; j++)
-		for (int s = 0; s < 4; s++) {
-			check(dbl.pair[j][s] == std::min(255, t.pair[j][s] * 2), "interplay * 2", j, s);
-			check(t.pair[j][s] == t.pair[s][j] && dbl.pair[j][s] == dbl.pair[s][j], "pair stays symmetric", j, s);
+	for (int p = 0; p < 256; p += 15)
+		for (int st = 0; st < 256; st += 17) {
+			check(interplayPenalty(p, st, 100) == p, "interplay 100 identity", p, st);
+			check(interplayPenalty(p, st, 0) == 0, "interplay 0", p, st);
+			check(interplayPenalty(p, st, 200) == st, "interplay 200 = strict", p, st);
+			check(interplayPenalty(p, st, 50) == p * 50 / 100, "interplay 50 truncates", p, st);
+			int mid = interplayPenalty(p, st, 150);
+			check(mid >= std::min(p, st) && mid <= std::max(p, st), "interplay 150 between", p, st);
 		}
-	Tuning half = withInterplay(t, 50);
-	for (int j = 0; j < 4; j++)
-		for (int s = 0; s < 4; s++)
-			check(half.pair[j][s] == t.pair[j][s] * 50 / 100, "interplay / 2 truncates", j, s);
-	for (const Tuning* u : {&zero, &dbl, &half}) {
-		check(u->ksh[3][1] == 90 && u->ksh[3][2] == t.ksh[3][2], "interplay leaves K/S/H penalties");
-		check(u->densityScale[2] == 150 && u->jitterScale == 133, "interplay leaves the rest");
-	}
-	// Interplay 100 on the defaults plays the golden vectors
-	check(totalDiffs(withInterplay(Tuning(), 100)) == 0, "interplay 100 matches golden");
-	check(totalDiffs(withInterplay(Tuning(), 0)) > 0, "interplay 0 changes output");
+	check(interplayPenalty(200, 0, 150) == 100, "interplay toward a lower strict");
+	check(interplayPenalty(0, 200, 150) == 100, "interplay toward a higher strict");
+	// Settings::interplay 100 on the defaults plays exactly as before: the
+	// golden cases at 100 match with the strict targets moved anywhere
+	Tuning t;
+	t.strictKs = 0;
+	t.strictH = 255;
+	t.strictPair = 255;
+	int d100 = 0, dOther = 0;
+	for (int n = 0; n < golden::kNumCases; n++)
+		(golden::kCases[n].interplay <= 100 ? d100 : dOther) += caseDiffs(n, t);
+	check(d100 == 0, "strict targets leave INTERPLAY <= 100 alone", d100);
+	check(dOther > 0, "strict targets change INTERPLAY > 100", dOther);
 }
 
+// INTERPLAY places percussion without changing the count: on a sparse
+// skeleton (fills 64), all outputs' hits per bar at I = 0 and 200 stay within
+// 10 % of I = 100, at Ratio 50 % and 100 %. Per output the count drifts more
+// (calibration runs every output at one amount, the density knobs don't; and
+// at 200 % the strict targets can't always reach it), so this checks the sum.
+static void interplayKeepsCount() {
+	const int interplays[3] = {0, 100, 200};
+	for (int ratio : {128, 255}) {
+		long hits[3][kNumPercOutputs] = {};
+		long all[3] = {};
+		for (int k = 0; k < 3; k++)
+			for (int x = 0; x < 256; x += 32)
+				for (int y = 0; y < 256; y += 32) {
+					Engine e;
+					Settings s;
+					s.x = x;
+					s.y = y;
+					s.chaos = 0;
+					s.fill[0] = s.fill[1] = s.fill[2] = 64;
+					s.ratio = ratio;
+					s.interplay = interplays[k];
+					for (int t = 0; t < 4 * 16; t++) {
+						StepOutput o = e.tick(s, 6);
+						for (int i = 0; i < kNumPercOutputs; i++)
+							if (o.triggers & (8 << i)) {
+								hits[k][i]++;
+								all[k]++;
+							}
+					}
+				}
+		const double bars = 8 * 8 * 4;
+		std::printf("interplay hits/bar (fills 64, Ratio %d), I = 0 / 100 / 200:", ratio);
+		for (int k = 0; k < 3; k++) {
+			std::printf("  %.2f (", all[k] / bars);
+			for (int i = 0; i < kNumPercOutputs; i++)
+				std::printf(i ? " %.2f" : "%.2f", hits[k][i] / bars);
+			std::printf(")");
+		}
+		std::printf("\n");
+		for (int k = 0; k < 3; k += 2)
+			check(std::labs(all[k] - all[1]) * 10 <= all[1], "interplay keeps the count", interplays[k], ratio);
+	}
+}
 
 int main() {
 	goldenCases();
@@ -337,6 +379,7 @@ int main() {
 	amountEndpoints();
 	tuning();
 	interplay();
+	interplayKeepsCount();
 	densityKnob();
 	if (failures) {
 		std::printf("test_percussion: %d failures\n", failures);

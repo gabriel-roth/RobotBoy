@@ -14,8 +14,11 @@ constexpr int kThresholdFills = 9;
 // density scales over 100 % (510 at 200 %)
 constexpr int kThresholdAmounts = 33;
 constexpr int kThresholdAmountMax = 510;
+// INTERPLAY axis: slices calibrated at 0, 100 and 200 %, blended linearly
+constexpr int kThresholdInterplays = 3;
 
 extern const uint8_t kPercTable[kNumRegions][kNumPercParts][kPercContexts];
-extern const uint8_t kPercThreshold[kNumRegions][kNumPercParts][kThresholdFills][kThresholdAmounts];
+extern const uint8_t kPercThreshold[kNumRegions][kNumPercParts][kThresholdFills][kThresholdAmounts]
+                                   [kThresholdInterplays];
 
 }  // namespace descartes

@@ -30,6 +30,9 @@ struct Settings {
 	uint8_t x = 128, y = 128, chaos = 0;
 	uint8_t fill[3] = {128, 128, 128};
 	uint8_t ratio = 0;
+	// INTERPLAY, 0-200 %: where percussion lands relative to K/S/H and each
+	// other (see interplayPenalty), not how much plays.
+	uint8_t interplay = 100;
 	bool euclidean = false;
 };
 
@@ -68,6 +71,12 @@ struct Tuning {
 	uint8_t sparseFloor[3] = {77, 64, 64};
 	// Percent of the Chaos jitter spread, 0-200 (engine.py JITTER_4).
 	uint8_t jitterScale = 133;
+	// INTERPLAY's strict targets, the penalties at 200 % (engine.py
+	// STRICT_4): strictKs for every vs-K and vs-S entry, strictH for every
+	// vs-H entry, strictPair for every pair.
+	uint8_t strictKs = 69;
+	uint8_t strictH = 34;
+	uint8_t strictPair = 46;
 };
 
 // A density knob (0-1) as a density scale, piecewise linear: 0 -> 0 %,
@@ -81,9 +90,10 @@ inline uint8_t densityScaleFromKnob(float knob, int atNoon) {
 	return uint8_t(v + 0.5f);
 }
 
-// The tuning expander's INTERPLAY: `t` with every pair penalty times
-// percent / 100 (integer math), clamped to 0-255. 100 returns `t` unchanged.
-Tuning withInterplay(const Tuning& t, int percent);
+// One penalty at INTERPLAY `interplay` (0-200 %): p * I / 100 up to 100,
+// then from p toward `strict`, reached at 200. Clamped 0-255 (engine.py
+// interplay_penalty).
+int interplayPenalty(int p, int strict, int interplay);
 
 // triggers: bits 0-6 = K, S, H, HAND HI, HAND LO, BELL, SHAKER. accents: bits 0-2 = K, S, H; in
 // Euclidean mode these are the firmware's per-part reset bits (step 0 of each
@@ -105,8 +115,9 @@ uint8_t percAmount(uint8_t ratio);
 // clamp, so 0..510 (the threshold table's amount axis).
 int scaledAmount(uint8_t amount, int scale);
 // Threshold for percussion slot 0..3 at skeleton fill and amount (0..510),
-// blended over the four drum-map nodes around x, y like the levels.
-int percThreshold(int slot, uint8_t fill, int amount, uint8_t x, uint8_t y);
+// blended over the four drum-map nodes around x, y like the levels, then
+// linearly between the INTERPLAY slices around `interplay` (0-200).
+int percThreshold(int slot, uint8_t fill, int amount, uint8_t x, uint8_t y, int interplay = 100);
 
 // A const picture of the 32-step bar: StepOutput's trigger and accent bits for
 // every step, as the engine would play it with the settings given and the

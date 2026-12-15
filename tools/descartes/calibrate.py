@@ -26,6 +26,7 @@ import gridsmap
 POS = [(x, y) for x in np.linspace(0, 255, 17).astype(int) for y in np.linspace(0, 255, 17).astype(int)]
 AMOUNT_POINTS = 33        # 0..AMOUNT_MAX, 255 / 16 apart
 AMOUNT_MAX = 510
+INTERPLAY_POINTS = (0, 100, 200)   # the INTERPLAY axis (engine.perc_threshold)
 FILL_POINTS = 9
 
 
@@ -98,6 +99,14 @@ def node_patches():
                 for dj in (-16, 0, 16):
                     pos.append((int(np.clip(64 * i + di, 0, 255)), int(np.clip(64 * j + dj, 0, 255))))
     return pos
+
+
+def calibrate_interplay(tables, config, points=AMOUNT_POINTS):
+    """uint8 (25, n_slots, FILL_POINTS, points, 3): calibrate() with the
+    penalties as INTERPLAY 0, 100 and 200 % make them, so each output's hits
+    per bar hold across INTERPLAY (the engine blends the slices linearly).
+    The I = 100 slice is calibrate(tables, config) itself."""
+    return np.stack([calibrate(tables, config.at_interplay(i), points) for i in INTERPLAY_POINTS], axis=-1)
 
 
 def calibrate(tables, config=engine.THREE, points=AMOUNT_POINTS):

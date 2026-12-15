@@ -26,10 +26,16 @@ class PercConfig:
                 slot i fires if its margin minus pair[i][j] for each slot j
                 already fired on the step is > 0. pair is symmetric.
     A slot whose scaled amount is 0 never fires and blocks nothing.
+    INTERPLAY I (0..200 %) blends all 18 penalties (interplay_penalty): 0 at
+    I = 0, the fitted values at 100, the strict targets at 200. `strict` is
+    (STRICT KS for every vs-K and vs-S entry, STRICT H for every vs-H entry,
+    STRICT PAIR for every pair); None: the fitted values (I > 100 changes
+    nothing). The threshold tables are calibrated at I = 0, 100, 200.
     All integers, so the C++ can match it exactly.
     """
 
-    def __init__(self, name, slots, max_hits, pair, ksh, density=None, jitter=100, order='fixed'):
+    def __init__(self, name, slots, max_hits, pair, ksh, density=None, jitter=100, order='fixed',
+                 strict=None):
         self.name = name
         self.slots = list(slots)
         self.n = len(self.slots)
@@ -45,17 +51,51 @@ class PercConfig:
         # spread = (chaos >> 2) * jitter // 100; the draws are unchanged.
         self.jitter = int(jitter)
         self.order = order
+        self.strict = None if strict is None else tuple(int(v) for v in strict)
         if order == 'margin' and not np.array_equal(self.pair, self.pair.T):
             raise ValueError('margin order needs a symmetric pair matrix')
 
     def with_penalties(self, pair=None, ksh=None):
         return PercConfig(self.name, self.slots, self.max_hits,
                           self.pair if pair is None else pair, self.ksh if ksh is None else ksh,
-                          self.density, self.jitter, self.order)
+                          self.density, self.jitter, self.order, self.strict)
 
     def with_density(self, density):
         return PercConfig(self.name, self.slots, self.max_hits, self.pair, self.ksh,
-                          density, self.jitter, self.order)
+                          density, self.jitter, self.order, self.strict)
+
+    def with_strict(self, strict):
+        return PercConfig(self.name, self.slots, self.max_hits, self.pair, self.ksh,
+                          self.density, self.jitter, self.order, strict)
+
+    def strict_tables(self):
+        """(pair, ksh) of strict targets: every pair STRICT PAIR, vs K and vs S
+        STRICT KS, vs H STRICT H. None strict: the fitted values."""
+        if self.strict is None:
+            return self.pair, self.ksh
+        ks, h, pr = self.strict
+        pair = np.full((self.n, self.n), pr, int)
+        np.fill_diagonal(pair, 0)
+        ksh = np.tile(np.array([ks, ks, h], int), (self.n, 1))
+        return pair, ksh
+
+    def penalties_at(self, interplay):
+        """(pair, ksh) at INTERPLAY `interplay` (0..200), cached."""
+        cache = self.__dict__.setdefault('_at', {})
+        if interplay not in cache:
+            sp, sk = self.strict_tables()
+            f = np.vectorize(lambda p, s: interplay_penalty(int(p), int(s), interplay))
+            pair = f(self.pair, sp) if self.n > 1 else self.pair.copy()
+            np.fill_diagonal(pair, 0)
+            cache[interplay] = (pair.astype(int), f(self.ksh, sk).astype(int))
+        return cache[interplay]
+
+    def at_interplay(self, interplay):
+        """This config with its penalties as INTERPLAY `interplay` makes them
+        (for calibrate.simulate and perc_metrics)."""
+        pair, ksh = self.penalties_at(interplay)
+        return PercConfig(self.name, self.slots, self.max_hits, pair, ksh,
+                          self.density, self.jitter, self.order, self.strict)
 
     def describe(self):
         sep = '-' if self.order == 'margin' else '>'
@@ -103,8 +143,15 @@ KSH_4 = [[0, 0, 0],          # row s: penalty when K, S, H fired on the step
 # and of the Chaos jitter scale, chosen by ear 2026-12-14.
 DENSITY_4 = (100, 100, 70, 130)
 JITTER_4 = 133
+# INTERPLAY's strict targets (STRICT KS, STRICT H, STRICT PAIR): the
+# penalties at I = 200. Fitted 2026-12-15 (tune4.py --stage strict, STRICT H
+# = STRICT KS // 2): at I = 200, Ratio 255 and 100 % scales, 0.670 of all
+# percussion hits land off K/S/H steps (0.561 at I = 100) and the mean pair
+# same-step rate is 0.127, half the corpus's 0.251.
+STRICT_4 = (69, 34, 46)
+
 FOUR = PercConfig('4out', ['HAND HI', 'HAND LO', 'BELL', 'SHAKER'], MAX_HITS_4, PAIR_4, KSH_4,
-                  DENSITY_4, JITTER_4, order='margin')
+                  DENSITY_4, JITTER_4, order='margin', strict=STRICT_4)
 KSH_4_FIXED = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 79, 48]]
 FOUR_FIXED = PercConfig('4out-fixed', FOUR.slots, MAX_HITS_4, PAIR_4_FIXED, KSH_4_FIXED, DENSITY_4, JITTER_4)
 
@@ -122,6 +169,19 @@ class Lfsr:
         s = (s >> 1) ^ (-(s & 1) & 0xB400)
         self.state = s & 0xFFFF
         return self.state >> 8
+
+
+def interplay_penalty(p, strict, interplay):
+    """One penalty at INTERPLAY 0..200 %: p * I / 100 up to 100, then from p
+    toward `strict` (reached at 200). Non-negative operands, so // truncates
+    like C; clamped 0..255."""
+    if interplay <= 100:
+        v = p * interplay // 100
+    elif strict >= p:
+        v = p + (strict - p) * (interplay - 100) // 100
+    else:
+        v = p - (p - strict) * (interplay - 100) // 100
+    return max(0, min(255, v))
 
 
 def u8mix(a, b, bal):
@@ -168,8 +228,17 @@ def node_threshold(table, node, slot, fill, amount):
     return lerp256(lo, hi, fw)
 
 
-def perc_threshold(table, slot, fill, amount, x, y):
-    """Threshold at map position x, y: the four nodes blended like ReadDrumMap."""
+def perc_threshold(table, slot, fill, amount, x, y, interplay=100):
+    """Threshold at map position x, y: the four nodes blended like ReadDrumMap.
+    A table with an INTERPLAY axis (25, n, fills, amounts, 3: I = 0, 100, 200)
+    is read at both slices around `interplay` and blended linearly."""
+    if table.ndim == 5:
+        if interplay <= 100:
+            lo, hi, w = 0, 1, interplay * 256 // 100
+        else:
+            lo, hi, w = 1, 2, (interplay - 100) * 256 // 100
+        return lerp256(perc_threshold(table[..., lo], slot, fill, amount, x, y),
+                       perc_threshold(table[..., hi], slot, fill, amount, x, y), w)
     i, j = x >> 6, y >> 6
     fx, fy = (x << 2) & 0xFF, (y << 2) & 0xFF
     a = node_threshold(table, i * 5 + j, slot, fill, amount)
@@ -183,7 +252,7 @@ class Engine:
     def __init__(self, tables, thresholds=None, seed=0x21, perc_seed=0x5A5A, config=THREE):
         self.config = config
         self.tables = tables            # (25, n, 128) uint8
-        self.thresholds = thresholds    # (25, n, 9, 17) uint8: node, slot, skeleton fill, amount
+        self.thresholds = thresholds    # (25, n, 9, 33[, 3]) uint8: node, slot, skeleton fill, amount[, I]
         # K/S/H use the firmware's generator, advanced on every tick as Evaluate()
         # does; percussion jitter has its own, so K/S/H's random stream is the
         # firmware's whatever Ratio is.
@@ -202,7 +271,7 @@ class Engine:
         c = int(t[i * 5 + j + 1, slot, ctx]); d = int(t[(i + 1) * 5 + j + 1, slot, ctx])
         return u8mix(u8mix(a, b, fx), u8mix(c, d, fx), fy)
 
-    def evaluate(self, x, y, chaos, densities, ratio):
+    def evaluate(self, x, y, chaos, densities, ratio, interplay=100):
         """One Grids step (32nd note). Returns (triggers[3 + n], accents[3])."""
         step = self.step
         if step == 0:
@@ -236,14 +305,15 @@ class Engine:
             six = step >> 1
             fill = sum(eff) // 3
             ctx = ksh + 8 * six
+            pair, kshp = cfg.penalties_at(interplay)
             margin = {}            # active slots only: amount 0 never fires, blocks nothing
             for s in range(cfg.n):
                 amount_s = amount * cfg.density[s] // 100
                 if amount_s == 0:
                     continue
-                kpen = sum(int(cfg.ksh[s, p]) for p in range(3) if trig[p])
+                kpen = sum(int(kshp[s, p]) for p in range(3) if trig[p])
                 level = self.perc_level(s, ctx, x, y) + int(self.jitter[s, six])
-                margin[s] = level - perc_threshold(self.thresholds, s, fill, amount_s, x, y) - kpen
+                margin[s] = level - perc_threshold(self.thresholds, s, fill, amount_s, x, y, interplay) - kpen
             if cfg.order == 'margin':
                 order = sorted(margin, key=lambda s: (-margin[s], s))
             else:
@@ -251,9 +321,9 @@ class Engine:
             fired = []
             for s in order:
                 if cfg.order == 'margin':
-                    pen = sum(int(cfg.pair[s, j]) for j in fired)
+                    pen = sum(int(pair[s, j]) for j in fired)
                 else:
-                    pen = sum(int(cfg.pair[j, s]) for j in fired)
+                    pen = sum(int(pair[j, s]) for j in fired)
                 if margin[s] - pen > 0:
                     trig[3 + s] = 1
                     fired.append(s)
@@ -268,11 +338,11 @@ class Engine:
         self.step = 0
         self.pulse = 0
 
-    def tick_clock(self, x, y, chaos, densities, ratio, num_ticks):
+    def tick_clock(self, x, y, chaos, densities, ratio, num_ticks, interplay=100):
         """Firmware TickClock: Evaluate (random update every tick; a step only
         when pulse == 0), then advance. Returns (triggers, accents) or None."""
         self.rng.state = ((self.rng.state >> 1) ^ (-(self.rng.state & 1) & 0xB400)) & 0xFFFF
-        out = self.evaluate(x, y, chaos, densities, ratio) if self.pulse == 0 else None
+        out = self.evaluate(x, y, chaos, densities, ratio, interplay) if self.pulse == 0 else None
         self.pulse += num_ticks
         while self.pulse >= 3:
             self.pulse -= 3
@@ -281,14 +351,14 @@ class Engine:
             self.step -= 32
         return out
 
-    def tick(self, x, y, chaos, densities, ratio):
+    def tick(self, x, y, chaos, densities, ratio, interplay=100):
         """One 4 PPQN clock (a sixteenth: two 32nd-note steps, the odd one skipped)."""
-        return self.tick_clock(x, y, chaos, densities, ratio, 6)
+        return self.tick_clock(x, y, chaos, densities, ratio, 6, interplay)
 
-    def bar(self, x, y, chaos, densities, ratio):
+    def bar(self, x, y, chaos, densities, ratio, interplay=100):
         """16 sixteenth-note steps: (3 + n, 16) triggers."""
         rows = []
         for _ in range(16):
-            t, _ = self.tick(x, y, chaos, densities, ratio)
+            t, _ = self.tick(x, y, chaos, densities, ratio, interplay)
             rows.append(t)
         return np.array(rows).T

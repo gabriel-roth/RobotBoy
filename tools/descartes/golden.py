@@ -3,7 +3,7 @@
 Writes tests/descartes/golden_vectors.hpp: drum-mode cases run through
 engine.Engine.tick_clock (firmware pulse counter, per-tick random update,
 separate percussion LFSR) with config=engine.FOUR, the shipped four-output
-model, and the default tuning. Tables come from local/descartes/data/tables4.npz
+model, and the default tuning, at INTERPLAY 0, 100, 200 or in between. Tables come from local/descartes/data/tables4.npz
 and must equal the committed src/descartes/PercTables.cpp; a mismatch aborts.
 
     python golden.py [tables.npz]
@@ -53,7 +53,7 @@ def run_case(tables, c):
     trig, acc, ev = [], [], []
     for t in range(c['n_ticks']):
         ratio = c['ratio2'] if t >= c['change_tick'] else c['ratio']
-        out = e.tick_clock(c['x'], c['y'], c['chaos'], c['fill'], ratio, c['tpc'])
+        out = e.tick_clock(c['x'], c['y'], c['chaos'], c['fill'], ratio, c['tpc'], c['interplay'])
         if out is None:
             trig.append(0); acc.append(0); ev.append(0)
         else:
@@ -70,7 +70,8 @@ def random_case(rng, tpc, n_ticks):
                 fill=[pick() for _ in range(3)], ratio=rng.randrange(1, 256),
                 ksh_seed=rng.randrange(1, 0x10000) if rng.random() < 0.5 else 0x21,
                 perc_seed=rng.randrange(1, 0x10000) if rng.random() < 0.5 else 0x5A5A,
-                tpc=tpc, n_ticks=n_ticks, change_tick=n_ticks, ratio2=0, name='random')
+                tpc=tpc, n_ticks=n_ticks, change_tick=n_ticks, ratio2=0, name='random',
+                interplay=rng.choice([0, 100, 200, rng.randrange(201)]))
 
 
 def build_cases():
@@ -96,6 +97,7 @@ def write_header(tables, cases, path):
              '\tuint16_t nTicks;',
              '\tuint16_t changeTick;  // ratio becomes ratio2 from this tick on (nTicks: never)',
              '\tuint8_t ratio2;',
+             '\tuint8_t interplay;  // 0-200 %',
              '\tbool midBar;',
              '\tconst uint8_t* triggers;',
              '\tconst uint8_t* accents;',
@@ -109,9 +111,9 @@ def write_header(tables, cases, path):
         lines.append('static const uint8_t kE%d[] = {%s};' % (n, fmt(ev)))
     lines += ['', 'static const Case kCases[] = {']
     for n, c in enumerate(cases):
-        lines.append('\t{%d, %d, %d, {%s}, %d, 0x%04X, 0x%04X, %d, %d, %d, %d, %s, kT%d, kA%d, kE%d},' % (
+        lines.append('\t{%d, %d, %d, {%s}, %d, 0x%04X, 0x%04X, %d, %d, %d, %d, %d, %s, kT%d, kA%d, kE%d},' % (
             c['x'], c['y'], c['chaos'], fmt(c['fill']), c['ratio'], c['ksh_seed'], c['perc_seed'],
-            c['tpc'], c['n_ticks'], c['change_tick'], c['ratio2'],
+            c['tpc'], c['n_ticks'], c['change_tick'], c['ratio2'], c['interplay'],
             'true' if c['name'] == 'mid_bar' else 'false', n, n, n))
     lines += ['};', '', 'constexpr int kNumCases = %d;' % len(cases), '', '}  // namespace golden', '']
     open(path, 'w').write('\n'.join(lines))
