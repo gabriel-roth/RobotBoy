@@ -99,8 +99,8 @@ struct StepOutput {
 // K/S/H fill thinned by Ratio: fill * (65025 - ratio * (255 - floor)) / 65025.
 // Ratio 0 leaves it untouched; never above fill.
 uint8_t effectiveFill(uint8_t fill, uint8_t floor, uint8_t ratio);
-// Percussion amount 0..255: full at Ratio max, less room over busy fills.
-uint8_t percAmount(uint8_t ratio, const uint8_t fill[3]);
+// Percussion amount 0..255, set by Ratio alone: ratio * ratio / 255.
+uint8_t percAmount(uint8_t ratio);
 // An output's amount at `scale` percent (0-200): amount * scale / 100, no
 // clamp, so 0..510 (the threshold table's amount axis).
 int scaledAmount(uint8_t amount, int scale);

@@ -150,15 +150,9 @@ static void euclideanNoPercussion() {
 }
 
 static void amountEndpoints() {
-	std::mt19937 rng(80);
-	std::uniform_int_distribution<int> byte(0, 255);
-	for (int n = 0; n < 1000; n++) {
-		const uint8_t fill[3] = {uint8_t(byte(rng)), uint8_t(byte(rng)), uint8_t(byte(rng))};
-		check(percAmount(0, fill) == 0, "percAmount(0, any) == 0", n);
-	}
-	const uint8_t empty[3] = {0, 0, 0}, full[3] = {255, 255, 255};
-	check(percAmount(255, empty) == 255, "percAmount(255, 0) == 255");
-	check(percAmount(255, full) == 255, "percAmount(255, 255) == 255");
+	check(percAmount(0) == 0, "percAmount(0) == 0");
+	check(percAmount(255) == 255, "percAmount(255) == 255");
+	check(percAmount(128) == 64, "percAmount(128) == 64");
 	for (int f = 0; f < 256; f++)
 		for (int floor = 0; floor < 256; floor += 17)
 			check(effectiveFill(f, floor, 0) == f, "effectiveFill(f, floor, 0) == f", f, floor);
@@ -276,15 +270,8 @@ static void tuning() {
 		check(scaledAmount(a, 100) == a, "scaledAmount(a, 100) == a", a);
 	check(scaledAmount(200, 200) == 400, "scaledAmount past 255");
 	check(scaledAmount(255, 200) == 510, "scaledAmount reaches 510");
-	std::mt19937 rng(81);
-	std::uniform_int_distribution<int> byte(0, 255);
-	for (int n = 0; n < 20000; n++) {
-		const uint8_t fill[3] = {uint8_t(byte(rng)), uint8_t(byte(rng)), uint8_t(byte(rng))};
-		uint8_t r = byte(rng);
-		int mean = (fill[0] + fill[1] + fill[2]) / 3;
-		int room = (65025 - mean * (255 - r)) * 255 / 65025;
-		check(percAmount(r, fill) == r * room * room / 65025, "percAmount exact", n);
-	}
+	for (int r = 0; r < 256; r++)
+		check(percAmount(r) == r * r / 255, "percAmount exact", r);
 }
 
 // The module's density knobs: 0, noon and full CW hit 0, the default, 200

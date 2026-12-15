@@ -114,10 +114,8 @@ uint8_t effectiveFill(uint8_t fill, uint8_t floor, uint8_t ratio) {
 	return int(fill) * (65025 - int(ratio) * (255 - int(floor))) / 65025;
 }
 
-uint8_t percAmount(uint8_t ratio, const uint8_t fill[3]) {
-	int mean = (fill[0] + fill[1] + fill[2]) / 3;
-	int room = (65025 - mean * (255 - ratio)) * 255 / 65025;  // 1 - D (1 - r), 0..255
-	return ratio * room * room / 65025;
+uint8_t percAmount(uint8_t ratio) {
+	return ratio * ratio / 255;
 }
 
 Tuning withInterplay(const Tuning& t, int percent) {
@@ -196,7 +194,7 @@ void evalPercussion(uint8_t step, const Settings& s, const Tuning& tu, const int
 	// Sixteenth notes only; amount 0 (always at Ratio 0) plays no percussion.
 	if (step & 1)
 		return;
-	uint8_t amount = percAmount(s.ratio, s.fill);
+	uint8_t amount = percAmount(s.ratio);
 	if (amount == 0)
 		return;
 

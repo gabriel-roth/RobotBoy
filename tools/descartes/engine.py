@@ -136,11 +136,11 @@ def effective_fill(density, floor, ratio):
     return density * (65025 - ratio * (255 - floor)) // 65025
 
 
-def perc_amount(ratio, densities):
-    """0..255. Full at Ratio max; at lower Ratio, busier fills leave less room."""
-    mean = sum(densities) // 3
-    room = (65025 - mean * (255 - ratio)) * 255 // 65025          # 1 - D (1 - r), 0..255
-    return ratio * room * room // 65025
+def perc_amount(ratio, densities=None):
+    """0..255, set by Ratio alone (squared, for a gentle start); the K/S/H
+    fills no longer enter. `densities` is accepted and ignored, for callers
+    of the old room rule."""
+    return ratio * ratio // 255
 
 
 def interp_index(v, points, vmax=255):
