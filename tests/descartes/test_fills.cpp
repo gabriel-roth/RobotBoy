@@ -12,12 +12,13 @@ static void check(bool ok, const char* what, int a = 0, int b = 0, int c = 0) {
 		std::printf("  FAIL %s [%d][%d][%d]\n", what, a, b, c);
 }
 
-static FillPattern groove(int x, int y, bool sixteenths) {
+static FillPattern groove(int x, int y, bool sixteenths, int density = 128, int ratio = 110) {
 	Engine e;
 	Settings s;
 	s.x = x;
 	s.y = y;
-	s.ratio = 110;
+	s.ratio = ratio;
+	s.fill[0] = s.fill[1] = s.fill[2] = density;
 	e.tick(s, 1);
 	Preview p;
 	e.preview(s, p);
@@ -28,7 +29,7 @@ static FillPattern groove(int x, int y, bool sixteenths) {
 
 int main() {
 	for (const FillGolden& f : kFillGolden) {
-		FillPattern g = groove(f.x, f.y, true);
+		FillPattern g = groove(f.x, f.y, true, f.density, f.ratio);
 		buildFill(f.kind, f.beats, g);
 		// The study's grid is ticks, two units; its ratchets round down
 		uint8_t t[96] = {}, a[96] = {};

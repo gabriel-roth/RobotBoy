@@ -20,6 +20,27 @@ void clearHits(FillPattern& g, int from, uint8_t parts) {
 	}
 }
 
+// A busy groove hides a fill. When `parts`, the ones that aren't the fill's
+// own, play over kBusy hits a beat, they drop out, first listed first, until
+// those left play kRoom a beat at most.
+constexpr int kBusy = 3, kRoom = 1;
+template <int N>
+void makeRoom(FillPattern& g, int a, const uint8_t (&parts)[N]) {
+	const int beats = (kEnd - a) / kUnitsPerBeat;
+	int hits[N] = {}, left = 0;
+	for (int i = 0; i < N; i++) {
+		for (int u = a; u < kEnd; u++)
+			hits[i] += (g.triggers[u] & parts[i]) != 0;
+		left += hits[i];
+	}
+	if (left <= kBusy * beats)
+		return;
+	for (int i = 0; i < N && left > kRoom * beats; i++) {
+		clearHits(g, a, parts[i]);
+		left -= hits[i];
+	}
+}
+
 // `length` units of `c` from `src`, played at `at`
 void paste(FillPattern& g, const FillPattern& c, int src, int at, int length) {
 	for (int i = 0; i < length && at + i < kEnd; i++) {
@@ -66,6 +87,7 @@ void rush(FillPattern& g, int a) {
 // Snare and hat hits retrigger: twice, then three and four times a sixteenth
 void ratchet(FillPattern& g, int a) {
 	static const int kHits[4] = {2, 2, 3, 4};
+	makeRoom(g, a, {kSh, kBe, kHi, kLo});
 	const FillPattern c = g;
 	const int quarter = (kEnd - a) / 4;
 	for (int u = a; u < kEnd; u++) {
@@ -78,6 +100,7 @@ void ratchet(FillPattern& g, int a) {
 
 // Snare sixteenths, 32nds for the last quarter, and no kick
 void roll(FillPattern& g, int a) {
+	makeRoom(g, a, {kSh, kBe, kHi, kLo, kH});
 	clearHits(g, a, kK | kS);
 	const int fast = kEnd - (kEnd - a) / 4;
 	for (int u = a; u < kEnd; u += u < fast ? k16 : kUnitsPerStep)
@@ -86,6 +109,7 @@ void roll(FillPattern& g, int a) {
 
 // Snare and kick trade in threes against the bar
 void threes(FillPattern& g, int a) {
+	makeRoom(g, a, {kSh, kBe, kHi, kLo, kH});
 	clearHits(g, a, kK | kS);
 	const int n = (kEnd - a) / k16;
 	for (int i = 0; i < n; i++) {
@@ -141,6 +165,7 @@ void twice(FillPattern& g, int a) {
 // The hands play the sixteenths kick and snare leave empty, high high low
 void gaps(FillPattern& g, int a) {
 	static const uint8_t kHands[3] = {kHi, kHi, kLo};
+	makeRoom(g, a, {kSh, kBe, kH});
 	int i = 0;
 	for (int u = a; u < kEnd; u += k16)
 		if (!(g.triggers[u] & (kK | kS)))
@@ -151,6 +176,7 @@ void gaps(FillPattern& g, int a) {
 // is taken to be the same bar.
 void echo(FillPattern& g, int a) {
 	const FillPattern c = g;
+	makeRoom(g, a, {kSh, kH});
 	for (int u = a; u < kEnd; u += k16)
 		for (int d = 3; d <= 6; d += 3)
 			g.triggers[u] |= c.triggers[(u - d * k16 + kEnd) % kEnd] & (kS | kHi | kLo | kBe);
@@ -159,6 +185,7 @@ void echo(FillPattern& g, int a) {
 // Sixteenths pile up: hat, then low hand, snare and kick
 void build(FillPattern& g, int a) {
 	static const uint8_t kParts[4] = {kH, kLo, kS, kK};
+	makeRoom(g, a, {kSh, kBe, kHi});
 	for (int i = 0; i < 4; i++)
 		for (int u = a + i * (kEnd - a) / 4; u < kEnd; u += k16)
 			g.triggers[u] |= kParts[i];

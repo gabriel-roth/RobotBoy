@@ -136,3 +136,5 @@ The learned shapes sound like a live drummer (user, 2026-12-15), as the corpora 
 Checked and not used: the breaks in Bardet's drum machine pattern books (github.com/gvellut/dmp_midi) are tom and snare runs in the same live style; WaivOps' JSON lists each loop's sounds but no onsets.
 
 The module plays these from `src/descartes/Fills.cpp`. `golden_fills.py $D > ../../tests/descartes/fills_golden.hpp` writes the hits its test checks against; run it again after changing a rule here.
+
+In a busy groove, threes, echo, gaps, ratchet, roll and build got lost (user, 2026-12-15). `ROOMY` wraps them: when the parts that aren't the fill's own play over three hits a beat, they drop out until at most one a beat is left. The approved noon examples don't reach that, so they're unchanged. `fills_busy.py $D` makes a before/after page.

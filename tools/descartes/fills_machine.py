@@ -48,11 +48,11 @@ def voices():
 V = voices()
 
 
-def groove(x, y, nbars, ratio):
+def groove(x, y, nbars, ratio, dens=DENS):
     e = engine.Engine(t4['levels'], t4['thresholds'], config=engine.FOUR)
     g = np.zeros((7, BAR * nbars))
     for s in range(16 * nbars):
-        t, a = e.tick(x, y, 0, DENS, ratio)
+        t, a = e.tick(x, y, 0, dens, ratio)
         for i in range(7): g[i, s * T16] = t[i] * (1 if i < 3 and a[i] else .7)
     return g
 
@@ -166,6 +166,19 @@ def build(g, b, st):
         for t in range(a + i * q, z, T16): put(g, v, t)
 
 
+def room(f, parts):
+    """In a busy groove (over BUSY hits a beat from `parts`, which aren't the fill's own) they
+    drop out, first listed first, until those left play no more than ROOM a beat."""
+    def go(g, b, st):
+        a, z = win(b, st); left = [int((g[v, a:z] > 0).sum()) for v in parts]
+        for i, v in enumerate(parts if sum(left) > BUSY * (16 - st) // 4 else ()):
+            if sum(left[i:]) <= ROOM * (16 - st) // 4: break
+            g[v, a:z] = 0
+        f(g, b, st)
+    return go
+
+
+BUSY, ROOM = 3, 1
 def dr(g, b, st): drop(g, b, st); roll(g, b, st)
 def dt(g, b, st): drop(g, b, st); ratchet(g, b, st, (S, H, SH), (2, 2, 4, 4))
 
@@ -183,6 +196,11 @@ DENSER = [('double', 'Double', double, 'The whole bar squeezed to twice the spee
           ('gaps', 'Gaps', gaps, 'Hands play every sixteenth that kick and snare leave empty.'),
           ('echo', 'Echo', echo, 'Snare, hands and bell repeat three and six steps later.'),
           ('build', 'Build', build, 'Sixteenths pile up: hat, then low hand, snare and kick.')]
+
+
+# The fills that get lost in a busy groove, with room made for them
+ROOMY = {'Threes': room(threes, (SH, BE, HI, LO, H)), 'Echo': room(echo, (SH, H)), 'Gaps': room(gaps, (SH, BE, H)),
+         'Ratchet': room(ratchet, (SH, BE, HI, LO)), 'Roll': room(dr, (SH, BE, HI, LO, H)), 'Build': room(build, (SH, BE, HI))}
 
 
 def spots():
