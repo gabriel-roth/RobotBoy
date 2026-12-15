@@ -108,3 +108,20 @@ python render4.py                                             # $D/report-4out/
 - `perc_metrics.py`: hits per bar, same-step rate per pair, SHAKER's off-K/S/H and inside-hat shares, for corpus bars and for chaos-0 model bars (a vectorised copy of the engine, checked against it).
 - `tune4.py`: integer coordinate descent over the six pair penalties and SHAKER-vs-S/H, recalibrating each candidate; the values are then copied into `engine.FOUR`.
 - `render4.py`: old vs new at Ratio 128 and 255 at positions A, B, C, and the new model at Chaos 0 vs 160, with per-example step grids and metrics.
+
+## Fills study (offline, nothing shipped)
+
+```
+python fills_corpus.py $D/data $D/corpus/gmd/groove $D/corpus/lmd/clean_midi   # fills.npz
+python fills_stats.py  $D/data        # checks and statistics
+python fills_model.py  $D/data        # compares generators on held-out songs
+python fills_nodes.py  $D/data 50     # fill_nodes.npz
+python fills_render.py $D             # $D/report-fills/index.html
+```
+
+- `fills_corpus.py` keeps bar order and finds fills in context: a bar that follows at least four bars of steady groove, matches it up to some sixteenth, then adds snare or tom hits, and is followed by a crash or the groove's return. 24,097 fills in 1,325,833 bars, 13,194 distinct, 4,258 songs. Its thresholds favour fills of two beats or more, and the crash share (78%) is inflated by the crash being one way to qualify.
+- Check against Groove MIDI's hand-labelled fills: a classifier trained on those labels separates detected fills from the bar after each with AUC 0.68 (0.95 on held-out hand labels), so the detector agrees only partly with them. Some detected fills are section changes.
+- Held-out bits per step: per-step table 3.42, the same per map region 3.36, chain 2.97, 50 whole-fill shapes 2.62. Thresholded per-step tables play almost no consecutive strokes (0.00-0.09 against 0.59 in real fills; 50 shapes 0.59), so the percussion model's method doesn't suit fills.
+- The groove's map position says almost nothing about which shape comes (2.62 to 2.61).
+- Shapes are averages of 69 or more fills from 47 or more songs each, never a corpus pattern.
+- Sixteenths only: 10% of the fills have 32nds.
