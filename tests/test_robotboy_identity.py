@@ -5,8 +5,8 @@ import unittest
 
 ROOT = Path(__file__).resolve().parents[1]
 
-# Modules in the VCV build that have no MetaModule port yet
-VCV_ONLY = set()
+# Dev tools: in the VCV build only
+VCV_ONLY = {"DescartesTuning"}
 
 
 class RobotBoyIdentityTest(unittest.TestCase):
@@ -15,9 +15,12 @@ class RobotBoyIdentityTest(unittest.TestCase):
         self.assertEqual(plugin["slug"], "RobotBoy")
         self.assertEqual(plugin["name"], "Robot Boy")
         self.assertEqual(plugin["brand"], "Robot Boy")
+        # Descartes contains Grids code, which is GPL
+        self.assertEqual(plugin["license"], "GPL-3.0-or-later")
+        self.assertIn("GNU GENERAL PUBLIC LICENSE", (ROOT / "LICENSE").read_text()[:100])
         self.assertEqual(
             [module["slug"] for module in plugin["modules"]],
-            ["Loooop", "Lop", "MF20Filter", "Onbetap", "Particules", "Ondes", "Vespid", "Retours", "Lucarne", "Skylark", "Weaver", "Lyrebird", "Mockingbird", "MockingbirdChick", "Tune"],
+            ["Loooop", "Lop", "MF20Filter", "Onbetap", "Particules", "Ondes", "Vespid", "Retours", "Lucarne", "Skylark", "Weaver", "Lyrebird", "Mockingbird", "MockingbirdChick", "Tune", "Descartes", "Comte", "DescartesTuning"],
         )
 
         mm = json.loads((ROOT / "metamodule/plugin-mm.json").read_text())

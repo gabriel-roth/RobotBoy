@@ -1,0 +1,38 @@
+# Comte panel spec (vcv-panel-gen) — generates res/Comte.svg. Regenerate with
+# (see panel-specs/README.md for setup):
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/comte.yaml --out res/Comte.svg
+#
+# 24 HP (121.92 mm): the screen and, right of it, a FREEZE plate with a button and a jack for
+# each of the screen's seven rows. Keep every position in sync with src/Comte.cpp.
+#  - Screen: 1.5 from the left edge, w 94.6, y 17 to 123 (the house plate band).
+#  - FREEZE plate: 2.0 right of the screen to 1.5 from the right edge (98.1 to 120.42),
+#    #7f9fb3 @ 0.55 (Skylark transform). Button and jack centers 10.2 apart, centered in it.
+#  - Rows: the screen's own (header 9 % of its height, a foot of 2 % of its width, seven equal
+#    rows), 13.510 apart from 33.295.
+#  - Title size 9.5, centered, normal letter spacing: the same as Descartes (not spread and flush left like the birds).
+slug: Comte
+name: COMTE
+hp: 24
+theme:
+  title_color: "#e8e8e8"
+  screws: none    # the module widget draws its own ScrewBlack corners.
+title: {size: 9.5, dy: 2.75}
+zones:
+  - {x: 98.1, y: 17.0, w: 22.32, h: 106.0, rx: 2, fill: '#7f9fb3', opacity: 0.55}
+elements:
+  - {name: SCREEN, kind: widget, rect: {x: 1.5, y: 17.0, w: 94.6, h: 106.0}}
+  - {text: FREEZE, x: 109.26, y: 23.2}
+  - {name: FREEZE_KICK_PARAM, widget: VCVBezel, x: 104.16, y: 33.295}
+  - {name: FREEZE_KICK_INPUT, x: 114.36, y: 33.295}
+  - {name: FREEZE_SNARE_PARAM, widget: VCVBezel, x: 104.16, y: 46.805}
+  - {name: FREEZE_SNARE_INPUT, x: 114.36, y: 46.805}
+  - {name: FREEZE_HAT_PARAM, widget: VCVBezel, x: 104.16, y: 60.314}
+  - {name: FREEZE_HAT_INPUT, x: 114.36, y: 60.314}
+  - {name: FREEZE_HAND_HI_PARAM, widget: VCVBezel, x: 104.16, y: 73.824}
+  - {name: FREEZE_HAND_HI_INPUT, x: 114.36, y: 73.824}
+  - {name: FREEZE_HAND_LO_PARAM, widget: VCVBezel, x: 104.16, y: 87.334}
+  - {name: FREEZE_HAND_LO_INPUT, x: 114.36, y: 87.334}
+  - {name: FREEZE_BELL_PARAM, widget: VCVBezel, x: 104.16, y: 100.843}
+  - {name: FREEZE_BELL_INPUT, x: 114.36, y: 100.843}
+  - {name: FREEZE_SHAKER_PARAM, widget: VCVBezel, x: 104.16, y: 114.353}
+  - {name: FREEZE_SHAKER_INPUT, x: 114.36, y: 114.353}

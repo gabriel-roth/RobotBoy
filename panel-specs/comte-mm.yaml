@@ -1,0 +1,34 @@
+# Comte MetaModule faceplate spec (vcv-panel-gen). 32 HP (162.56 mm); VCV uses panel-specs/comte.yaml (24 HP).
+# The screen is wider here so it nearly fills MetaModule's 320 x 240 full-screen view (306 x 240).
+# Its width is 399.3 Rack px: the firmware resets displays wider than 400 (135.46 mm).
+# The FREEZE plate, the rows and the title are as on VCV, 40.64 further right. Regenerate with:
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/comte-mm.yaml --out <scratch>/Comte.svg
+#   python3 ~/Dev/metamodule-plugin-sdk/scripts/SvgToPng.py --input <scratch>/Comte.svg --output metamodule/assets/ --layer panel
+# (the SVG must be named Comte.svg so the PNG lands as Comte.png).
+# Keep every position in sync with src/Comte.cpp (METAMODULE).
+slug: Comte
+name: COMTE
+hp: 32
+theme:
+  title_color: "#e8e8e8"
+  screws: none    # the module widget draws its own ScrewBlack corners.
+title: {size: 9.5, dy: 2.75}
+zones:
+  - {x: 138.74, y: 17.0, w: 22.32, h: 106.0, rx: 2, fill: '#7f9fb3', opacity: 0.55}
+elements:
+  - {name: SCREEN, kind: widget, rect: {x: 1.5, y: 17.0, w: 135.24, h: 106.0}}
+  - {text: FREEZE, x: 149.9, y: 23.2}
+  - {name: FREEZE_KICK_PARAM, widget: VCVBezel, x: 144.8, y: 33.295}
+  - {name: FREEZE_KICK_INPUT, x: 155.0, y: 33.295}
+  - {name: FREEZE_SNARE_PARAM, widget: VCVBezel, x: 144.8, y: 46.805}
+  - {name: FREEZE_SNARE_INPUT, x: 155.0, y: 46.805}
+  - {name: FREEZE_HAT_PARAM, widget: VCVBezel, x: 144.8, y: 60.314}
+  - {name: FREEZE_HAT_INPUT, x: 155.0, y: 60.314}
+  - {name: FREEZE_HAND_HI_PARAM, widget: VCVBezel, x: 144.8, y: 73.824}
+  - {name: FREEZE_HAND_HI_INPUT, x: 155.0, y: 73.824}
+  - {name: FREEZE_HAND_LO_PARAM, widget: VCVBezel, x: 144.8, y: 87.334}
+  - {name: FREEZE_HAND_LO_INPUT, x: 155.0, y: 87.334}
+  - {name: FREEZE_BELL_PARAM, widget: VCVBezel, x: 144.8, y: 100.843}
+  - {name: FREEZE_BELL_INPUT, x: 155.0, y: 100.843}
+  - {name: FREEZE_SHAKER_PARAM, widget: VCVBezel, x: 144.8, y: 114.353}
+  - {name: FREEZE_SHAKER_INPUT, x: 155.0, y: 114.353}

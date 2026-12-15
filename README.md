@@ -86,12 +86,23 @@ A tuner and scope with a V/oct output and an audio thru. [**[Manual]**](Tune.md)
   ```
   Output: `metamodule/metamodule-plugins/RobotBoy.mmplugin`.
 
+## License
+
+Copyright © 2026 Gabriel Roth. Robot Boy is free software under the [GNU General Public License](LICENSE), version 3 or later. Releases up to 2.6.0 were under the MIT License.
+
+It includes code by others, under licenses compatible with the GPL:
+
+- **Mutable Instruments Beads, Clouds and stmlib** by Émilie Gillet, MIT ([notice](src/beads/vendor/NOTICE.md)).
+- **Mutable Instruments Grids** by Émilie Gillet, GPL 3 or later ([notice](src/descartes/NOTICE.md)).
+- **CV Funk Tuner** by Cody Geary, MIT ([notice](src/tune/NOTICE.md)).
+
 ## Repository layout
 
 One source tree builds both the VCV Rack plugin and the MetaModule plugin.
 
 - **The VCV Rack plugin** is laid out as usual: `Makefile`, `plugin.json`, `src/` and `res/` (panel SVGs) at the top level.
   - `src/beads/vendor/` is the Mutable Instruments Beads and stmlib code (MIT), vendored with RobotBoy's changes kept in one patch file (see its `NOTICE.md`). `src/beads/host/` adapts it for Particules, Retours and Ondes.
+  - `src/descartes/` is Descartes's engine, which contains code from Mutable Instruments Grids (GPL; see its `NOTICE.md`).
 - **`metamodule/`** builds the same sources for the 4ms MetaModule with CMake. It also holds the MetaModule panel images and Loooop/Löp's MetaModule-specific code. The VCV build doesn't use it.
 - **`panel-specs/`** holds the sources the panel SVGs in `res/` are generated from. Not needed to build.
 - **`tests/`** has DSP unit tests and reference models. Not needed to build.

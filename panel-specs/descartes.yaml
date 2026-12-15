@@ -1,0 +1,118 @@
+# Descartes panel spec (vcv-panel-gen) — generates res/Descartes.svg. Regenerate with
+# (see panel-specs/README.md for setup):
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/descartes.yaml --out res/Descartes.svg
+# 30 HP (152.4 mm). Keep every position in sync with src/Descartes.cpp.
+#
+# Plates are 1.5 from the panel edges, 2.0 apart, 149.4 across, from 17 to 123.
+# Output strip 103-123: twelve jacks at one pitch, 149.4 / 12 = 12.45. Light 3.3, jack 9.5, label 17.1 below its
+#   top. White lines join each trigger to its accent and the two HAND outputs.
+# Fill plate 17-101: knobs and jacks stand on the strip's last two columns (132.225, 144.675), 2.21 from
+#   either edge, which makes it 25.685 wide. Rows 19 apart from the transport row. The readout spans the controls.
+# The rest is 121.715 wide. Transport 17-37: six units (knob + jack 10.5 apart, button + jack 8.5) in equal 3.894 gaps.
+# Pattern and voices 39-101: two plates, Grids' and the percussion's, each three of the six columns of 19.953,
+#   with the voices on a gray rectangle across both (70.5-99.4). Pattern label 44.2, knob 50.9, CV 61.9; the voices
+#   the same 32.0 lower.
+slug: Descartes
+name: DESCARTES
+hp: 30
+
+theme:
+  # Softer than the white labels: white at 88% over the #3d3d3d panel, as a flat color.
+  title_color: "#e8e8e8"
+
+# Title centered in the 17 mm band, normal letter spacing (not spread like the birds). Comte matches.
+title: {size: 9.5, dy: 2.75}
+
+grids:
+  pattern: {cols: [11.476, 31.429, 51.381, 73.334, 93.286, 113.239], rows: {label: 44.2, knob: 50.9, cv: 61.9}}
+  voice: {cols: [11.476, 31.429, 51.381, 73.334, 93.286, 113.239], rows: {label: 76.2, knob: 82.9, cv: 93.9}}
+  out: {cols: [7.725, 20.175, 32.625, 45.075, 57.525, 69.975, 82.425, 94.875, 107.325, 119.775, 132.225, 144.675], rows: {light: 106.3, jack: 112.5, label: 120.1}}
+
+zones:
+  - {x: 1.5, y: 17.0, w: 121.715, h: 20.0, rx: 2, fill: "#9aa883", opacity: 0.55}     # Transport
+  # One plate per family, full height (39-101). The gray rectangle lies over both and holds the six voices: panel color,
+  #   square corners, 1.6 of plate showing at the left, right and bottom.
+  - {x: 1.5, y: 39.0, w: 59.858, h: 62.0, rx: 2, fill: "#64879d", opacity: 1.0}       # Grids: X / Y / CHAOS over KICK / SNARE / HAT
+  - {x: 63.358, y: 39.0, w: 59.858, h: 62.0, rx: 2, fill: "#a08445", opacity: 1.0}    # Percussion: RATIO / INTERPLAY / VARY over HAND / BELL / SHAKER
+  - {x: 3.1, y: 70.5, w: 118.516, h: 28.9, rx: 0, fill: "#3d3d3d", opacity: 1.0}      # Voices
+  - {x: 125.215, y: 17.0, w: 25.685, h: 84.0, rx: 2, fill: "#b0503f", opacity: 0.6}   # Fills
+  - {x: 1.5, y: 103.0, w: 149.4, h: 20.0, rx: 2, fill: "#9a9a9a", opacity: 0.55}     # Outputs
+  # Lines joining paired outputs, center to center (the jacks cover the ends)
+  - {x: 7.725, y: 112.3, w: 12.45, h: 0.4, rx: 0, fill: "#ffffff", opacity: 1.0}
+  - {x: 32.625, y: 112.3, w: 12.45, h: 0.4, rx: 0, fill: "#ffffff", opacity: 1.0}
+  - {x: 57.525, y: 112.3, w: 12.45, h: 0.4, rx: 0, fill: "#ffffff", opacity: 1.0}
+  - {x: 82.425, y: 112.3, w: 12.45, h: 0.4, rx: 0, fill: "#ffffff", opacity: 1.0}
+
+elements:
+  # Transport
+  - {text: CLOCK, x: 9.409, y: 22.8, size: 2.8}
+  - {name: CLOCK_INPUT, x: 9.409, y: 29.8}
+  - {text: TEMPO, x: 27.369, y: 22.8, size: 2.8}
+  - {name: TEMPO_PARAM, widget: RoundBlackKnob, x: 22.119, y: 29.8}
+  - {name: TEMPO_INPUT, x: 32.619, y: 29.8}
+  - {text: SWING, x: 50.578, y: 22.8, size: 2.8}
+  - {name: SWING_PARAM, widget: RoundBlackKnob, x: 45.328, y: 29.8}
+  - {name: SWING_INPUT, x: 55.828, y: 29.8}
+  - {text: RUN, x: 71.587, y: 22.8, size: 2.8}
+  - {name: RUN_PARAM, widget: VCVBezel, x: 67.337, y: 29.8}
+  - {name: RUN_INPUT, x: 75.837, y: 29.8}
+  - {text: RESET, x: 91.046, y: 22.8, size: 2.8}
+  - {name: RESET_PARAM, widget: VCVButton, x: 86.796, y: 29.8}
+  - {name: RESET_INPUT, x: 95.296, y: 29.8}
+  - {text: FREEZE, x: 111.056, y: 22.8, size: 2.8}
+  - {name: FREEZE_PARAM, widget: VCVBezel, x: 106.806, y: 29.8}
+  - {name: FREEZE_INPUT, x: 115.306, y: 29.8}
+
+  # Pattern
+  - row: {grid: pattern, at: label, size: 2.8}
+    place: [X, Y, CHAOS, RATIO, INTERPLAY, VARY]
+  - row: {grid: pattern, at: knob}
+    place: [{name: X_PARAM}, {name: Y_PARAM}, {name: CHAOS_PARAM}, {name: RATIO_PARAM}, {name: INTERPLAY_PARAM}, {name: VARY_PARAM}]
+  - row: {grid: pattern, at: cv}
+    place: [{name: X_INPUT}, {name: Y_INPUT}, {name: CHAOS_INPUT}, {name: RATIO_INPUT}, {name: INTERPLAY_INPUT}, {name: VARY_INPUT}]
+
+  # Voices: the knob is the voice's density
+  - row: {grid: voice, at: label, size: 2.8}
+    place: [KICK, SNARE, HAT, HAND, BELL, SHAKER]
+  - row: {grid: voice, at: knob}
+    place: [{name: FILL_K_PARAM}, {name: FILL_S_PARAM}, {name: FILL_H_PARAM}, {name: HAND_DENSITY_PARAM}, {name: BELL_DENSITY_PARAM}, {name: SHAKER_DENSITY_PARAM}]
+  - row: {grid: voice, at: cv}
+    place: [{name: FILL_K_INPUT}, {name: FILL_S_INPUT}, {name: FILL_H_INPUT}, {name: HAND_DENSITY_INPUT}, {name: BELL_DENSITY_INPUT}, {name: SHAKER_DENSITY_INPUT}]
+
+  # Fills
+  - {text: FILL, x: 138.45, y: 22.8, size: 2.8}
+  - {name: FILL_PARAM, widget: VCVBezel, x: 132.225, y: 29.8}
+  - {name: FILL_INPUT, x: 144.675, y: 29.8}
+  - {text: EVERY, x: 138.45, y: 41.8, size: 2.8}
+  - {name: FILL_EVERY_PARAM, widget: RoundBlackKnob, x: 132.225, y: 48.8}
+  - {name: FILL_EVERY_INPUT, x: 144.675, y: 48.8}
+  - {text: LENGTH, x: 138.45, y: 60.8, size: 2.8}
+  - {name: FILL_LENGTH_PARAM, widget: RoundBlackKnob, x: 132.225, y: 67.8}
+  - {name: FILL_LENGTH_INPUT, x: 144.675, y: 67.8}
+  - {text: TYPE, x: 138.45, y: 79.8, size: 2.8}
+  - {name: FILL_TYPE_PARAM, widget: RoundBlackKnob, x: 132.225, y: 86.8}
+  - {name: FILL_TYPE_INPUT, x: 144.675, y: 86.8}
+  - {name: FILL_DISPLAY, kind: widget, rect: {x: 127.425, y: 93.3, w: 21.265, h: 5.5}}   # square corners: inside a plate
+
+  # Outputs
+  - row: {grid: out, at: light, widget: SmallLight}
+    place: [{name: K_LIGHT}, {name: ACC_K_LIGHT}, {name: S_LIGHT}, {name: ACC_S_LIGHT}, {name: H_LIGHT}, {name: ACC_H_LIGHT}, {name: HAND_HI_LIGHT}, {name: HAND_LO_LIGHT}, {name: BELL_LIGHT}, {name: SHAKER_LIGHT}, {name: BAR_LIGHT}, {name: FILL_LIGHT}]
+  - row: {grid: out, at: jack}
+    place: [{name: K_OUTPUT}, {name: ACC_K_OUTPUT}, {name: S_OUTPUT}, {name: ACC_S_OUTPUT}, {name: H_OUTPUT}, {name: ACC_H_OUTPUT}, {name: HAND_HI_OUTPUT}, {name: HAND_LO_OUTPUT}, {name: BELL_OUTPUT}, {name: SHAKER_OUTPUT}, {name: BAR_OUTPUT}, {name: FILL_OUTPUT}]
+  - row: {grid: out, at: label, size: 2.4}
+    place: [KICK, ACC, SNARE, ACC, HAT, ACC, {text: HI, dx: -1.2}, {text: LO, dx: 1.2}, BELL, SHAKER, BAR, FILL]
+  - {text: HAND, x: 88.65, y: 120.1, size: 2.4}   # under the line; HI and LO are 1.2 outside their jacks to make room
+
+connectors:
+  - [X_PARAM, X_INPUT]
+  - [Y_PARAM, Y_INPUT]
+  - [CHAOS_PARAM, CHAOS_INPUT]
+  - [RATIO_PARAM, RATIO_INPUT]
+  - [INTERPLAY_PARAM, INTERPLAY_INPUT]
+  - [VARY_PARAM, VARY_INPUT]
+  - [FILL_K_PARAM, FILL_K_INPUT]
+  - [FILL_S_PARAM, FILL_S_INPUT]
+  - [FILL_H_PARAM, FILL_H_INPUT]
+  - [HAND_DENSITY_PARAM, HAND_DENSITY_INPUT]
+  - [BELL_DENSITY_PARAM, BELL_DENSITY_INPUT]
+  - [SHAKER_DENSITY_PARAM, SHAKER_DENSITY_INPUT]
