@@ -2,6 +2,12 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
+## Unreleased
+
+- New module: Descartes, a drum sequencer based on Mutable Instruments Grids, with added percussion parts and fills.
+- New module: Comte, an expander that shows Descartes's pattern and freezes individual parts.
+- Robot Boy is now licensed under the GNU GPL, version 3 or later.
+
 ## [2.6.0] — 2026-12-06
 
 On MetaModule, firmware 2.4.2 or later is recommended.

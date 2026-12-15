@@ -32,7 +32,7 @@ SOURCES += $(wildcard src/beads/host/*.cpp)
 DISTRIBUTABLES += res
 # The licences: Robot Boy's, and the Beads, CV Funk and Grids code's
 DISTRIBUTABLES += LICENSE src/beads/vendor/LICENSE src/beads/vendor/NOTICE.md src/tune/NOTICE.md
-DISTRIBUTABLES += src/descartes/NOTICE.md src/descartes/LICENSE
+DISTRIBUTABLES += src/descartes/NOTICE.md
 
 include $(RACK_DIR)/plugin.mk
 

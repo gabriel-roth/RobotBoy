@@ -2,7 +2,7 @@
   "slug": "RobotBoy",
   "name": "Robot Boy",
   "version": "2.6.0",
-  "license": "MIT",
+  "license": "GPL-3.0-or-later",
   "sourceUrl": "https://github.com/gabriel-roth/RobotBoy",
   "manualUrl": "https://github.com/gabriel-roth/RobotBoy#readme",
   "brand": "Robot Boy",

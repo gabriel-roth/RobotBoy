@@ -118,7 +118,6 @@ add_custom_target(stage_assets
     COMMAND ${CMAKE_COMMAND} -E copy ${SRC}/src/beads/vendor/LICENSE ${STAGED_ASSETS}/licenses/Beads-LICENSE
     COMMAND ${CMAKE_COMMAND} -E copy ${SRC}/src/beads/vendor/NOTICE.md ${STAGED_ASSETS}/licenses/Beads-NOTICE.md
     COMMAND ${CMAKE_COMMAND} -E copy ${SRC}/src/tune/NOTICE.md ${STAGED_ASSETS}/licenses/CVFunk-NOTICE.md
-    COMMAND ${CMAKE_COMMAND} -E copy ${SRC}/src/descartes/LICENSE ${STAGED_ASSETS}/licenses/Grids-LICENSE
     COMMAND ${CMAKE_COMMAND} -E copy ${SRC}/src/descartes/NOTICE.md ${STAGED_ASSETS}/licenses/Grids-NOTICE.md
     VERBATIM)
 

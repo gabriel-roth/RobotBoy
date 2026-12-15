@@ -6,7 +6,7 @@ Descartes is a port of the Mutable Instruments **Grids** drum sequencer, designe
 
 - Upstream: <https://github.com/pichenettes/eurorack>, commit `f4cfa7697095a28d292bff758beb51deb49b5a86`.
 - Files: `grids/resources.cc` (drum map nodes and the Euclidean table) and `grids/pattern_generator.cc` / `pattern_generator.h` (the pattern generator), with avrlib's `Random` and `op.h` mixing functions.
-- Licence: GPL-3.0-or-later, as in the file headers (the eurorack README: "Code (AVR projects): GPL3.0"). Full text in `LICENSE`.
+- Licence: GPL-3.0-or-later, as in the file headers (the eurorack README: "Code (AVR projects): GPL3.0"). Full text in the repository's `LICENSE`; Robot Boy as a whole is under the same licence.
 - Derived files here, each keeping its GPL header: `GridsResources.cpp`, `GridsResources.hpp`, `DescartesEngine.cpp`, `DescartesEngine.hpp`, and the test oracle `tests/descartes/firmware_ref.hpp`.
 
 ### What changed
