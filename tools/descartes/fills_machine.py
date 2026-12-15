@@ -129,6 +129,43 @@ def dropcut(g, b, st):
     g[S, z - 2 * T16] = .6; g[S, z - T16] = 1
 
 
+# Fills that add: the groove plays on and hits land on top. One level throughout,
+# since the module's outputs are plain triggers.
+def put(g, v, t, gain=.75):
+    if not g[v, t]: g[v, t] = gain
+
+
+def double(g, b, st):
+    """The stretch leading into the bar line again at twice the speed, over the groove."""
+    a, z = win(b, st); n = min(2 * (z - a), BAR); c = g[:, z - n:z].copy()
+    for v in range(7):
+        for t in np.nonzero(c[v])[0]:
+            for o in range(a, z, n // 2): put(g, v, o + t // 2)
+
+
+def gaps(g, b, st):
+    """Hands play every sixteenth the kick and snare leave empty, high high low."""
+    a, z = win(b, st); i = 0
+    for t in range(a, z, T16):
+        if not g[K, t] and not g[S, t]:
+            put(g, (HI, HI, LO)[i % 3], t); i += 1
+
+
+def echo(g, b, st):
+    """Snare, hands and bell repeat three and six sixteenths later."""
+    a, z = win(b, st); c = g.copy()
+    for v in (S, HI, LO, BE):
+        for t in range(a, z, T16):
+            if any(t - d * T16 >= 0 and c[v, t - d * T16] for d in (3, 6)): put(g, v, t)
+
+
+def build(g, b, st):
+    """Parts join one at a time in sixteenths: hat, low hand, snare, kick."""
+    a, z = win(b, st); q = (z - a) // 4
+    for i, v in enumerate((H, LO, S, K)):
+        for t in range(a + i * q, z, T16): put(g, v, t)
+
+
 def dr(g, b, st): drop(g, b, st); roll(g, b, st)
 def dt(g, b, st): drop(g, b, st); ratchet(g, b, st, (S, H, SH), (2, 2, 4, 4))
 
@@ -141,6 +178,12 @@ RULES = [('repeat', 'Repeat', repeat, 'The first eighth of the fill loops.'),
          ('threes', 'Threes', threes, 'Snare and kick trade in threes against the bar.'),
          ('swap', 'Swap', swap, 'The hat rhythm moves to snare and hands, the kick to bell.'),
          ('cut', 'Cut', dropcut, 'Silence, then two snares.')]
+
+
+DENSER = [('double', 'Double', double, 'The whole bar squeezed to twice the speed, over the groove.'),
+          ('gaps', 'Gaps', gaps, 'Hands play every sixteenth that kick and snare leave empty.'),
+          ('echo', 'Echo', echo, 'Snare, hands and bell repeat three and six steps later.'),
+          ('build', 'Build', build, 'Sixteenths pile up: hat, then low hand, snare and kick.')]
 
 
 def spots():
@@ -186,18 +229,31 @@ def svg(g, fills):
 
 def main():
     sp = spots(); sections = []
-    for name, (x, y) in sp.items():
-        ex = [('No fill', '', groove(x, y, 4, 110), [])]
-        for _, t, f, note in RULES:
-            g = groove(x, y, 4, 110); f(g, 2, 8); ex.append((t, note, g, [(2 * BAR + 48, 3 * BAR)]))
-        sections.append((f'{name} groove (X {x}, Y {y})', 'Two bars, a bar ending in a two-beat fill, then a bar of groove.', ex))
+    hits = lambda g: int((g[:, 2 * BAR + 48:3 * BAR] > 0).sum())
+    for kind, rules in (('Denser fills', DENSER), ('First eight', RULES)):
+        for name, (x, y) in sp.items():
+            g = groove(x, y, 4, 110); ex = [('No fill', f'{hits(g)} hits in the two beats.', g, [])]
+            print(f'{kind}, {name}: groove {hits(g)}', end='')
+            for _, t, f, note in rules:
+                g = groove(x, y, 4, 110); f(g, 2, 8); ex.append((t, f'{note} {hits(g)} hits.', g, [(2 * BAR + 48, 3 * BAR)]))
+                print(f', {t} {hits(g)}', end='')
+            print()
+            sections.append((f'{kind}: {name.lower()} groove', 'Two bars, a bar ending in a two-beat fill, then a bar of groove.', ex))
+        if rules is DENSER:
+            run = []
+            for name, (x, y) in sp.items():
+                g = groove(x, y, 9, 110); fl = []
+                for i, st in enumerate((8, 8, 4, 0)):
+                    DENSER[i][2](g, 2 * i + 1, st); fl.append(((2 * i + 1) * BAR + st * T16, (2 * i + 2) * BAR))
+                run.append((f'{name}: all four', 'Two beats, two beats, three beats, then a whole bar.', g, fl))
+            sections.append(('A run of the denser fills', 'One every two bars.', run))
     seq = []
     for name, (x, y) in sp.items():
         g = groove(x, y, 17, 110); fl = []
         for i, (r, st) in enumerate(zip((3, 2, 0, 4, 5, 7, 6, 1), (12, 8, 8, 8, 8, 12, 8, 0))):
             b = 2 * i + 1; RULES[r][2](g, b, st); fl.append((b * BAR + st * T16, (b + 1) * BAR))
         seq.append((f'{name}: all eight', '', g, fl))
-    sections.append(('A run of different fills', 'One every two bars, from one beat to a whole bar long.', seq))
+    sections.append(('A run of the first eight', 'One every two bars, from one beat to a whole bar long.', seq))
     h = []; peak = 0; au = []
     for s in sections:
         for e in s[2]:

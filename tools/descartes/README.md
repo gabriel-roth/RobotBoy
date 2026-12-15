@@ -132,5 +132,5 @@ python fills_render.py $D             # $D/report-fills/index.html
 python fills_machine.py $D            # $D/report-fills-machine/index.html
 ```
 
-The learned shapes sound like a live drummer (user, 2026-12-15), as the corpora are. `fills_machine.py` uses no corpus: eight rules that edit the pattern already playing (repeat, rush, ratchet, kick out, roll, threes, swap, cut).
+The learned shapes sound like a live drummer (user, 2026-12-15), as the corpora are. `fills_machine.py` uses no corpus: eight rules that edit the pattern already playing (repeat, rush, ratchet, kick out, roll, threes, swap, cut) and four that only add hits to it (double, gaps, echo, build).
 Checked and not used: the breaks in Bardet's drum machine pattern books (github.com/gvellut/dmp_midi) are tom and snare runs in the same live style; WaivOps' JSON lists each loop's sounds but no onsets.
