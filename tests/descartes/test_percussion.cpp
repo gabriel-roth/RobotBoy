@@ -220,7 +220,7 @@ static void tuning() {
 		{"pair lo-shaker", [](Tuning& t) { flipPair(t, 1, 3); }},
 		{"pair bell-shaker", [](Tuning& t) { flipPair(t, 2, 3); }},
 		{"shaker vs snare", [](Tuning& t) { t.ksh[3][1] = 0; }},
-		{"shaker vs hat", [](Tuning& t) { t.ksh[3][2] = 0; }},
+		{"shaker vs hat", [](Tuning& t) { t.ksh[3][2] = 120; }},
 		{"density hi", [](Tuning& t) { t.densityScale[0] = 50; }},
 		{"density lo", [](Tuning& t) { t.densityScale[1] = 200; }},
 		{"density bell", [](Tuning& t) { t.densityScale[2] = 0; }},
@@ -332,7 +332,7 @@ static void interplay() {
 		for (int s = 0; s < 4; s++)
 			check(half.pair[j][s] == t.pair[j][s] * 50 / 100, "interplay / 2 truncates", j, s);
 	for (const Tuning* u : {&zero, &dbl, &half}) {
-		check(u->ksh[3][1] == 90 && u->ksh[3][2] == 48, "interplay leaves K/S/H penalties");
+		check(u->ksh[3][1] == 90 && u->ksh[3][2] == t.ksh[3][2], "interplay leaves K/S/H penalties");
 		check(u->densityScale[2] == 150 && u->jitterScale == 133, "interplay leaves the rest");
 	}
 	// Interplay 100 on the defaults plays the golden vectors

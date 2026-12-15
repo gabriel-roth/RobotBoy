@@ -85,26 +85,28 @@ PAIR_4_FIXED = [[0, 162, 53, 36],  # row j: penalty on later slot s when j fired
                 [0, 0, 6, 10],
                 [0, 0, 0, 7],
                 [0, 0, 0, 0]]
-# Margin order (the shipped model): symmetric, fitted 2026-12-15 by tune4.py
-# with the K/S/H penalties held at KSH_4, at 100 % density scales. At Ratio 255
-# every pair's same-step rate is within 0.016 of the corpus's (sum of squared
-# errors 0.00039, fixed order 0.00151); hits per bar 4.47 / 3.07 / 4.20 / 8.35
-# against MAX_HITS_4 (5, 3, 4, 8).
-PAIR_4 = [[0, 57, 38, 23],   # HAND HI, HAND LO, BELL, SHAKER
-          [57, 0, 17, 10],
-          [38, 17, 0, 12],
-          [23, 10, 12, 0]]
+# Margin order (the shipped model): symmetric, at 100 % density scales.
+# 2026-12-15 refit (tune4.py): SHAKER vs S/H to the corpus's SHAKER shares
+# (stage ksh, then joint), then the pairs again with those held (stage pairs):
+# at Ratio 255 the pair same-step rates' squared error is 0.00016; hits per
+# bar 4.40 / 3.05 / 4.02 / 8.32 against MAX_HITS_4 (5, 3, 4, 8).
+PAIR_4 = [[0, 74, 22, 30],   # HAND HI, HAND LO, BELL, SHAKER
+          [74, 0, 1, 11],
+          [22, 1, 0, 18],
+          [30, 11, 18, 0]]
 KSH_4 = [[0, 0, 0],          # row s: penalty when K, S, H fired on the step
          [0, 0, 0],
          [0, 0, 0],
-         [0, 79, 48]]        # SHAKER vs snare, vs hat
+         [0, 69, 0]]         # SHAKER vs snare, vs hat. Hat at 0, the floor: the
+                             # corpus's on-hat share (0.536) is out of reach (0.25)
 # Defaults of the module's density knobs at noon (HAND for both HAND outputs)
 # and of the Chaos jitter scale, chosen by ear 2026-12-14.
 DENSITY_4 = (100, 100, 70, 130)
 JITTER_4 = 133
 FOUR = PercConfig('4out', ['HAND HI', 'HAND LO', 'BELL', 'SHAKER'], MAX_HITS_4, PAIR_4, KSH_4,
                   DENSITY_4, JITTER_4, order='margin')
-FOUR_FIXED = PercConfig('4out-fixed', FOUR.slots, MAX_HITS_4, PAIR_4_FIXED, KSH_4, DENSITY_4, JITTER_4)
+KSH_4_FIXED = [[0, 0, 0], [0, 0, 0], [0, 0, 0], [0, 79, 48]]
+FOUR_FIXED = PercConfig('4out-fixed', FOUR.slots, MAX_HITS_4, PAIR_4_FIXED, KSH_4_FIXED, DENSITY_4, JITTER_4)
 
 CONFIGS = {'3out': THREE, '4out': FOUR}
 

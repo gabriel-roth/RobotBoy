@@ -1,35 +1,37 @@
-"""Tune the four-output model's pair penalties.
+"""Tune the four-output model's penalties (margin order, engine.FOUR).
 
-    python tune4.py [data dir]
+    python tune4.py [data dir] [--stage pairs|ksh|joint]
 
 Levels are trained once (train.py pipeline, slot set '4out'); every candidate
 set of penalties is then recalibrated (calibrate.py, so hits per bar stay on
-MAX_HITS_4) and measured with perc_metrics over a 9 x 9 map grid.
+MAX_HITS_4) and measured with perc_metrics over a 9 x 9 map grid, at 100 %
+density scales (MAX_HITS defines a 100 % output; the density knobs sit on
+top), with the amount axis calibrated to 255 only (the first 17 points, all a
+100 % output uses). Values are held to 0..255, what the C++ stores. The
+parameters not being fitted stay at engine.FOUR's values.
 
-Objective, minimised by integer coordinate descent:
+Error terms:
   pairs   sum over the six output pairs of (model - corpus)^2 same-step rate,
           at Ratio 255 (full amount: hits per bar match the corpus medians,
           so the rates are density-matched)
-  shaker  over the typical settings (Ratio 128/192/255 x Density 64/128/192):
-          SHAKER's off-K/S/H share must be at least the corpus's and its
-          inside-hat bar share no higher; shortfalls are squared and
-          weighted x 10
-  size    1e-6 x sum of |penalty|, so the smallest penalties win ties
+  shares  over the typical settings (Ratio 128/192/255 x Density 64/128/192):
+          sum of (model - corpus)^2 of SHAKER's on-snare, on-hat and
+          off-K/S/H shares
+  size    1e-6 x sum of the penalties, so the smallest win ties
 
-Free parameters: the six symmetric pair penalties of the margin-order model
-(engine.FOUR: outputs decided highest margin first; an output loses pair[i][j]
-for each output j already fired on the step). The K/S/H penalties are held at
-engine.KSH_4 (SHAKER vs S 79, vs H 48, the rest 0). Fitted at 100 % density
-scales (MAX_HITS defines a 100 % output; the density knobs sit on top), with
-the amount axis calibrated to 255 only (the first 17 points, all a 100 %
-output uses). Values are held to 0..255, what the C++ stores.
+Stages (integer coordinate descent from engine.FOUR's values):
+  pairs   the six symmetric pair penalties (outputs decided highest margin
+          first; an output loses pair[i][j] for each output j already fired),
+          minimising pairs + 10 x the old one-sided SHAKER term (off-K/S/H
+          share at least the corpus's, inside-hat bar share no higher)
+  ksh     SHAKER vs S and SHAKER vs H, pairs held, minimising shares
+  joint   all eight, minimising pairs + shares
 
-History: the first fit (2026-12-14) was for the fixed-order model and also
-freed SHAKER vs S/H; it gave PAIR_4_FIXED and KSH_4 (engine.py).
-Prints the trajectory, the result, and the fixed-order model alongside; the
-chosen values are copied by hand into engine.FOUR (and the C++ Tuning
-defaults), then `train.py ... --model 4out` writes tables4.npz and
-PercTables.cpp.
+History: 2026-12-14 fixed-order fit (pairs + SHAKER vs S/H) -> PAIR_4_FIXED,
+KSH_4 79/48. 2026-12-15 margin order, stage pairs -> 57/38/23/17/10/12.
+2026-12-15 stage ksh (values in engine.py). The chosen values are copied by
+hand into engine.FOUR, the C++ Tuning defaults and the expander, then
+`train.py ... --model 4out` writes tables4.npz and PercTables.cpp.
 """
 import os
 import sys
@@ -42,7 +44,10 @@ import model
 import perc_metrics as pm
 import train
 
-PARAMS = [(0, 1), (0, 2), (0, 3), (1, 2), (1, 3), (2, 3)]    # HI-LO, HI-BELL, HI-SHK, LO-BELL, LO-SHK, BELL-SHK
+PAIRS = [('pair', 0, 1), ('pair', 0, 2), ('pair', 0, 3), ('pair', 1, 2), ('pair', 1, 3), ('pair', 2, 3)]
+KSH = [('ksh', 3, 1), ('ksh', 3, 2)]    # SHAKER vs S, vs H
+STAGES = {'pairs': PAIRS, 'ksh': KSH, 'joint': PAIRS + KSH}
+SHARES = ('on_s', 'on_h', 'off')
 FIT_POINTS = 17           # amount points calibrated per candidate (0..255)
 BASE = engine.FOUR.with_density((100,) * 4)
 LO, HI = 0, 255          # the C++ Tuning and the expander's knobs hold 0..255
@@ -50,31 +55,48 @@ STEPS = (32, 16, 8, 4, 2, 1)
 W_SHAKER = 10.0
 
 
-def config_from(v):
-    pair = np.zeros((4, 4), int)
-    for (a, b), x in zip(PARAMS, v):
-        pair[a, b] = pair[b, a] = x
-    return BASE.with_penalties(pair)
+def config_from(params, v, base=BASE):
+    pair = base.pair.copy()
+    ksh = base.ksh.copy()
+    for (kind, a, b), x in zip(params, v):
+        if kind == 'pair':
+            pair[a, b] = pair[b, a] = x
+        else:
+            ksh[a, b] = x
+    return base.with_penalties(pair, ksh)
+
+
+def start_values(params, base=BASE):
+    return [int((base.pair if kind == 'pair' else base.ksh)[a, b]) for kind, a, b in params]
 
 
 class Objective:
-    def __init__(self, levels, corpus):
+    def __init__(self, levels, corpus, stage, params):
         self.levels = levels
         self.c = corpus
+        self.stage = stage
+        self.params = params
         self.cache = {}
 
     def measure(self, v, cfg=None):
         key = tuple(int(x) for x in v) if cfg is None else cfg.name
         if key not in self.cache:
-            cfg = config_from(key) if cfg is None else cfg
+            cfg = config_from(self.params, key) if cfg is None else cfg
             th = calibrate.calibrate(self.levels, cfg, points=FIT_POINTS)
             full = pm.model(self.levels, th, cfg, settings=pm.FULL)
             typ = pm.model(self.levels, th, cfg, settings=pm.SETTINGS)
             iu = np.triu_indices(4, 1)
             e_pair = float(((full['pair'][iu] - self.c['pair'][iu]) ** 2).sum())
-            e_sh = (max(0.0, self.c['off'] - typ['off']) ** 2 + max(0.0, typ['inside'] - self.c['inside']) ** 2)
-            j = e_pair + W_SHAKER * e_sh + 1e-6 * np.abs(cfg.pair).sum() / 2
-            self.cache[key] = (j, e_pair, e_sh, full, typ, th)
+            e_old = (max(0.0, self.c['off'] - typ['off']) ** 2 + max(0.0, typ['inside'] - self.c['inside']) ** 2)
+            e_share = float(sum((typ[k] - self.c[k]) ** 2 for k in SHARES))
+            size = 1e-6 * (np.abs(cfg.pair).sum() / 2 + np.abs(cfg.ksh).sum())
+            if self.stage == 'pairs':
+                j = e_pair + W_SHAKER * e_old + size
+            elif self.stage == 'ksh':
+                j = e_share + size
+            else:
+                j = e_pair + e_share + size
+            self.cache[key] = (j, e_pair, e_share, full, typ, th)
         return self.cache[key]
 
     def __call__(self, v):
@@ -100,35 +122,42 @@ def descend(f, v):
 
 
 def main():
-    data = sys.argv[1] if len(sys.argv) > 1 else os.path.expanduser('~/Dev/RobotBoy/local/descartes/data')
+    args = [x for x in sys.argv[1:] if not x.startswith('--')]
+    stage = sys.argv[sys.argv.index('--stage') + 1] if '--stage' in sys.argv else 'pairs'
+    args = [x for x in args if x != stage]
+    data = args[0] if args else os.path.expanduser('~/Dev/RobotBoy/local/descartes/data')
+    params = STAGES[stage]
     d = model.load(data, slots='4out')
     levels, _, _ = train.train_levels(d)
     corpus = pm.corpus(d, 3)
-    f = Objective(levels, corpus)
-    fixed = engine.FOUR_FIXED.with_density((100,) * 4)
-    j0, ep0, es0, full0, typ0, _ = f.measure(None, fixed)
-    print('fixed order (old): J %.5f  pairs %.5f  shaker %.5f' % (j0, ep0, es0))
-    start = [int(engine.PAIR_4_FIXED[a][b]) for a, b in PARAMS]
-    js, eps, ess, _, _, _ = f.measure(start)
-    print('margin order, old values as start: J %.5f  pairs %.5f  shaker %.5f' % (js, eps, ess))
+    f = Objective(levels, corpus, stage, params)
+    start = start_values(params)
+    j0, ep0, es0, full0, typ0, _ = f.measure(start)
+    print('stage %s, start %s (engine.FOUR): J %.5f  pairs %.5f  shares %.5f' % (stage, start, j0, ep0, es0))
     v = descend(f, start)
     j, ep, es, full, typ, _ = f.measure(v)
-    cfg = config_from(v)
+    cfg = config_from(params, v)
     print('\nresult:', cfg.describe())
-    print('J %.5f  pairs %.5f  shaker %.5f  (%d candidates evaluated)' % (j, ep, es, len(f.cache)))
+    print('J %.5f  pairs %.5f  shares %.5f  (%d candidates evaluated)' % (j, ep, es, len(f.cache)))
     names = cfg.slots
-    print('\npair same-step rate   corpus  fixed     margin  (Ratio 255)')
+    print('\npair same-step rate   corpus  start     result  (Ratio 255)')
     for a in range(4):
         for b in range(a + 1, 4):
             print('  %-8s %-8s     %.3f   %.3f     %.3f' % (names[a], names[b], corpus['pair'][a, b],
                                                         full0['pair'][a, b], full['pair'][a, b]))
-    print('\nSHAKER (typical settings)  corpus  fixed     margin')
+    print('\nSHAKER (typical settings)  corpus  start     result')
     for k, lab in (('off', 'off-K/S/H share'), ('inside', 'inside-hat bars'), ('on_h', 'on hat steps'),
                    ('on_s', 'on snare steps')):
         print('  %-24s  %.3f   %.3f     %.3f' % (lab, corpus[k], typ0[k], typ[k]))
-    print('hits/bar at Ratio 255: margin', np.round(full['hits'], 2), ' fixed', np.round(full0['hits'], 2),
+    print('hits/bar at Ratio 255: result', np.round(full['hits'], 2), ' start', np.round(full0['hits'], 2),
           ' MAX_HITS', engine.MAX_HITS_4)
-    print('hits/bar typical: margin', np.round(typ['hits'], 2), ' fixed', np.round(typ0['hits'], 2))
+    print('hits/bar typical: result', np.round(typ['hits'], 2), ' start', np.round(typ0['hits'], 2))
+    if stage != 'pairs':
+        # How far the on-hat share can go: SHAKER vs H at 0, the rest as fitted
+        z = list(v)
+        z[params.index(('ksh', 3, 2))] = 0
+        _, _, _, _, tz, _ = f.measure(z)
+        print('with SHAKER vs H = 0: on hat %.3f, on snare %.3f, off %.3f' % (tz['on_h'], tz['on_s'], tz['off']))
 
 
 if __name__ == '__main__':

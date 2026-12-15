@@ -43,10 +43,10 @@ struct Tuning {
 	// already fired on the step (outputs are decided highest margin first;
 	// engine.FOUR PAIR_4, symmetric). Keep it symmetric: setPair() does.
 	uint8_t pair[kNumPercOutputs][kNumPercOutputs] = {
-		{0, 57, 38, 23},
-		{57, 0, 17, 10},
-		{38, 17, 0, 12},
-		{23, 10, 12, 0},
+		{0, 74, 22, 30},
+		{74, 0, 1, 11},
+		{22, 1, 0, 18},
+		{30, 11, 18, 0},
 	};
 	void setPair(int i, int j, uint8_t v) {
 		pair[i][j] = v;
@@ -57,7 +57,7 @@ struct Tuning {
 		{0, 0, 0},
 		{0, 0, 0},
 		{0, 0, 0},
-		{0, 79, 48},
+		{0, 69, 0},
 	};
 	// Per output, percent of the percussion amount it plays at (0-200; 100 =
 	// as trained). The defaults are the module's density knobs at noon
