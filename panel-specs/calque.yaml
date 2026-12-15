@@ -9,14 +9,14 @@
 #    #7f9fb3 @ 0.55 (Skylark transform). Button and jack centers 10.2 apart, centered in it.
 #  - Rows: the screen's own (header 9 % of its height, a foot of 2 % of its width, seven equal
 #    rows), 13.510 apart from 33.295.
-#  - Title size 9.5, tracking 2.3, ink flush left at 1.5 (title_fit.py CALQUE 9.5 2.3 1.5).
+#  - Title size 9.5, centered, normal letter spacing: the same as Descartes (not spread and flush left like the birds).
 slug: Calque
 name: CALQUE
 hp: 24
 theme:
   title_color: "#e8e8e8"
   screws: none    # the module widget draws its own ScrewBlack corners.
-title: {size: 9.5, tracking: 2.3, x: 26.844, dy: 2.75}
+title: {size: 9.5, dy: 2.75}
 zones:
   - {x: 98.1, y: 17.0, w: 22.32, h: 106.0, rx: 2, fill: '#7f9fb3', opacity: 0.55}
 elements:
