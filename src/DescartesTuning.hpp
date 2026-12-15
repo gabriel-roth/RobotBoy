@@ -3,7 +3,7 @@
 #include "descartes/DescartesEngine.hpp"
 
 // Descartes Tuning: a dev-tool expander, not for release. Placed next to
-// Descartes (either side; Calque may sit on the other), its knobs set the
+// Descartes (either side; Comte may sit on the other), its knobs set the
 // percussion model's Tuning live. EXPORT writes the knob values to a text file.
 
 struct DescartesTuning : Module {

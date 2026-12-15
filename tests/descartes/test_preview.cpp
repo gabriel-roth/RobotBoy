@@ -123,7 +123,7 @@ static void testNoDisturb() {
 	}
 }
 
-// Played steps (Calque's "Keep played steps"): the engine records what it
+// Played steps (Comte's "Keep played steps"): the engine records what it
 // output on each step of the bar; settings changed mid-bar leave the recorded
 // part alone while the preview after the cursor follows them. Bar start and
 // reset clear the record.
@@ -170,7 +170,7 @@ static void testPlayed() {
 	e.preview(a, p);
 	check(e.playedMask() == m && m == 0x5u, "preview leaves the record", int(m));
 
-	// What Calque shows (keptStep): the cursor's step and those before it that
+	// What Comte shows (keptStep): the cursor's step and those before it that
 	// played show what played, even with the preview now different
 	Engine k;
 	for (int t = 0; t < 16; t++)

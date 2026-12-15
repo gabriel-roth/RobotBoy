@@ -38,9 +38,9 @@ void init_RobotBoy(Plugin* p) {
 	p->addModel(modelTune);
 }
 #else
-#include "Calque.hpp"
+#include "Comte.hpp"
 // VCV Rack build: standard single init() registering all eighteen modules
-// (Descartes, Calque and DescartesTuning are VCV-only for now).
+// (Descartes, Comte and DescartesTuning are VCV-only for now).
 Plugin* pluginInstance;
 void init(Plugin* p) {
 	pluginInstance = p;
@@ -60,11 +60,11 @@ void init(Plugin* p) {
 	p->addModel(modelMockingbirdChick);
 	p->addModel(modelTune);
 	p->addModel(modelDescartes);
-	p->addModel(modelCalque);
+	p->addModel(modelComte);
 	p->addModel(modelDescartesTuning);
 }
 
-// Rack's settings.json carries the Lucarne and Calque "Make default" schemes and
+// Rack's settings.json carries the Lucarne and Comte "Make default" schemes and
 // Mockingbird's Color-blind mode.
 extern "C" json_t* settingsToJson() {
 	json_t* rootJ = json_object();
@@ -72,7 +72,7 @@ extern "C" json_t* settingsToJson() {
 		json_string(lucarne::scheme(lucarneDefaultScheme[kSlotParticules]).id));
 	json_object_set_new(rootJ, "lucarneRetoursColorScheme",
 		json_string(lucarne::scheme(lucarneDefaultScheme[kSlotRetours]).id));
-	json_object_set_new(rootJ, "calqueColorScheme", json_string(lucarne::scheme(calqueDefaultScheme).id));
+	json_object_set_new(rootJ, "comteColorScheme", json_string(lucarne::scheme(comteDefaultScheme).id));
 	json_object_set_new(rootJ, "mockingbirdColorBlind", json_boolean(mockingbirdColorBlind));
 	return rootJ;
 }
@@ -82,8 +82,8 @@ extern "C" void settingsFromJson(json_t* rootJ) {
 		json_string_value(json_object_get(rootJ, "lucarneParticulesColorScheme")));
 	lucarneDefaultScheme[kSlotRetours] = lucarne::schemeFromPatch(
 		json_string_value(json_object_get(rootJ, "lucarneRetoursColorScheme")));
-	calqueDefaultScheme = lucarne::schemeFromPatch(
-		json_string_value(json_object_get(rootJ, "calqueColorScheme")));
+	comteDefaultScheme = lucarne::schemeFromPatch(
+		json_string_value(json_object_get(rootJ, "comteColorScheme")));
 	mockingbirdColorBlind = json_is_true(json_object_get(rootJ, "mockingbirdColorBlind"));
 }
 #endif

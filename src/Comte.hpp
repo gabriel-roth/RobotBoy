@@ -4,14 +4,14 @@
 #include "descartes/DescartesEngine.hpp"
 #include "shared/Published.hpp"
 
-// Calque: an expander for Descartes. Placed next to it, on either side, it
-// draws the bar Descartes will play (see CalqueDisplay in Calque.cpp) and has
+// Comte: an expander for Descartes. Placed next to it, on either side, it
+// draws the bar Descartes will play (see ComteDisplay in Comte.cpp) and has
 // a FREEZE button and input for each of its rows. Descartes finds it with
 // dynamic_cast, publishes a snapshot while one shows it, and reads
 // wantedFreeze.
 
-// What Descartes publishes for Calque
-struct CalqueSnapshot {
+// What Descartes publishes for Comte
+struct ComteSnapshot {
 	descartes::Preview preview = {};
 	int8_t playStep = -1;   // the step most recently evaluated; -1 none
 	bool euclidean = false;
@@ -23,20 +23,20 @@ struct CalqueSnapshot {
 	uint32_t playedMask = 0;
 };
 
-// The side of Descartes that Calque reads. A separate base, so Calque needn't
+// The side of Descartes that Comte reads. A separate base, so Comte needn't
 // see the Descartes module itself.
-struct CalqueSource {
-	Published<CalqueSnapshot> snapshot;
+struct ComteSource {
+	Published<ComteSnapshot> snapshot;
 	// FREEZE per channel as the engine has it, a bit per row, for the button
 	// lights; releasing ones wait for the bar
 	std::atomic<uint8_t> channelsHeld{0};
 	std::atomic<uint8_t> channelsReleasing{0};
-	virtual ~CalqueSource() = default;
+	virtual ~ComteSource() = default;
 };
 
-extern int calqueDefaultScheme;   // "Make default", kept in settings.json
+extern int comteDefaultScheme;   // "Make default", kept in settings.json
 
-struct Calque : Module, MenuUndoFilter {
+struct Comte : Module, MenuUndoFilter {
 	// Row order: descartes::StepOutput's trigger bits
 	static constexpr int kRows = descartes::kNumChannels;
 	enum ParamId { ENUMS(FREEZE_PARAM, kRows), PARAMS_LEN };
@@ -44,7 +44,7 @@ struct Calque : Module, MenuUndoFilter {
 	enum LightId { ENUMS(FREEZE_LIGHT, kRows), LIGHTS_LEN };
 	static constexpr int kLightDivision = 128;
 
-	Calque();
+	Comte();
 	void process(const ProcessArgs& args) override;
 	// Menu undo leaves the FREEZE buttons as they are
 	void filterMenuUndoJson(json_t* moduleJ) override { json_object_del(moduleJ, "params"); }
@@ -66,5 +66,5 @@ struct Calque : Module, MenuUndoFilter {
 	void dataFromJson(json_t* rootJ) override;
 	// The module it shows: Descartes on the left, else on the right, else
 	// null. Called from the audio and UI threads.
-	CalqueSource* source() const;
+	ComteSource* source() const;
 };

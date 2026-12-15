@@ -1,14 +1,14 @@
-#include "../../src/calque/CalqueScheme.hpp"
+#include "../../src/comte/ComteScheme.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstring>
 
-// Calque's schemes: every row readable on its background and told apart from
+// Comte's schemes: every row readable on its background and told apart from
 // the others, accents told apart from plain hits.
 
-using calque::Rgb;
+using comte::Rgb;
 
 static int failures = 0;
 static void check(bool ok, const char* scheme, const char* what, int a, int b = -1) {
@@ -32,21 +32,21 @@ static float dist(Rgb a, Rgb b) {
 
 int main() {
 	for (int i = 0; i < lucarne::kNumSchemes; i++) {
-		const calque::Colors c = calque::colors(i);
+		const comte::Colors c = comte::colors(i);
 		const char* name = lucarne::kSchemes[i].name;
-		for (int r = 0; r < calque::kRows; r++) {
+		for (int r = 0; r < comte::kRows; r++) {
 			check(contrast(c.row[r], c.bg) >= 3.f, name, "row contrast under 3", r);
 			for (int q = 0; q < r; q++)
 				check(dist(c.row[r], c.row[q]) >= 48.f, name, "rows too alike", r, q);
 			if (r < 3)
-				check(dist(c.row[r], calque::mix(c.row[r], c.hi, 0.45f)) >= 20.f, name, "accent too like a hit", r);
+				check(dist(c.row[r], comte::mix(c.row[r], c.hi, 0.45f)) >= 20.f, name, "accent too like a hit", r);
 		}
 		check(contrast(c.text, c.bg) >= 2.f, name, "text contrast", -1);
 	}
-	check(calque::colors(-1).row == calque::kRowColors[0] && calque::colors(99).row == calque::kRowColors[0],
+	check(comte::colors(-1).row == comte::kRowColors[0] && comte::colors(99).row == comte::kRowColors[0],
 	      "range", "out-of-range index", -1);
-	for (const char* n : calque::kNames)
+	for (const char* n : comte::kNames)
 		check(std::strlen(n) <= 5, n, "name over 5 letters", -1);
-	std::printf(failures ? "%d failures\n" : "calque schemes ok\n", failures);
+	std::printf(failures ? "%d failures\n" : "comte schemes ok\n", failures);
 	return failures != 0;
 }

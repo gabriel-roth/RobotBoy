@@ -1,23 +1,23 @@
-#include "Calque.hpp"
-#include "calque/CalqueScheme.hpp"
+#include "Comte.hpp"
+#include "comte/ComteScheme.hpp"
 
 #include <algorithm>
 #include <cmath>
 
-// Calque: Descartes's pattern display. Seven rows (kick, snare, hat and the
+// Comte: Descartes's pattern display. Seven rows (kick, snare, hat and the
 // four percussion outputs HAND HI, HAND LO, BELL, SHAKER), one column per
 // 32nd-note step of the whole bar, and the play cursor: the column of the
 // step most recently evaluated.
 
-// Display rect (mm): the SCREEN rect in res/Calque.svg
-// (panel-specs/calque.yaml).
+// Display rect (mm): the SCREEN rect in res/Comte.svg
+// (panel-specs/comte.yaml).
 static constexpr float kScreenX = 1.5f, kScreenY = 17.f, kScreenW = 94.6f, kScreenH = 106.f;
 // The FREEZE buttons and jacks, in line with the screen's rows
 static constexpr float kFreezeX = 104.16f, kFreezeInX = 114.36f, kRowY = 33.295f, kRowPitch = 13.5097f;
 
-int calqueDefaultScheme = 0;
+int comteDefaultScheme = 0;
 
-Calque::Calque() : colorScheme(calqueDefaultScheme) {
+Comte::Comte() : colorScheme(comteDefaultScheme) {
 	config(PARAMS_LEN, INPUTS_LEN, 0, LIGHTS_LEN);
 	static const char* const kRowNames[kRows] = {"kick", "snare", "hat", "hand hi", "hand lo", "bell", "shaker"};
 	for (int r = 0; r < kRows; r++) {
@@ -28,7 +28,7 @@ Calque::Calque() : colorScheme(calqueDefaultScheme) {
 	lightDivider.setDivision(kLightDivision);
 }
 
-void Calque::process(const ProcessArgs& args) {
+void Comte::process(const ProcessArgs& args) {
 	const bool triggers = triggerInputs.load(std::memory_order_relaxed);
 	int wanted = 0;
 	for (int r = 0; r < kRows; r++) {
@@ -46,7 +46,7 @@ void Calque::process(const ProcessArgs& args) {
 		blink += args.sampleTime * kLightDivision;
 		if (blink >= 0.25f)
 			blink -= 0.25f;
-		const CalqueSource* src = source();
+		const ComteSource* src = source();
 		const uint8_t held = src ? src->channelsHeld.load(std::memory_order_relaxed) : 0;
 		const uint8_t releasing = src ? src->channelsReleasing.load(std::memory_order_relaxed) : 0;
 		for (int r = 0; r < kRows; r++) {
@@ -56,7 +56,7 @@ void Calque::process(const ProcessArgs& args) {
 	}
 }
 
-json_t* Calque::dataToJson() {
+json_t* Comte::dataToJson() {
 	json_t* rootJ = json_object();
 	json_object_set_new(rootJ, "keepPlayed", json_boolean(keepPlayed.load()));
 	json_object_set_new(rootJ, "triggerInputs", json_boolean(triggerInputs.load()));
@@ -64,52 +64,52 @@ json_t* Calque::dataToJson() {
 	return rootJ;
 }
 
-void Calque::dataFromJson(json_t* rootJ) {
+void Comte::dataFromJson(json_t* rootJ) {
 	keepPlayed = json_is_true(json_object_get(rootJ, "keepPlayed"));
 	triggerInputs = json_is_true(json_object_get(rootJ, "triggerInputs"));
 	colorScheme = lucarne::schemeFromPatch(json_string_value(json_object_get(rootJ, "colorScheme")));
 }
 
-CalqueSource* Calque::source() const {
-	if (CalqueSource* s = dynamic_cast<CalqueSource*>(leftExpander.module))
+ComteSource* Comte::source() const {
+	if (ComteSource* s = dynamic_cast<ComteSource*>(leftExpander.module))
 		return s;
-	return dynamic_cast<CalqueSource*>(rightExpander.module);
+	return dynamic_cast<ComteSource*>(rightExpander.module);
 }
 
 // The look: one hue per row on a plain screen, in one of Lucarne's color
-// schemes (calque/CalqueScheme.hpp).
+// schemes (comte/ComteScheme.hpp).
 //
 // VCV only. A MetaModule port would pass every color here through
 // lucarne::DisplayBoost (src/shared/DisplayBoost.hpp, kMetaModule) in rgb()
 // below, as Lucarne does; it isn't used on VCV.
-namespace calque {
+namespace comte {
 
 inline NVGcolor rgb(Rgb c, float alpha = 1.f) {
 	return nvgRGBAf(c.r / 255.f, c.g / 255.f, c.b / 255.f, alpha);
 }
 
-}  // namespace calque
+}  // namespace comte
 
-struct CalqueDisplay : widget::Widget {
-	Calque* module = nullptr;
-	CalqueSnapshot snap;
+struct ComteDisplay : widget::Widget {
+	Comte* module = nullptr;
+	ComteSnapshot snap;
 	bool demoReady = false;
-	calque::Colors colors = calque::colors(0);
+	comte::Colors colors = comte::colors(0);
 
-	static constexpr int kRows = calque::kRows;
+	static constexpr int kRows = comte::kRows;
 	static constexpr int kSteps = 32;
 
 	// The whole screen is drawn on layer 1, so it stays lit in a dark room
 	// like any display; the playing column's cells add their glow on top.
 	void drawLayer(const DrawArgs& args, int layer) override {
 		if (layer == 1) {
-			colors = calque::colors(module ? module->colorScheme.load() : 0);
+			colors = comte::colors(module ? module->colorScheme.load() : 0);
 			NVGcontext* vg = args.vg;
 			nvgSave(vg);
 			nvgScissor(vg, 0.f, 0.f, box.size.x, box.size.y);
 			nvgBeginPath(vg);
 			nvgRect(vg, 0.f, 0.f, box.size.x, box.size.y);
-			nvgFillColor(vg, calque::rgb(colors.bg));
+			nvgFillColor(vg, comte::rgb(colors.bg));
 			nvgFill(vg);
 
 			if (!module) {
@@ -130,12 +130,12 @@ struct CalqueDisplay : widget::Widget {
 				drawPattern(args);
 			}
 			else if (!module->isBypassed()) {
-				CalqueSource* src = module->source();
+				ComteSource* src = module->source();
 				if (!src)
 					drawMessage(args, "Place next to Descartes");
 				else {
 					// A read that keeps meeting a write keeps the last snapshot
-					CalqueSnapshot fresh;
+					ComteSnapshot fresh;
 					if (src->snapshot.read(fresh))
 						snap = fresh;
 					drawPattern(args);
@@ -158,7 +158,7 @@ struct CalqueDisplay : widget::Widget {
 		for (int r = 0; r < kRows; r++) {
 			nvgBeginPath(vg);
 			nvgCircle(vg, w * 0.5f + (r - 3) * gap, h * 0.44f, dot);
-			nvgFillColor(vg, calque::rgb(colors.row[r], 0.55f));
+			nvgFillColor(vg, comte::rgb(colors.row[r], 0.55f));
 			nvgFill(vg);
 		}
 		std::shared_ptr<window::Font> f = font();
@@ -166,13 +166,13 @@ struct CalqueDisplay : widget::Widget {
 			return;
 		nvgFontFaceId(vg, f->handle);
 		nvgFontSize(vg, w * 0.045f);
-		nvgFillColor(vg, calque::rgb(colors.text));
+		nvgFillColor(vg, comte::rgb(colors.text));
 		nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 		nvgText(vg, w * 0.5f, h * 0.52f, text, nullptr);
 	}
 
 	void drawPattern(const DrawArgs& args) {
-		using namespace calque;
+		using namespace comte;
 		NVGcontext* vg = args.vg;
 		const float w = box.size.x, h = box.size.y;
 		const float pad = w * 0.02f;
@@ -314,31 +314,31 @@ struct CalqueDisplay : widget::Widget {
 	}
 };
 
-struct CalqueWidget : ModuleWidget {
-	CalqueWidget(Calque* module) {
+struct ComteWidget : ModuleWidget {
+	ComteWidget(Comte* module) {
 		setModule(module);
-		setPanel(createPanel(asset::plugin(pluginInstance, "res/Calque.svg")));
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Comte.svg")));
 
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		CalqueDisplay* display = createWidget<CalqueDisplay>(mm2px(Vec(kScreenX, kScreenY)));
+		ComteDisplay* display = createWidget<ComteDisplay>(mm2px(Vec(kScreenX, kScreenY)));
 		display->box.size = mm2px(Vec(kScreenW, kScreenH));
 		display->module = module;
 		addChild(display);
 
-		for (int r = 0; r < Calque::kRows; r++) {
+		for (int r = 0; r < Comte::kRows; r++) {
 			const float y = kRowY + r * kRowPitch;
 			addParam(createLightParamCentered<VCVLightBezelLatch<WhiteLight>>(mm2px(Vec(kFreezeX, y)), module,
-				Calque::FREEZE_PARAM + r, Calque::FREEZE_LIGHT + r));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(kFreezeInX, y)), module, Calque::FREEZE_INPUT + r));
+				Comte::FREEZE_PARAM + r, Comte::FREEZE_LIGHT + r));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(kFreezeInX, y)), module, Comte::FREEZE_INPUT + r));
 		}
 	}
 
 	void appendContextMenu(Menu* menu) override {
-		Calque* module = getModule<Calque>();
+		Comte* module = getModule<Comte>();
 		if (!module)
 			return;
 		menu->addChild(new MenuSeparator);
@@ -355,10 +355,10 @@ struct CalqueWidget : ModuleWidget {
 					[=]() { withMenuUndo(module, "change color scheme", [=]() { module->colorScheme = i; }); }));
 			sub->addChild(new MenuSeparator);
 			sub->addChild(createCheckMenuItem("Make default", "",
-				[=]() { return module->colorScheme.load() == calqueDefaultScheme; },
-				[=]() { calqueDefaultScheme = module->colorScheme.load(); }));
+				[=]() { return module->colorScheme.load() == comteDefaultScheme; },
+				[=]() { comteDefaultScheme = module->colorScheme.load(); }));
 		}));
 	}
 };
 
-Model* modelCalque = createModel<Calque, CalqueWidget>("Calque");
+Model* modelComte = createModel<Comte, ComteWidget>("Comte");

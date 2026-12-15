@@ -1,5 +1,5 @@
 // A seqlock for values one thread writes and others read whole (Mockingbird's
-// snapshot, Descartes's pattern preview for Calque).
+// snapshot, Descartes's pattern preview for Comte).
 #pragma once
 
 #include <atomic>

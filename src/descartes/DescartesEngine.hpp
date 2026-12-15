@@ -183,7 +183,7 @@ struct EuclideanLoops {
 	uint32_t perc[kNumPercOutputs], yield[kNumPercOutputs];  // over the parent's full
 };
 
-// Calque's "Keep played steps": the bits to show for `step`. Steps up to the
+// Comte's "Keep played steps": the bits to show for `step`. Steps up to the
 // play cursor that have played (bit set in playedMask) show what played; a
 // step before the cursor that never played shows nothing; the rest, and the
 // cursor's step before it has played, show the preview.
@@ -223,6 +223,8 @@ public:
 	// read at evaluation time.
 	StepOutput tick(const Settings& s, uint8_t numTicks);
 	uint8_t step() const { return step_; }
+	// Where the next tick falls in the bar, in 24 PPQN ticks (0-95)
+	int ticks() const { return step_ * 3 + pulse_; }
 	// The step most recently evaluated by tick(); -1 after construction and
 	// reset().
 	int8_t lastStep() const { return lastStep_; }

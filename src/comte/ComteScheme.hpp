@@ -1,10 +1,10 @@
 #pragma once
-// Calque's color schemes: Lucarne's seven (lucarne/ColorScheme.hpp, same order
-// and ids) with a hue for each of Calque's rows. Pure C++ (no Rack).
+// Comte's color schemes: Lucarne's seven (lucarne/ColorScheme.hpp, same order
+// and ids) with a hue for each of Comte's rows. Pure C++ (no Rack).
 
 #include "../lucarne/ColorScheme.hpp"
 
-namespace calque {
+namespace comte {
 
 using lucarne::Rgb;
 
@@ -39,7 +39,7 @@ inline constexpr Rgb kRowColors[lucarne::kNumSchemes][kRows] = {
 
 using lucarne::mix;
 
-// One scheme's colors as Calque uses them
+// One scheme's colors as Comte uses them
 struct Colors {
 	Rgb bg, text;
 	Rgb hi;                     // accents and the playing column move toward it
@@ -56,4 +56,4 @@ inline Colors colors(int index) {
 	        kRowColors[index]};
 }
 
-}  // namespace calque
+}  // namespace comte

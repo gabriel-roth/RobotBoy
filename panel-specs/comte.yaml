@@ -1,17 +1,17 @@
-# Calque panel spec (vcv-panel-gen) — generates res/Calque.svg. Regenerate with
+# Comte panel spec (vcv-panel-gen) — generates res/Comte.svg. Regenerate with
 # (see panel-specs/README.md for setup):
-#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/calque.yaml --out res/Calque.svg
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/comte.yaml --out res/Comte.svg
 #
 # 24 HP (121.92 mm): the screen and, right of it, a FREEZE plate with a button and a jack for
-# each of the screen's seven rows. Keep every position in sync with src/Calque.cpp.
+# each of the screen's seven rows. Keep every position in sync with src/Comte.cpp.
 #  - Screen: 1.5 from the left edge, w 94.6, y 17 to 123 (the house plate band).
 #  - FREEZE plate: 2.0 right of the screen to 1.5 from the right edge (98.1 to 120.42),
 #    #7f9fb3 @ 0.55 (Skylark transform). Button and jack centers 10.2 apart, centered in it.
 #  - Rows: the screen's own (header 9 % of its height, a foot of 2 % of its width, seven equal
 #    rows), 13.510 apart from 33.295.
 #  - Title size 9.5, centered, normal letter spacing: the same as Descartes (not spread and flush left like the birds).
-slug: Calque
-name: CALQUE
+slug: Comte
+name: COMTE
 hp: 24
 theme:
   title_color: "#e8e8e8"
