@@ -125,3 +125,12 @@ python fills_render.py $D             # $D/report-fills/index.html
 - The groove's map position says almost nothing about which shape comes (2.62 to 2.61).
 - Shapes are averages of 69 or more fills from 47 or more songs each, never a corpus pattern.
 - Sixteenths only: 10% of the fills have 32nds.
+
+### Machine-style fills
+
+```
+python fills_machine.py $D            # $D/report-fills-machine/index.html
+```
+
+The learned shapes sound like a live drummer (user, 2026-12-15), as the corpora are. `fills_machine.py` uses no corpus: eight rules that edit the pattern already playing (repeat, rush, ratchet, kick out, roll, threes, swap, cut).
+Checked and not used: the breaks in Bardet's drum machine pattern books (github.com/gvellut/dmp_midi) are tom and snare runs in the same live style; WaivOps' JSON lists each loop's sounds but no onsets.
