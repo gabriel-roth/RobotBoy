@@ -96,11 +96,12 @@ struct StepOutput {
 uint8_t effectiveFill(uint8_t fill, uint8_t floor, uint8_t ratio);
 // Percussion amount 0..255: full at Ratio max, less room over busy fills.
 uint8_t percAmount(uint8_t ratio, const uint8_t fill[3]);
-// An output's amount at `scale` percent: min(255, amount * scale / 100).
-uint8_t scaledAmount(uint8_t amount, int scale);
-// Threshold for percussion slot 0..3 at skeleton fill and amount, blended
-// over the four drum-map nodes around x, y like the levels.
-int percThreshold(int slot, uint8_t fill, uint8_t amount, uint8_t x, uint8_t y);
+// An output's amount at `scale` percent (0-200): amount * scale / 100, no
+// clamp, so 0..510 (the threshold table's amount axis).
+int scaledAmount(uint8_t amount, int scale);
+// Threshold for percussion slot 0..3 at skeleton fill and amount (0..510),
+// blended over the four drum-map nodes around x, y like the levels.
+int percThreshold(int slot, uint8_t fill, int amount, uint8_t x, uint8_t y);
 
 // A const picture of the 32-step bar: StepOutput's trigger and accent bits for
 // every step, as the engine would play it with the settings given and the

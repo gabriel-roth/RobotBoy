@@ -62,12 +62,12 @@ uint8_t readDrumMap(uint8_t step, uint8_t part, uint8_t x, uint8_t y) {
 	return u8Mix(u8Mix(aMap[offset], bMap[offset], fx), u8Mix(cMap[offset], dMap[offset], fx), fy);
 }
 
-// engine.py interp_index: v 0..255 over `points` evenly spaced points ->
+// engine.py interp_index: v 0..vmax over `points` evenly spaced points ->
 // index and weight 0..256.
-inline void interpIndex(int v, int points, int& i, int& w) {
+inline void interpIndex(int v, int points, int vmax, int& i, int& w) {
 	int num = v * (points - 1);
-	i = num / 255;
-	w = (num % 255) * 256 / 255;
+	i = num / vmax;
+	w = (num % vmax) * 256 / vmax;
 	if (i >= points - 1) {
 		i = points - 2;
 		w = 256;
@@ -78,11 +78,12 @@ inline int lerp256(int p, int q, int w) {
 	return (p * (256 - w) + q * w) >> 8;
 }
 
-// One node's threshold, bilinear over skeleton fill and amount.
-uint8_t nodeThreshold(int node, int slot, uint8_t fill, uint8_t amount) {
+// One node's threshold, bilinear over skeleton fill (0..255) and amount
+// (0..510).
+uint8_t nodeThreshold(int node, int slot, uint8_t fill, int amount) {
 	int fi, fw, ai, aw;
-	interpIndex(fill, kThresholdFills, fi, fw);
-	interpIndex(amount, kThresholdAmounts, ai, aw);
+	interpIndex(fill, kThresholdFills, 255, fi, fw);
+	interpIndex(amount, kThresholdAmounts, kThresholdAmountMax, ai, aw);
 	const uint8_t(*t)[kThresholdAmounts] = kPercThreshold[node][slot];
 	int lo = lerp256(t[fi][ai], t[fi][ai + 1], aw);
 	int hi = lerp256(t[fi + 1][ai], t[fi + 1][ai + 1], aw);
@@ -131,12 +132,15 @@ Tuning withInterplay(const Tuning& t, int percent) {
 	return out;
 }
 
-uint8_t scaledAmount(uint8_t amount, int scale) {
-	int a = amount * scale / 100;
-	return a > 255 ? 255 : uint8_t(a);
+int scaledAmount(uint8_t amount, int scale) {
+	if (scale < 0)
+		scale = 0;
+	if (scale > 200)
+		scale = 200;
+	return amount * scale / 100;
 }
 
-int percThreshold(int slot, uint8_t fill, uint8_t amount, uint8_t x, uint8_t y) {
+int percThreshold(int slot, uint8_t fill, int amount, uint8_t x, uint8_t y) {
 	uint8_t i = x >> 6;
 	uint8_t j = y >> 6;
 	uint8_t fx = x << 2;
@@ -207,7 +211,7 @@ void evalPercussion(uint8_t step, const Settings& s, const Tuning& tu, const int
 	// penalty of every earlier output that fired, and its K/S/H penalties.
 	for (int slot = 0; slot < kNumPercOutputs; slot++) {
 		// An output scaled to amount 0 is silent, like the whole layer at 0
-		uint8_t a = scaledAmount(amount, tu.densityScale[slot]);
+		int a = scaledAmount(amount, tu.densityScale[slot]);
 		if (a == 0)
 			continue;
 		int penalty = 0;

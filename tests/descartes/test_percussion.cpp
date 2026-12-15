@@ -3,6 +3,8 @@
 // rules hold (no percussion at Ratio 0, on odd steps, or in Euclidean mode).
 #include "descartes/DescartesEngine.hpp"
 #include "golden_vectors.hpp"
+#include "golden_vectors_ceiling255.hpp"
+#include <algorithm>
 #include <cstdio>
 #include <random>
 
@@ -268,7 +270,8 @@ static void tuning() {
 	// Formula identities at the defaults
 	for (int a = 0; a < 256; a++)
 		check(scaledAmount(a, 100) == a, "scaledAmount(a, 100) == a", a);
-	check(scaledAmount(200, 200) == 255, "scaledAmount clamps");
+	check(scaledAmount(200, 200) == 400, "scaledAmount past 255");
+	check(scaledAmount(255, 200) == 510, "scaledAmount reaches 510");
 	std::mt19937 rng(81);
 	std::uniform_int_distribution<int> byte(0, 255);
 	for (int n = 0; n < 20000; n++) {
@@ -329,6 +332,41 @@ static void interplay() {
 	check(totalDiffs(withInterplay(Tuning(), 0)) > 0, "interplay 0 changes output");
 }
 
+// The amount axis now reaches 510. Where no output's scaled amount passed 255
+// the old (clamped) vectors still hold: K/S/H, accents, HAND HI, HAND LO and
+// BELL (scales 100, 100, 70) always; SHAKER (130 %) only in cases whose
+// amount stayed at or below 255 * 100 / 130.
+static void ceiling255() {
+	check(golden255::kNumCases == golden::kNumCases, "ceiling255 case count");
+	const Tuning def;
+	int same = 0, shakerCases = 0, shakerChanged = 0;
+	for (int n = 0; n < golden::kNumCases; n++) {
+		const golden::Case& c = golden::kCases[n];
+		const golden255::Case& o = golden255::kCases[n];
+		check(c.x == o.x && c.y == o.y && c.ratio == o.ratio && c.nTicks == o.nTicks, "ceiling255 same settings", n);
+		int maxScaled = 0;
+		for (uint8_t r : {c.ratio, c.ratio2}) {
+			int a = percAmount(r, c.fill);
+			for (int slot = 0; slot < kNumPercOutputs; slot++)
+				maxScaled = std::max(maxScaled, scaledAmount(a, def.densityScale[slot]));
+		}
+		bool shakerSafe = maxScaled <= 255;
+		shakerCases += shakerSafe;
+		bool changed = false;
+		for (int t = 0; t < c.nTicks; t++) {
+			uint8_t mask = shakerSafe ? 0x7F : 0x3F;
+			check((c.triggers[t] & mask) == (o.triggers[t] & mask), "ceiling255 triggers", n, t);
+			check(c.accents[t] == o.accents[t] && c.evaluated[t] == o.evaluated[t], "ceiling255 accents", n, t);
+			changed |= (c.triggers[t] ^ o.triggers[t]) != 0;
+		}
+		same += !changed;
+		shakerChanged += changed;
+	}
+	check(shakerCases > 100, "ceiling255: enough cases under the old ceiling", shakerCases);
+	std::printf("ceiling255: %d cases under 255 (all outputs identical), %d identical overall, %d with SHAKER changed\n",
+	            shakerCases, same, shakerChanged);
+}
+
 int main() {
 	goldenCases();
 	ratioMidBar();
@@ -339,6 +377,7 @@ int main() {
 	tuning();
 	interplay();
 	densityKnob();
+	ceiling255();
 	if (failures) {
 		std::printf("test_percussion: %d failures\n", failures);
 		return 1;

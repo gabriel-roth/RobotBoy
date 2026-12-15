@@ -31,8 +31,9 @@ class PercConfig:
         self.pair = np.array(pair, int).reshape(self.n, self.n)
         self.ksh = np.array(ksh, int).reshape(self.n, 3)
         # Per slot, percent of the percussion amount it plays at (C++
-        # Tuning::densityScale): amount_s = min(255, amount * scale // 100);
-        # a slot at amount 0 is silent.
+        # Tuning::densityScale): amount_s = amount * scale // 100, up to 510
+        # at 200 % (the threshold table's amount axis runs to 510); a slot at
+        # amount 0 is silent.
         self.density = tuple([100] * self.n if density is None else density)
         # Percent of the Chaos jitter spread (Tuning::jitterScale):
         # spread = (chaos >> 2) * jitter // 100; the draws are unchanged.
@@ -114,10 +115,10 @@ def perc_amount(ratio, densities):
     return ratio * room * room // 65025
 
 
-def interp_index(v, points):
-    """0..255 -> (index, weight 0..256) over `points` evenly spaced points."""
+def interp_index(v, points, vmax=255):
+    """0..vmax -> (index, weight 0..256) over `points` evenly spaced points."""
     num = v * (points - 1)
-    i, w = num // 255, (num % 255) * 256 // 255
+    i, w = num // vmax, (num % vmax) * 256 // vmax
     if i >= points - 1:
         i, w = points - 2, 256
     return i, w
@@ -130,7 +131,9 @@ def lerp256(p, q, w):
 def node_threshold(table, node, slot, fill, amount):
     """One node's threshold, bilinear over skeleton fill and amount."""
     fi, fw = interp_index(fill, table.shape[2])
-    ai, aw = interp_index(amount, table.shape[3])
+    # Amount axis: points 255 / 16 apart, so 17 points cover 0..255 and 33
+    # cover 0..510 (calibrate.AMOUNT_MAX); both index identically below 255.
+    ai, aw = interp_index(amount, table.shape[3], 255 * (table.shape[3] - 1) // 16)
     t = table[node, slot].astype(int)
     lo = lerp256(t[fi, ai], t[fi, ai + 1], aw)
     hi = lerp256(t[fi + 1, ai], t[fi + 1, ai + 1], aw)
@@ -205,7 +208,7 @@ class Engine:
             six = step >> 1
             fill = sum(eff) // 3
             for s in range(cfg.n):
-                amount_s = min(255, amount * cfg.density[s] // 100)
+                amount_s = amount * cfg.density[s] // 100
                 if amount_s == 0:
                     trig[3 + s] = 0
                     continue

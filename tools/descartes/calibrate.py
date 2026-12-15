@@ -5,7 +5,14 @@ region's levels sit differently, so the threshold depends on the map node,
 the K/S/H effective fill and the amount. For each node (averaged over a 3 x 3
 patch of positions around it), each of FILL_POINTS skeleton fills (all
 three parts at that effective fill) and AMOUNT_POINTS amounts, find the
-per-slot thresholds that give amount / 255 * MAX_HITS hits per bar. Slots
+per-slot thresholds that give amount / 255 * MAX_HITS hits per bar.
+The amount axis runs to AMOUNT_MAX = 510, not 255: a density scale above
+100 % pushes an output's amount past 255 (up to 510 at 200 %), and those
+points are calibrated by the same rule (up to 2 x MAX_HITS). Point n sits at
+amount n * 255 / 16, so the first 17 are the old 0..255 axis, unchanged.
+A target no threshold reaches gets threshold 0, the table's floor: every
+context whose (penalised, jittered) level is above 0 fires, so contexts the
+model never saw still stay silent. Slots
 interact through the collision penalties, so they are solved together.
 `config` (engine.PercConfig) gives the slots, targets and penalties; the
 default is the shipped three-slot model.
@@ -17,7 +24,8 @@ import engine
 import gridsmap
 
 POS = [(x, y) for x in np.linspace(0, 255, 17).astype(int) for y in np.linspace(0, 255, 17).astype(int)]
-AMOUNT_POINTS = 17
+AMOUNT_POINTS = 33        # 0..AMOUNT_MAX, 255 / 16 apart
+AMOUNT_MAX = 510
 FILL_POINTS = 9
 
 
@@ -87,7 +95,9 @@ def calibrate(tables, config=engine.THREE):
         ksh = skeleton(positions, (fill,) * 3, 0)
         out[:, :, f, 0] = 255
         for n in range(1, AMOUNT_POINTS):
-            target = np.array(config.max_hits) * n / (AMOUNT_POINTS - 1)
+            # amount n * 255 / 16, so amount / 255 = n / 16 (the old axis's
+            # n / (17 - 1), same arithmetic, so its points come out unchanged)
+            target = np.array(config.max_hits) * n / 16
             lo, hi = np.zeros((25, config.n)), np.full((25, config.n), 255.0)
             for _ in range(10):
                 mid = (lo + hi) / 2

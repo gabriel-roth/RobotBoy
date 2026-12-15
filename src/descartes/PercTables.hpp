@@ -10,7 +10,10 @@ constexpr int kNumRegions = 25;      // drum-map nodes, i * 5 + j
 constexpr int kNumPercParts = 4;     // HAND HI, HAND LO, BELL, SHAKER
 constexpr int kPercContexts = 128;   // ksh + 8 * sixteenth
 constexpr int kThresholdFills = 9;
-constexpr int kThresholdAmounts = 17;
+// Amount axis 0..kThresholdAmountMax, points 255 / 16 apart: past 255 for
+// density scales over 100 % (510 at 200 %)
+constexpr int kThresholdAmounts = 33;
+constexpr int kThresholdAmountMax = 510;
 
 extern const uint8_t kPercTable[kNumRegions][kNumPercParts][kPercContexts];
 extern const uint8_t kPercThreshold[kNumRegions][kNumPercParts][kThresholdFills][kThresholdAmounts];
