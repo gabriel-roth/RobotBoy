@@ -2,17 +2,19 @@
 # (see panel-specs/README.md for setup):
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/descartes.yaml --out res/Descartes.svg
 #
-# Scratch panel: black and white, 12 HP, a plain 4 x 7 grid with text labels
-# under each control. The real panel design comes later. Keep every position
+# Scratch panel: black and white, 15 HP, a plain grid of 4 columns x 7 rows
+# with text labels under each control, plus a fifth column with the three
+# percussion density knobs beside the Ratio column. The real panel design comes later. Keep every position
 # in sync with src/Descartes.cpp.
-#  - Columns as Tune's: 8.745 / 23.235 / 37.725 / 52.215.
+#  - Columns as Tune's: 8.745 / 23.235 / 37.725 / 52.215, and a fifth at the
+#    same pitch, 66.705 (right margin 76.2 - 66.705 = 9.5).
 #  - Rows 15.5 mm apart from 21 to 114; labels (2.0) 7.5 below each control.
 #  - Each output's light sits up and right of its jack (+5.2, -4.2).
 #  - The four percussion outputs share one row; RESET sits beside K/S/H.
 #  - MODE (CKSS) is down = MAP (value 0), up = EUCLID.
 slug: Descartes
 name: DESCARTES
-hp: 12
+hp: 15
 
 theme:
   background: "#000000"
@@ -25,10 +27,10 @@ title:
 
 grids:
   main:
-    cols: [8.745, 23.235, 37.725, 52.215]
+    cols: [8.745, 23.235, 37.725, 52.215, 66.705]
     rows: {from: 21, to: 114, count: 7, names: [knobs, fills, cv, fillcv, perc, outs, accs]}
   labels:
-    cols: [8.745, 23.235, 37.725, 52.215]
+    cols: [8.745, 23.235, 37.725, 52.215, 66.705]
     rows: {from: 28.5, to: 121.5, count: 7, names: [knobs, fills, cv, fillcv, perc, outs, accs]}
   lights:
     cols: [13.945, 28.435, 42.925, 57.415]
@@ -39,6 +41,14 @@ elements:
     place: [{name: X_PARAM}, {name: Y_PARAM}, {name: CHAOS_PARAM}, {name: RATIO_PARAM}]
   - row: {grid: labels, at: knobs, size: 2.0}
     place: [X, Y, CHAOS, RATIO]
+
+  # Percussion densities (no CV), column 5, rows 1-3
+  - {name: HAND_DENSITY_PARAM, grid: main, col: 5, row: knobs}
+  - {text: HAND DENS, grid: labels, col: 5, row: knobs, size: 2.0}
+  - {name: BELL_DENSITY_PARAM, grid: main, col: 5, row: fills}
+  - {text: BELL DENS, grid: labels, col: 5, row: fills, size: 2.0}
+  - {name: SHAKER_DENSITY_PARAM, grid: main, col: 5, row: cv}
+  - {text: SHK DENS, grid: labels, col: 5, row: cv, size: 2.0}
 
   - row: {grid: main, at: fills}
     place: [{name: FILL_K_PARAM}, {name: FILL_S_PARAM}, {name: FILL_H_PARAM}, {name: MODE_PARAM, widget: CKSS}]

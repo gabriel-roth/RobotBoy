@@ -23,17 +23,25 @@ class PercConfig:
     All integers, so the C++ can match it exactly.
     """
 
-    def __init__(self, name, slots, max_hits, pair, ksh):
+    def __init__(self, name, slots, max_hits, pair, ksh, density=None, jitter=100):
         self.name = name
         self.slots = list(slots)
         self.n = len(self.slots)
         self.max_hits = tuple(max_hits)
         self.pair = np.array(pair, int).reshape(self.n, self.n)
         self.ksh = np.array(ksh, int).reshape(self.n, 3)
+        # Per slot, percent of the percussion amount it plays at (C++
+        # Tuning::densityScale): amount_s = min(255, amount * scale // 100);
+        # a slot at amount 0 is silent.
+        self.density = tuple([100] * self.n if density is None else density)
+        # Percent of the Chaos jitter spread (Tuning::jitterScale):
+        # spread = (chaos >> 2) * jitter // 100; the draws are unchanged.
+        self.jitter = int(jitter)
 
     def with_penalties(self, pair=None, ksh=None):
         return PercConfig(self.name, self.slots, self.max_hits,
-                          self.pair if pair is None else pair, self.ksh if ksh is None else ksh)
+                          self.pair if pair is None else pair, self.ksh if ksh is None else ksh,
+                          self.density, self.jitter)
 
     def describe(self):
         pairs = ', '.join('%s>%s %d' % (self.slots[j], self.slots[s], self.pair[j, s])
@@ -64,7 +72,12 @@ KSH_4 = [[0, 0, 0],          # row s: penalty when K, S, H fired on the step
          [0, 0, 0],
          [0, 0, 0],
          [0, 79, 48]]        # SHAKER vs snare, vs hat
-FOUR = PercConfig('4out', ['HAND HI', 'HAND LO', 'BELL', 'SHAKER'], MAX_HITS_4, PAIR_4, KSH_4)
+# Defaults of the module's density knobs at noon (HAND for both HAND outputs)
+# and of the Chaos jitter scale, chosen by ear 2026-12-14.
+DENSITY_4 = (100, 100, 70, 130)
+JITTER_4 = 133
+FOUR = PercConfig('4out', ['HAND HI', 'HAND LO', 'BELL', 'SHAKER'], MAX_HITS_4, PAIR_4, KSH_4,
+                  DENSITY_4, JITTER_4)
 
 CONFIGS = {'3out': THREE, '4out': FOUR}
 
@@ -165,7 +178,7 @@ class Engine:
             randomness = chaos >> 2
             for i in range(3):
                 self.perturb[i] = (self.rng.byte() * randomness) >> 8
-            spread = chaos >> 2
+            spread = (chaos >> 2) * self.config.jitter // 100
             for s in range(self.config.n):
                 for k in range(16):
                     self.jitter[s, k] = ((self.perc_rng.byte() * spread) >> 8) - (spread >> 1)
@@ -192,6 +205,10 @@ class Engine:
             six = step >> 1
             fill = sum(eff) // 3
             for s in range(cfg.n):
+                amount_s = min(255, amount * cfg.density[s] // 100)
+                if amount_s == 0:
+                    trig[3 + s] = 0
+                    continue
                 ctx = ksh + 8 * six
                 penalty = 0
                 for j in range(s):
@@ -201,7 +218,7 @@ class Engine:
                     if trig[p]:
                         penalty += int(cfg.ksh[s, p])
                 level = self.perc_level(s, ctx, x, y) + int(self.jitter[s, six]) - penalty
-                thr = perc_threshold(self.thresholds, s, fill, amount, x, y)
+                thr = perc_threshold(self.thresholds, s, fill, amount_s, x, y)
                 trig[3 + s] = 1 if level > thr else 0
         return trig, acc
 

@@ -28,10 +28,6 @@ struct DescartesTuning : Module {
 		SHAKER_VS_K_PARAM,
 		SHAKER_VS_S_PARAM,
 		SHAKER_VS_H_PARAM,
-		// One density for both HAND outputs
-		DENSITY_HAND_PARAM,
-		DENSITY_BELL_PARAM,
-		DENSITY_SHAKER_PARAM,
 		FLOOR_K_PARAM,
 		FLOOR_S_PARAM,
 		FLOOR_H_PARAM,

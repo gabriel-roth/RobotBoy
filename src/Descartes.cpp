@@ -21,6 +21,9 @@ struct Descartes : Module, CalqueSource {
 		FILL_S_PARAM,
 		FILL_H_PARAM,
 		RATIO_PARAM,
+		HAND_DENSITY_PARAM,
+		BELL_DENSITY_PARAM,
+		SHAKER_DENSITY_PARAM,
 		MODE_PARAM,
 		PARAMS_LEN
 	};
@@ -98,7 +101,10 @@ struct Descartes : Module, CalqueSource {
 		configParam(FILL_K_PARAM, 0.f, 1.f, 0.5f, "Fill K", "%", 0.f, 100.f);
 		configParam(FILL_S_PARAM, 0.f, 1.f, 0.5f, "Fill S", "%", 0.f, 100.f);
 		configParam(FILL_H_PARAM, 0.f, 1.f, 0.5f, "Fill H", "%", 0.f, 100.f);
-		configParam(RATIO_PARAM, 0.f, 1.f, 0.f, "Ratio", "%", 0.f, 100.f);
+		configParam(RATIO_PARAM, 0.f, 1.f, 0.5f, "Ratio", "%", 0.f, 100.f);
+		configParam(HAND_DENSITY_PARAM, 0.f, 1.f, 0.5f, "Hand density", "%", 0.f, 100.f);
+		configParam(BELL_DENSITY_PARAM, 0.f, 1.f, 0.5f, "Bell density", "%", 0.f, 100.f);
+		configParam(SHAKER_DENSITY_PARAM, 0.f, 1.f, 0.5f, "Shaker density", "%", 0.f, 100.f);
 		configSwitch(MODE_PARAM, 0.f, 1.f, 0.f, "Mode", {"Map", "Euclidean"});
 
 		configInput(X_INPUT, "Map X CV");
@@ -171,8 +177,10 @@ struct Descartes : Module, CalqueSource {
 	}
 
 	// Is a Descartes Tuning on either side, and not bypassed? Its knobs set
-	// the engine's Tuning; with none, the defaults. Read here, every
-	// kExpanderDivision samples, with no pointer kept between checks.
+	// the engine's Tuning; with none, the defaults. The density knobs here
+	// set the per-output density scales (noon = the default scale). Read
+	// here, every kExpanderDivision samples, with no pointer kept between
+	// checks.
 	void checkTuning() {
 		DescartesTuning* t = dynamic_cast<DescartesTuning*>(rightExpander.module);
 		if (!t || t->isBypassed())
@@ -182,6 +190,14 @@ struct Descartes : Module, CalqueSource {
 		descartes::Tuning tuning;
 		if (t)
 			t->readTuning(tuning);
+		using namespace descartes;
+		const Tuning def;
+		uint8_t hand = densityScaleFromKnob(params[HAND_DENSITY_PARAM].getValue(), def.densityScale[kHandHi]);
+		tuning.densityScale[kHandHi] = hand;
+		tuning.densityScale[kHandLo] = hand;
+		tuning.densityScale[kBell] = densityScaleFromKnob(params[BELL_DENSITY_PARAM].getValue(), def.densityScale[kBell]);
+		tuning.densityScale[kShaker] =
+			densityScaleFromKnob(params[SHAKER_DENSITY_PARAM].getValue(), def.densityScale[kShaker]);
 		transport.engine().setTuning(tuning);
 	}
 
@@ -266,11 +282,15 @@ struct DescartesWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
 		// Positions from panel-specs/descartes.yaml: columns 8.745 / 23.235 /
-		// 37.725 / 52.215, rows 21 to 114 every 15.5, lights at +5.2, -4.2.
+		// 37.725 / 52.215 / 66.705, rows 21 to 114 every 15.5, lights at +5.2,
+		// -4.2.
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(8.745, 21.0)), module, Descartes::X_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(23.235, 21.0)), module, Descartes::Y_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(37.725, 21.0)), module, Descartes::CHAOS_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(52.215, 21.0)), module, Descartes::RATIO_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(66.705, 21.0)), module, Descartes::HAND_DENSITY_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(66.705, 36.5)), module, Descartes::BELL_DENSITY_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(66.705, 52.0)), module, Descartes::SHAKER_DENSITY_PARAM));
 
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(8.745, 36.5)), module, Descartes::FILL_K_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(23.235, 36.5)), module, Descartes::FILL_S_PARAM));

@@ -280,6 +280,25 @@ static void tuning() {
 	}
 }
 
+// The module's density knobs: 0, noon and full CW hit 0, the default, 200
+static void densityKnob() {
+	for (int def : {70, 100, 130}) {
+		check(densityScaleFromKnob(0.f, def) == 0, "density knob 0", def);
+		check(densityScaleFromKnob(0.5f, def) == def, "density knob noon", def);
+		check(densityScaleFromKnob(1.f, def) == 200, "density knob full", def);
+		int prev = -1;
+		for (int k = 0; k <= 1000; k++) {
+			int v = densityScaleFromKnob(k / 1000.f, def);
+			check(v >= prev, "density knob monotone", def, k);
+			prev = v;
+		}
+	}
+	const Tuning t;
+	check(t.densityScale[0] == 100 && t.densityScale[1] == 100 && t.densityScale[2] == 70 && t.densityScale[3] == 130,
+	      "default density scales");
+	check(t.jitterScale == 133, "default jitter scale");
+}
+
 // INTERPLAY scales every pair penalty, clamps at 255, leaves the rest alone
 static void interplay() {
 	Tuning t;
@@ -303,7 +322,7 @@ static void interplay() {
 	check(half.pair[1][2] == 3, "interplay 6 / 2", half.pair[1][2]);
 	for (const Tuning* u : {&zero, &dbl, &half}) {
 		check(u->ksh[3][1] == 90 && u->ksh[3][2] == 48, "interplay leaves K/S/H penalties");
-		check(u->densityScale[2] == 150 && u->jitterScale == 100, "interplay leaves the rest");
+		check(u->densityScale[2] == 150 && u->jitterScale == 133, "interplay leaves the rest");
 	}
 	// Interplay 100 on the defaults plays the golden vectors
 	check(totalDiffs(withInterplay(Tuning(), 100)) == 0, "interplay 100 matches golden");
@@ -319,6 +338,7 @@ int main() {
 	amountEndpoints();
 	tuning();
 	interplay();
+	densityKnob();
 	if (failures) {
 		std::printf("test_percussion: %d failures\n", failures);
 		return 1;

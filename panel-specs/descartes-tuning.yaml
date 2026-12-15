@@ -11,8 +11,8 @@
 #    margins are (96.52 - 75.45) / 2 = 10.535 each side.
 #  - Rows from 21 to 114, 23.25 mm apart; labels (2.0) 7.5 below each control.
 #  - Left block: percussion vs K/S/H, rows HI, LO, BELL, SHK; columns K, S, H.
-#  - Right block: pair penalties (two rows), densities, K/S/H floors, then
-#    JITTER, INTERPLAY, EXPORT.
+#  - Right block: pair penalties (two rows), K/S/H floors, then JITTER,
+#    INTERPLAY, EXPORT. The density scales are knobs on Descartes itself.
 slug: DescartesTuning
 name: DESCARTES TUNING
 hp: 19
@@ -36,10 +36,10 @@ grids:
     rows: {from: 28.5, to: 121.5, count: 5, names: [r1, r2, r3, r4, r5]}
   right:
     cols: [57.005, 71.495, 85.985]
-    rows: {from: 21, to: 114, count: 5, names: [pairs1, pairs2, density, floor, misc]}
+    rows: {from: 21, to: 90.75, count: 4, names: [pairs1, pairs2, floor, misc]}
   right_labels:
     cols: [57.005, 71.495, 85.985]
-    rows: {from: 28.5, to: 121.5, count: 5, names: [pairs1, pairs2, density, floor, misc]}
+    rows: {from: 28.5, to: 98.25, count: 4, names: [pairs1, pairs2, floor, misc]}
 
 elements:
   # Percussion vs K/S/H
@@ -60,7 +60,7 @@ elements:
   - row: {grid: ksh_labels, at: r4, size: 2.0}
     place: [SHK vs K, SHK vs S, SHK vs H]
 
-  # Pair penalties, densities, floors, the rest
+  # Pair penalties, floors, the rest
   - row: {grid: right, at: pairs1}
     place: [{name: PAIR_HI_LO_PARAM}, {name: PAIR_HI_BELL_PARAM}, {name: PAIR_HI_SHAKER_PARAM}]
   - row: {grid: right_labels, at: pairs1, size: 2.0}
@@ -69,10 +69,6 @@ elements:
     place: [{name: PAIR_LO_BELL_PARAM}, {name: PAIR_LO_SHAKER_PARAM}, {name: PAIR_BELL_SHAKER_PARAM}]
   - row: {grid: right_labels, at: pairs2, size: 2.0}
     place: [LO>BELL, LO>SHK, BELL>SHK]
-  - row: {grid: right, at: density}
-    place: [{name: DENSITY_HAND_PARAM}, {name: DENSITY_BELL_PARAM}, {name: DENSITY_SHAKER_PARAM}]
-  - row: {grid: right_labels, at: density, size: 2.0}
-    place: [DENS HAND, DENS BELL, DENS SHK]
   - row: {grid: right, at: floor}
     place: [{name: FLOOR_K_PARAM}, {name: FLOOR_S_PARAM}, {name: FLOOR_H_PARAM}]
   - row: {grid: right_labels, at: floor, size: 2.0}

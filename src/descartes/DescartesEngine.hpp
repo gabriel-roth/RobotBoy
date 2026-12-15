@@ -55,14 +55,26 @@ struct Tuning {
 		{0, 79, 48},
 	};
 	// Per output, percent of the percussion amount it plays at (0-200; 100 =
-	// as trained).
-	uint8_t densityScale[kNumPercOutputs] = {100, 100, 100, 100};
+	// as trained). The defaults are the module's density knobs at noon
+	// (engine.py DENSITY_4).
+	uint8_t densityScale[kNumPercOutputs] = {100, 100, 70, 130};
 	// K/S/H fill at Ratio max for a fully dense part: Ratio thins each part
 	// proportionally toward fill * floor / 255 (engine.py SPARSE_FLOOR).
 	uint8_t sparseFloor[3] = {77, 64, 64};
-	// Percent of the Chaos jitter spread, 0-200 (100 = as trained).
-	uint8_t jitterScale = 100;
+	// Percent of the Chaos jitter spread, 0-200 (engine.py JITTER_4).
+	uint8_t jitterScale = 133;
 };
+
+// A density knob (0-1) as a density scale, piecewise linear: 0 -> 0 %,
+// noon -> `atNoon` %, full CW -> 200 %. Rounded to the nearest percent.
+inline uint8_t densityScaleFromKnob(float knob, int atNoon) {
+	if (knob <= 0.f)
+		return 0;
+	if (knob >= 1.f)
+		return 200;
+	float v = knob <= 0.5f ? atNoon * knob * 2.f : atNoon + (200 - atNoon) * (knob - 0.5f) * 2.f;
+	return uint8_t(v + 0.5f);
+}
 
 // The tuning expander's INTERPLAY: `t` with every pair penalty times
 // percent / 100 (integer math), clamped to 0-255. 100 returns `t` unchanged.
