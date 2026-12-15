@@ -249,18 +249,15 @@ struct CalqueDisplay : widget::Widget {
 			nvgFillPaint(vg, nvgBoxGradient(vg, x, y, cw, ch, radius, g, rgb(c, alpha), rgb(c, 0.f)));
 			nvgFill(vg);
 		};
-		// Keep played steps: before the cursor, what played (an unevaluated
-		// step played nothing); from the cursor on, the preview
+		// Keep played steps (descartes::keptStep): up to the cursor, what
+		// played; after it, the preview
 		const bool keep = module && module->keepPlayed.load() && playing;
 		for (int pass = 0; pass < 2; pass++) {
 			for (int step = 0; step < kSteps; step++) {
 				const bool now = playing && step == snap.playStep;
 				uint8_t trig = snap.preview.triggers[step], acc = snap.preview.accents[step];
-				if (keep && step < snap.playStep) {
-					const bool was = snap.playedMask & (uint32_t(1) << step);
-					trig = was ? snap.played.triggers[step] : 0;
-					acc = was ? snap.played.accents[step] : 0;
-				}
+				if (keep)
+					descartes::keptStep(snap.preview, snap.played, snap.playedMask, snap.playStep, step, trig, acc);
 				if ((pass == 1) != now)
 					continue;
 				const float x = xOf(step) + insetX;

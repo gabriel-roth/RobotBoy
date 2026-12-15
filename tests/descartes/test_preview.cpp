@@ -169,6 +169,40 @@ static void testPlayed() {
 	Preview p;
 	e.preview(a, p);
 	check(e.playedMask() == m && m == 0x5u, "preview leaves the record", int(m));
+
+	// What Calque shows (keptStep): the cursor's step and those before it that
+	// played show what played, even with the preview now different
+	Engine k;
+	for (int t = 0; t < 16; t++)
+		k.tick(a, 6);
+	StepOutput got[32] = {};
+	for (int t = 0; t < 6; t++)
+		got[2 * t] = k.tick(a, 6);         // steps 0..10; cursor on 10
+	Preview now;
+	k.preview(b, now);
+	const int cursor = k.lastStep();
+	check(cursor == 10, "cursor", cursor);
+	for (int s = 0; s < 32; s++) {
+		uint8_t tr, ac;
+		keptStep(now, k.played(), k.playedMask(), cursor, s, tr, ac);
+		if (s <= cursor && !(s & 1)) {
+			check(tr == got[s].triggers && ac == got[s].accents, "kept: played steps show what played", s);
+		} else if (s < cursor) {
+			check(tr == 0 && ac == 0, "kept: an unplayed step before the cursor is empty", s);
+		} else {
+			check(tr == now.triggers[s] && ac == now.accents[s], "kept: after the cursor, the preview", s);
+		}
+	}
+	// The cursor's step not yet played (right after reset: no cursor; or a
+	// cursor whose bit is clear) falls back to the preview
+	uint8_t tr, ac;
+	keptStep(now, k.played(), 0u, 4, 4, tr, ac);
+	check(tr == now.triggers[4] && ac == now.accents[4], "kept: unplayed cursor step shows the preview");
+	k.reset();
+	for (int s = 0; s < 32; s++) {
+		keptStep(now, k.played(), k.playedMask(), k.lastStep(), s, tr, ac);
+		check(tr == now.triggers[s] && ac == now.accents[s], "kept: after reset, all preview", s);
+	}
 }
 
 int main() {

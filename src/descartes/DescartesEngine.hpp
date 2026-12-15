@@ -142,6 +142,26 @@ struct FrozenState {
 	int8_t jitter[kNumPercOutputs][16] = {};
 };
 
+// Calque's "Keep played steps": the bits to show for `step`. Steps up to the
+// play cursor that have played (bit set in playedMask) show what played; a
+// step before the cursor that never played shows nothing; the rest, and the
+// cursor's step before it has played, show the preview.
+inline void keptStep(const Preview& preview, const Preview& played, uint32_t playedMask, int playStep, int step,
+                     uint8_t& triggers, uint8_t& accents) {
+	triggers = preview.triggers[step];
+	accents = preview.accents[step];
+	if (playStep < 0 || step > playStep)
+		return;
+	if (playedMask & (uint32_t(1) << step)) {
+		triggers = played.triggers[step];
+		accents = played.accents[step];
+	}
+	else if (step < playStep) {
+		triggers = 0;
+		accents = 0;
+	}
+}
+
 // Clock resolution 0/1/2 (4, 8, 24 PPQN) -> ticks per clock (grids.cc
 // ticks_granularity).
 uint8_t ticksPerClock(int resolution);
@@ -175,17 +195,19 @@ public:
 	const Tuning& tuning() const { return tuning_; }
 
 	// FREEZE. Frozen, the engine plays from the state latched at freezing
-	// (FrozenState) whatever Settings tick() and preview() are given, and
-	// draws nothing at bar start, so every bar repeats; the clock, step and
-	// Euclidean counters run on. Unfrozen, it plays the live Settings and
-	// draws again from the next bar start.
+	// (FrozenState) whatever Settings tick() and preview() are given, so
+	// every bar repeats; the clock, step and Euclidean counters run on. The
+	// random generators keep drawing from the live Settings at each bar start
+	// (unused while frozen), so once unfrozen the engine is exactly one that
+	// never froze: live Settings at once, and that bar's live draws.
 	// The FREEZE button: frozen -> unfreeze (pending until the next bar start
 	// if wait-for-bar is on), pending -> cancel (stay frozen), live -> freeze
 	// at once with `live` latched.
 	void pressFreeze(const Settings& live);
 	void freeze(const Settings& live);
 	void unfreeze();
-	// Unfreezing waits for the next bar start (step 0, or reset)
+	// Unfreezing waits for the next bar start (step 0, or reset). Turned off
+	// while an unfreeze is pending, the next tick releases it.
 	void setWaitForBar(bool wait) { waitForBar_ = wait; }
 	bool frozen() const { return frozen_; }
 	bool unfreezePending() const { return frozen_ && unfreezePending_; }
@@ -198,6 +220,9 @@ public:
 	uint32_t playedMask() const { return playedMask_; }
 	// A frozen patch reloading: frozen with `f` latched, nothing pending
 	void restoreFrozen(const FrozenState& f);
+	// Changes whenever frozen() or frozenState() does (not for a pending
+	// unfreeze, which saves as frozen)
+	uint32_t freezeVersion() const { return freezeVersion_; }
 
 private:
 	void drawBarRandomness(const Settings& s);
@@ -220,6 +245,7 @@ private:
 	bool unfreezePending_ = false;
 	bool waitForBar_ = true;
 	FrozenState frozenState_;
+	uint32_t freezeVersion_ = 0;
 	Preview played_ = {};
 	uint32_t playedMask_ = 0;
 };

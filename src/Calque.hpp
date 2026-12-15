@@ -30,8 +30,9 @@ struct CalqueSource {
 
 struct Calque : Module {
 	Calque();
-	// "Keep played steps": steps before the play cursor show what Descartes
-	// output on them, the rest the preview. Saved with the patch.
+	// "Keep played steps": the play cursor's step and those before it show
+	// what Descartes output on them once played, the rest the preview
+	// (descartes::keptStep). Saved with the patch.
 	std::atomic<bool> keepPlayed{false};
 	json_t* dataToJson() override;
 	void dataFromJson(json_t* rootJ) override;

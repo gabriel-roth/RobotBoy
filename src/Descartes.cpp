@@ -12,7 +12,14 @@
 // While a Calque shows it, it also publishes a preview of the bar with the
 // knobs as they are now (CalqueSnapshot).
 
-struct Descartes : Module, CalqueSource {
+// FREEZE as dataToJson saves it, published by process() (toJson runs while
+// the audio thread steps)
+struct FreezeSave {
+	bool frozen = false;
+	descartes::FrozenState state;
+};
+
+struct Descartes : Module, CalqueSource, MenuUndoFilter {
 	enum ParamId {
 		X_PARAM,
 		Y_PARAM,
@@ -99,6 +106,8 @@ struct Descartes : Module, CalqueSource {
 	std::atomic<int> resolution{0};  // 0/1/2 = 4/8/24 PPQN
 	std::atomic<bool> gateMode{false};
 	std::atomic<bool> waitForBar{true};  // unfreeze at the next bar start
+	Published<FreezeSave> freezeSave;
+	uint32_t savedFreezeVersion = 0xFFFFFFFFu;  // the engine's, last published
 
 	Descartes() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -115,7 +124,9 @@ struct Descartes : Module, CalqueSource {
 		configParam(INTERPLAY_PARAM, 0.f, 1.f, 0.5f, "Interplay", "%", 0.f, 200.f);
 		configParam(JITTER_PARAM, 0.f, 1.f, 0.f, "Jitter", "%", 0.f, 100.f);
 		configSwitch(MODE_PARAM, 0.f, 1.f, 0.f, "Mode", {"Map", "Euclidean"});
-		configButton(FREEZE_PARAM, "Freeze");
+		configButton<LitButtonQuantity<>>(FREEZE_PARAM, "Freeze")->text = [this]() {
+			return std::string("Freeze: ") + litOnOff(this, FREEZE_LIGHT);
+		};
 
 		configInput(X_INPUT, "Map X CV");
 		configInput(Y_INPUT, "Map Y CV");
@@ -161,10 +172,33 @@ struct Descartes : Module, CalqueSource {
 		json_object_set_new(rootJ, "gateMode", json_boolean(gateMode.load()));
 		json_object_set_new(rootJ, "waitForBar", json_boolean(waitForBar.load()));
 		// A frozen patch reloads frozen (a pending unfreeze reloads frozen)
-		const descartes::Engine& e = transport.engine();
-		if (e.frozen())
-			json_object_set_new(rootJ, "frozen", frozenToJson(e.frozenState()));
+		FreezeSave f;
+		if (freezeSave.read(f) && f.frozen)
+			json_object_set_new(rootJ, "frozen", frozenToJson(f.state));
 		return rootJ;
+	}
+
+	// Menu undo snapshots leave FREEZE out: undoing a settings change never
+	// freezes or unfreezes
+	void filterMenuUndoJson(json_t* moduleJ) override {
+		json_t* dataJ = json_object_get(moduleJ, "data");
+		if (!dataJ)
+			return;
+		json_object_del(dataJ, "frozen");
+		json_object_set_new(dataJ, "keepFreeze", json_true());
+	}
+
+	// The engine's freeze state into freezeSave, when it changed. Audio
+	// thread, or dataFromJson (exclusive).
+	void publishFreeze() {
+		const descartes::Engine& e = transport.engine();
+		if (e.freezeVersion() == savedFreezeVersion)
+			return;
+		savedFreezeVersion = e.freezeVersion();
+		freezeSave.begin();
+		freezeSave.data.frozen = e.frozen();
+		freezeSave.data.state = e.frozenState();
+		freezeSave.end();
 	}
 
 	static json_t* bytes(const uint8_t* v, int n) {
@@ -204,8 +238,13 @@ struct Descartes : Module, CalqueSource {
 	static descartes::FrozenState frozenFromJson(json_t* j) {
 		using namespace descartes;
 		FrozenState f;
-		uint8_t set[10] = {};
-		readBytes(json_object_get(j, "settings"), set, 10);
+		// Missing or short values keep the defaults
+		const Settings def;
+		uint8_t set[10] = {def.x, def.y, def.chaos, def.fill[0], def.fill[1], def.fill[2], def.ratio, def.interplay,
+		                   def.jitter, uint8_t(def.euclidean)};
+		readBytes(json_is_object(j) ? json_object_get(j, "settings") : nullptr, set, 10);
+		if (!json_is_object(j))
+			j = nullptr;
 		Settings& s = f.settings;
 		s.x = set[0]; s.y = set[1]; s.chaos = set[2];
 		s.fill[0] = set[3]; s.fill[1] = set[4]; s.fill[2] = set[5];
@@ -235,11 +274,15 @@ struct Descartes : Module, CalqueSource {
 		gateMode = json_is_true(json_object_get(rootJ, "gateMode"));
 		json_t* waitJ = json_object_get(rootJ, "waitForBar");
 		waitForBar = waitJ ? json_is_true(waitJ) : true;
+		// A menu-undo snapshot (keepFreeze) leaves FREEZE as it is
+		if (json_is_true(json_object_get(rootJ, "keepFreeze")))
+			return;
 		descartes::Engine& e = transport.engine();
 		if (json_t* frozenJ = json_object_get(rootJ, "frozen"))
 			e.restoreFrozen(frozenFromJson(frozenJ));
 		else if (e.frozen())
 			e.unfreeze();
+		publishFreeze();
 	}
 
 	// Knob + CV / 10 V, clamped to 0-1, as an 8-bit value like Grids' ADC
@@ -338,6 +381,8 @@ struct Descartes : Module, CalqueSource {
 			readSettings(settings);
 
 		descartes::TransportOut o = transport.process(clockRise, clockFall, resetRise, settings);
+		// After the press and the tick, which can freeze or unfreeze
+		publishFreeze();
 
 		if (expanderDivider.process()) {
 			checkCalque();

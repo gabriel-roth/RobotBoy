@@ -22,6 +22,7 @@ public:
 
 	// 0/1/2 = 4/8/24 PPQN. A change resets the pattern, as the firmware's
 	// Reset() on a resolution change; the same value again does nothing.
+	// Like any reset it releases a pending FREEZE unfreeze (by design).
 	void setResolution(int resolution) {
 		if (resolution < 0)
 			resolution = 0;

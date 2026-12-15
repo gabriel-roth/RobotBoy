@@ -305,6 +305,9 @@ StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
 	// Firmware Evaluate(): the generator advances on every tick, before the
 	// pulse check; a step is evaluated only when the pulse counter is 0.
 	kshRng_ = lfsrUpdate(kshRng_);
+	// Wait-for-bar turned off while an unfreeze was pending: release now
+	if (frozen_ && unfreezePending_ && !waitForBar_)
+		unfreeze();
 	if (pulse_ == 0) {
 		// A pending unfreeze goes live at the bar start
 		if (step_ == 0 && frozen_ && unfreezePending_)
@@ -312,11 +315,13 @@ StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
 		const Settings& e = effective(s);
 		out.evaluated = true;
 		lastStep_ = step_;
+		// The live draws, frozen or not, as an engine that never froze would
+		// make them (it draws in drum mode only)
+		if (!s.euclidean)
+			drawBarRandomness(s);
 		if (e.euclidean) {
 			evaluateEuclidean(e, out);
 		} else {
-			if (!frozen_)
-				drawBarRandomness(e);
 			evalDrums(step_, e, effectiveTuning(), effectivePerturbation(), out);
 			evalPercussion(step_, e, effectiveTuning(), effectiveJitter(), out);
 		}
@@ -397,23 +402,21 @@ void Engine::freeze(const Settings& live) {
 			frozenState_.jitter[slot][k] = jitter_[slot][k];
 	frozen_ = true;
 	unfreezePending_ = false;
+	freezeVersion_++;
 }
 
 void Engine::unfreeze() {
-	// The live state's draws are the latched ones until the next bar start
-	for (int i = 0; i < kNumParts; i++)
-		perturbation_[i] = frozenState_.perturbation[i];
-	for (int slot = 0; slot < kNumPercOutputs; slot++)
-		for (int k = 0; k < 16; k++)
-			jitter_[slot][k] = frozenState_.jitter[slot][k];
+	// The live draws were kept up to date while frozen
 	frozen_ = false;
 	unfreezePending_ = false;
+	freezeVersion_++;
 }
 
 void Engine::restoreFrozen(const FrozenState& f) {
 	frozenState_ = f;
 	frozen_ = true;
 	unfreezePending_ = false;
+	freezeVersion_++;
 }
 
 void Engine::preview(const Settings& live, Preview& out) const {

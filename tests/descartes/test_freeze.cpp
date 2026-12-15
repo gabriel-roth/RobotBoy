@@ -66,26 +66,29 @@ static Bar playBar(Engine& e, const Settings& s) {
 // repeats the frozen one. The latched state is the settings at freezing.
 static void frozenRepeats() {
 	for (bool euclid : {false, true}) {
-		Engine e;
+		Engine e, twin;   // twin: the latched settings, live, never frozen
 		Settings a = settingsA(), b = settingsB();
 		a.euclidean = euclid;
 		b.euclidean = !euclid;
 		playBar(e, a);
+		playBar(twin, a);
 		e.pressFreeze(a);
 		check(e.frozen() && !e.unfreezePending(), "frozen after a press", euclid);
 		Bar first = playBar(e, a);
+		playBar(twin, a);
 		for (int bar = 0; bar < 6; bar++) {
 			Settings live = bar & 1 ? b : a;
 			live.chaos = uint8_t(37 * bar);
 			live.jitter = uint8_t(bar * 20);
 			e.setTuning(bar & 1 ? tuningB() : Tuning());
 			Bar got = playBar(e, live);
-			if (euclid) {
-				// Euclidean lengths keep cycling: the bar repeats only when
-				// the lengths divide it; compare against a frozen twin
-				continue;
-			}
-			check(got == first, "frozen bar repeats", euclid, bar);
+			Bar want = playBar(twin, a);
+			if (euclid)
+				// Euclidean lengths keep cycling, so bars needn't repeat; they
+				// are what the latched lengths and fills play live (no draws)
+				check(got == want, "frozen euclidean = latched live", bar);
+			else
+				check(got == first, "frozen bar repeats", bar);
 		}
 	}
 	// Euclidean: frozen plays exactly what the latched settings play live
@@ -136,8 +139,19 @@ static void unfreezeAtBar() {
 		check(o.triggers == frozenBar.trig[k] && o.accents == frozenBar.acc[k], "pending: rest of bar frozen", k);
 	}
 	check(e.unfreezePending(), "still pending before step 0");
-	e.tick(b, 6);  // step 0
-	check(!e.frozen() && !e.unfreezePending(), "live at step 0");
+	// From step 0: exactly an engine that never froze and always had the live
+	// settings (same seeds, same ticks), its draws included (b has Chaos and
+	// JITTER, so the bar depends on them)
+	Engine never;
+	for (int k = 0; k < 32; k++)
+		never.tick(b, 6);
+	for (int bar = 0; bar < 2; bar++)
+		for (int k = 0; k < 16; k++) {
+			StepOutput o = e.tick(b, 6), n = never.tick(b, 6);
+			if (bar == 0 && k == 0)
+				check(!e.frozen() && !e.unfreezePending(), "live at step 0");
+			check(o.triggers == n.triggers && o.accents == n.accents, "live from step 0 = never frozen", bar, k);
+		}
 
 	// Reset during a pending unfreeze releases it
 	Engine r;
@@ -199,20 +213,45 @@ static void previewFrozen() {
 	}
 }
 
-// 6. Never frozen: identical to an engine without FREEZE use (the golden and
-// parity tests cover the values; this checks an unfreeze leaves no trace once
-// the bar restarts with no Chaos or JITTER)
+// 6. Frozen for a few bars, then unfrozen at the bar: from there identical to
+// an engine that never froze, Chaos and JITTER draws included (the golden and
+// parity tests cover the never-frozen values)
 static void unfrozenUnchanged() {
-	Settings a = settingsA();
-	a.chaos = 0;
-	a.jitter = 0;
+	Settings a = settingsA();   // Chaos and JITTER on
 	Engine e, ref;
-	e.setWaitForBar(false);
 	e.pressFreeze(settingsB());
-	e.pressFreeze(a);
+	for (int k = 0; k < 3 * 16 + 5; k++) {   // frozen bars, then mid-bar
+		e.tick(a, 6);
+		ref.tick(a, 6);
+	}
+	e.pressFreeze(a);                         // pending until the bar
+	for (int k = 5; k < 16; k++) {
+		e.tick(a, 6);
+		ref.tick(a, 6);
+	}
 	for (int k = 0; k < 64; k++) {
 		StepOutput o = e.tick(a, 6), r = ref.tick(a, 6);
 		check(o.triggers == r.triggers && o.accents == r.accents, "unfrozen = never frozen", k);
+	}
+}
+
+// Wait-for-bar turned off while an unfreeze is pending: the next tick is live
+static void waitOffReleases() {
+	Settings a = settingsA(), b = settingsB();
+	Engine e, never;
+	e.pressFreeze(a);
+	for (int k = 0; k < 16 + 6; k++) {
+		e.tick(b, 6);
+		never.tick(b, 6);
+	}
+	e.pressFreeze(b);
+	check(e.unfreezePending(), "pending before wait off");
+	e.setWaitForBar(false);
+	for (int k = 6; k < 16 + 16; k++) {
+		StepOutput o = e.tick(b, 6), n = never.tick(b, 6);
+		if (k == 6)
+			check(!e.frozen(), "wait off releases at the next tick");
+		check(o.triggers == n.triggers && o.accents == n.accents, "wait off: live = never frozen", k);
 	}
 }
 
@@ -223,6 +262,7 @@ int main() {
 	cancelPending();
 	previewFrozen();
 	unfrozenUnchanged();
+	waitOffReleases();
 	if (failures) {
 		std::printf("test_freeze: %d failures\n", failures);
 		return 1;
