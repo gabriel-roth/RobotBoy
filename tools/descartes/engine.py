@@ -7,7 +7,8 @@ import numpy as np
 
 import gridsmap
 
-# K/S/H fill that Ratio fades toward (0..255): a sparse backbone
+# K/S/H fill at Ratio max for a fully dense part (0..255): Ratio thins each
+# part proportionally, to fill * floor / 255 at Ratio 255 (a sparse backbone)
 SPARSE_FLOOR = (77, 64, 64)
 MAX_HITS = (6, 4, 8)      # shipped model: percussion hits per bar at full amount (calibration target)
 PERC_PENALTY = 60         # shipped model: level taken off a slot per lower slot already firing on the step
@@ -88,7 +89,9 @@ def u8mix(a, b, bal):
 def effective_fill(density, floor, ratio):
     if ratio == 0:
         return density
-    return density + int((floor - density) * ratio / 255)       # truncates toward zero, like C
+    # Proportional thinning: never above density, density * floor / 255 at
+    # Ratio 255. Operands are non-negative, so // truncates like C.
+    return density * (65025 - ratio * (255 - floor)) // 65025
 
 
 def perc_amount(ratio, densities):

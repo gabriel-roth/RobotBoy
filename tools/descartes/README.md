@@ -44,13 +44,13 @@ python render.py
 2. `dataset.py` merges both corpora into per-bar bitmasks: K (35, 36), S (38, 40), H (hats and ride) and 32 percussion classes.
    Each song counts a given bar pattern once, so one-loop songs don't dominate.
 3. `project.py` assigns every bar a Grids map position (33 x 33 candidates): the one where Grids' K/S/H, at the best fill per part, differs least from the bar's K/S/H.
-4. `train.py` learns P(slot hits | K/S/H on this step, sixteenth position, region) for the three percussion slots, 25 regions (one per Grids node), turns it into 0-255 levels (`levels.py`: lift 1, per-region quantile mapping, per-slot density), calibrates the threshold table (`calibrate.py`) and writes `PercTables.cpp` plus `tables.npz`.
+4. `train.py` learns P(slot hits | K/S/H on this step, sixteenth position, region) for the four percussion outputs (HAND HI, HAND LO, BELL, SHAKER; `--model 4out`, the default), 25 regions (one per Grids node), turns it into 0-255 levels (`levels.py`: lift 1, per-region quantile mapping, per-slot density), calibrates the threshold table (`calibrate.py`) and writes `PercTables.cpp` plus `tables4.npz`.
    `model.py` has the tables, smoothing and the slot role definitions; `gridsmap.py` is the Grids drum map in numpy.
 5. `plot_mapping.py` plots K/S/H and percussion hits per bar over Ratio x Density.
-6. `golden.py` runs `engine.py` (the reference model of the C++ engine) and writes the golden vectors; it aborts if `tables.npz` differs from the committed `PercTables.cpp`.
+6. `golden.py` runs `engine.py` (the reference model of the C++ engine) and writes the golden vectors; it aborts if `tables4.npz` differs from the committed `PercTables.cpp`.
 7. `render.py` makes the listening examples (below).
 
-`engine.py` is the authoritative reference for the shipped model: per-tick Grids, per-node thresholds, the sparse floor, the amount curve, collision penalty 60 and a separate percussion LFSR for Chaos jitter.
+`engine.py` is the authoritative reference for the shipped model: per-tick Grids, per-node thresholds, Ratio's proportional K/S/H thinning toward the sparse floor, the amount curve, the `engine.FOUR` per-pair and SHAKER-vs-snare/hat penalties, and a separate percussion LFSR for Chaos jitter.
 
 ## Experiments
 

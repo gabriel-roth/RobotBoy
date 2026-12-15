@@ -57,7 +57,8 @@ struct Tuning {
 	// Per output, percent of the percussion amount it plays at (0-200; 100 =
 	// as trained).
 	uint8_t densityScale[kNumPercOutputs] = {100, 100, 100, 100};
-	// K/S/H fill that Ratio fades toward (engine.py SPARSE_FLOOR).
+	// K/S/H fill at Ratio max for a fully dense part: Ratio thins each part
+	// proportionally toward fill * floor / 255 (engine.py SPARSE_FLOOR).
 	uint8_t sparseFloor[3] = {77, 64, 64};
 	// Exponent p of the amount's room term, 1-3 (2 = as trained).
 	uint8_t amountCurve = 2;
@@ -80,7 +81,8 @@ struct StepOutput {
 
 // Percussion layer, as tools/descartes/engine.py (effective_fill, perc_amount,
 // perc_threshold).
-// K/S/H fill faded toward `floor` by Ratio; Ratio 0 leaves it untouched.
+// K/S/H fill thinned by Ratio: fill * (65025 - ratio * (255 - floor)) / 65025.
+// Ratio 0 leaves it untouched; never above fill.
 uint8_t effectiveFill(uint8_t fill, uint8_t floor, uint8_t ratio);
 // Percussion amount 0..255: full at Ratio max, less room over busy fills.
 // ratio * room^curve / 255^curve; curve 2 is engine.py's perc_amount.

@@ -161,9 +161,15 @@ static void amountEndpoints() {
 	for (int f = 0; f < 256; f++)
 		for (int floor = 0; floor < 256; floor += 17)
 			check(effectiveFill(f, floor, 0) == f, "effectiveFill(f, floor, 0) == f", f, floor);
-	// Ratio max: the floor whatever the fill.
+	// Ratio max: fill * floor / 255, so a full part lands on the floor;
+	// never above fill at any Ratio.
 	for (int f = 0; f < 256; f++)
-		check(effectiveFill(f, 77, 255) == 77, "effectiveFill(f, 77, 255) == 77", f);
+		check(effectiveFill(f, 77, 255) == f * 77 / 255, "effectiveFill(f, 77, 255) == f * 77 / 255", f);
+	check(effectiveFill(255, 77, 255) == 77 && effectiveFill(255, 64, 255) == 64, "full part lands on the floor");
+	for (int f = 0; f < 256; f += 3)
+		for (int r = 0; r < 256; r += 5)
+			for (int floor = 0; floor < 256; floor += 17)
+				check(effectiveFill(f, floor, r) <= f, "effectiveFill <= fill", f, r);
 }
 
 

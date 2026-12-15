@@ -108,8 +108,9 @@ uint8_t percLevel(int slot, int context, uint8_t x, uint8_t y) {
 uint8_t effectiveFill(uint8_t fill, uint8_t floor, uint8_t ratio) {
 	if (ratio == 0)
 		return fill;
-	// Truncates toward zero, like engine.py's int(x / 255).
-	return fill + (int(floor) - int(fill)) * ratio / 255;
+	// Proportional thinning: never above fill, fill * floor / 255 at Ratio
+	// 255. Non-negative operands, so it truncates like engine.py's //.
+	return int(fill) * (65025 - int(ratio) * (255 - int(floor))) / 65025;
 }
 
 uint8_t percAmount(uint8_t ratio, const uint8_t fill[3], int curve) {
