@@ -21,25 +21,30 @@ struct FreezeSave {
 };
 
 struct Descartes : Module, ComteSource, MenuUndoFilter {
-	// Panel order: transport, pattern, voices
+	// Panel order: transport, pattern, voices, fills. FILL_K, _S and _H are
+	// Grids' name for density; the fills' own are FILL and FILL_EVERY on.
 	enum ParamId {
 		TEMPO_PARAM,
 		SWING_PARAM,
 		RUN_PARAM,
 		RESET_PARAM,
+		FREEZE_PARAM,
 		X_PARAM,
 		Y_PARAM,
 		CHAOS_PARAM,
 		RATIO_PARAM,
 		INTERPLAY_PARAM,
-		JITTER_PARAM,
-		FREEZE_PARAM,
+		VARY_PARAM,
 		FILL_K_PARAM,
 		FILL_S_PARAM,
 		FILL_H_PARAM,
 		HAND_DENSITY_PARAM,
 		BELL_DENSITY_PARAM,
 		SHAKER_DENSITY_PARAM,
+		FILL_PARAM,
+		FILL_EVERY_PARAM,
+		FILL_LENGTH_PARAM,
+		FILL_TYPE_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -48,19 +53,23 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		SWING_INPUT,
 		RUN_INPUT,
 		RESET_INPUT,
+		FREEZE_INPUT,
 		X_INPUT,
 		Y_INPUT,
 		CHAOS_INPUT,
 		RATIO_INPUT,
 		INTERPLAY_INPUT,
-		JITTER_INPUT,
-		FREEZE_INPUT,
+		VARY_INPUT,
 		FILL_K_INPUT,
 		FILL_S_INPUT,
 		FILL_H_INPUT,
 		HAND_DENSITY_INPUT,
 		BELL_DENSITY_INPUT,
 		SHAKER_DENSITY_INPUT,
+		FILL_INPUT,
+		FILL_EVERY_INPUT,
+		FILL_LENGTH_INPUT,
+		FILL_TYPE_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId {
@@ -75,6 +84,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		BELL_OUTPUT,
 		SHAKER_OUTPUT,
 		BAR_OUTPUT,
+		FILL_OUTPUT,
 		OUTPUTS_LEN
 	};
 	// One per output, in the same order, then the buttons'
@@ -90,8 +100,10 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		BELL_LIGHT,
 		SHAKER_LIGHT,
 		BAR_LIGHT,
+		FILL_LIGHT,
 		RUN_LIGHT,
 		FREEZE_LIGHT,
+		FILL_BUTTON_LIGHT,
 		LIGHTS_LEN
 	};
 
@@ -108,6 +120,10 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 	// is attached
 	static constexpr int kExpanderDivision = 256;
 	static constexpr int kPreviewDivision = 32;
+	// EVERY's positions, in bars
+	static constexpr int kNumEvery = 6;
+	static constexpr int kEveryBars[kNumEvery] = {0, 2, 4, 8, 16, 32};
+	static constexpr int kMaxBeats = 4;
 
 	descartes::Transport transport;
 	descartes::Settings settings;
@@ -123,6 +139,14 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 	float bpm = 120.f;
 	float swing = 0.f;
 	float freezeBlink = 0.f;  // seconds, for the pending-unfreeze blink
+	dsp::BooleanTrigger fillButton;
+	dsp::SchmittTrigger fillTrigger;
+	descartes::FillSettings fill;
+	float fillBlink = 0.f;    // seconds, while one is queued
+	// For the readout: the fill playing or next (a FillKind), whether there is
+	// one, and EVERY and LENGTH with their CV
+	std::atomic<int> shownKind{0}, shownEvery{0}, shownBeats{2};
+	std::atomic<bool> shownComing{false};
 	dsp::ClockDivider lightDivider;
 	dsp::ClockDivider expanderDivider;
 	dsp::ClockDivider previewDivider;
@@ -157,40 +181,55 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		configParam(SWING_PARAM, 0.f, 1.f, 0.f, "Swing", "%", 0.f, 100.f)->randomizeEnabled = false;
 		configSwitch(RUN_PARAM, 0.f, 1.f, 1.f, "Run", {"Off", "On"})->randomizeEnabled = false;
 		configButton(RESET_PARAM, "Reset");
+		configButton<LitButtonQuantity<>>(FREEZE_PARAM, "Freeze")->text = [this]() {
+			return std::string("Freeze: ") + litOnOff(this, FREEZE_LIGHT);
+		};
 		configParam(X_PARAM, 0.f, 1.f, 0.5f, "Map X", "%", 0.f, 100.f);
 		configParam(Y_PARAM, 0.f, 1.f, 0.5f, "Map Y", "%", 0.f, 100.f);
 		configParam(CHAOS_PARAM, 0.f, 1.f, 0.f, "Chaos", "%", 0.f, 100.f);
 		configParam(RATIO_PARAM, 0.f, 1.f, 0.5f, "Ratio", "%", 0.f, 100.f);
 		configParam(INTERPLAY_PARAM, 0.f, 1.f, 0.5f, "Interplay", "%", 0.f, 200.f);
-		configParam(JITTER_PARAM, 0.f, 1.f, 0.f, "Jitter", "%", 0.f, 100.f);
-		configButton<LitButtonQuantity<>>(FREEZE_PARAM, "Freeze")->text = [this]() {
-			return std::string("Freeze: ") + litOnOff(this, FREEZE_LIGHT);
-		};
+		configParam(VARY_PARAM, 0.f, 1.f, 0.f, "Vary", "%", 0.f, 100.f);
 		configParam(FILL_K_PARAM, 0.f, 1.f, 0.5f, "Kick density", "%", 0.f, 100.f);
 		configParam(FILL_S_PARAM, 0.f, 1.f, 0.5f, "Snare density", "%", 0.f, 100.f);
 		configParam(FILL_H_PARAM, 0.f, 1.f, 0.5f, "Hat density", "%", 0.f, 100.f);
-		configParam(HAND_DENSITY_PARAM, 0.f, 1.f, 0.5f, "Hands density", "%", 0.f, 100.f);
+		configParam(HAND_DENSITY_PARAM, 0.f, 1.f, 0.5f, "Hand density", "%", 0.f, 100.f);
 		configParam(BELL_DENSITY_PARAM, 0.f, 1.f, 0.5f, "Bell density", "%", 0.f, 100.f);
 		configParam(SHAKER_DENSITY_PARAM, 0.f, 1.f, 0.5f, "Shaker density", "%", 0.f, 100.f);
+		configButton(FILL_PARAM, "Fill");
+		std::vector<std::string> every, lengths, types = {"Random"};
+		for (int bars : kEveryBars)
+			every.push_back(bars ? string::f("%d bars", bars) : "Off");
+		for (int beats = 1; beats <= kMaxBeats; beats++)
+			lengths.push_back(string::f(beats == 1 ? "%d beat" : "%d beats", beats));
+		for (const char* name : descartes::kFillNames)
+			types.push_back(name);
+		configSwitch(FILL_EVERY_PARAM, 0.f, kNumEvery - 1, 0.f, "Fill every", every);
+		configSwitch(FILL_LENGTH_PARAM, 0.f, kMaxBeats - 1, 1.f, "Fill length", lengths);
+		configSwitch(FILL_TYPE_PARAM, 0.f, descartes::kNumFillKinds, 0.f, "Fill type", types);
 
 		configInput(CLOCK_INPUT, "Clock");
 		configInput(TEMPO_INPUT, "Tempo CV");
 		configInput(SWING_INPUT, "Swing CV");
 		configInput(RUN_INPUT, "Run");
 		configInput(RESET_INPUT, "Reset");
+		configInput(FREEZE_INPUT, "Freeze");
 		configInput(X_INPUT, "Map X CV");
 		configInput(Y_INPUT, "Map Y CV");
 		configInput(CHAOS_INPUT, "Chaos CV");
 		configInput(RATIO_INPUT, "Ratio CV");
 		configInput(INTERPLAY_INPUT, "Interplay CV");
-		configInput(JITTER_INPUT, "Jitter CV");
-		configInput(FREEZE_INPUT, "Freeze");
+		configInput(VARY_INPUT, "Vary CV");
 		configInput(FILL_K_INPUT, "Kick density CV");
 		configInput(FILL_S_INPUT, "Snare density CV");
 		configInput(FILL_H_INPUT, "Hat density CV");
-		configInput(HAND_DENSITY_INPUT, "Hands density CV");
+		configInput(HAND_DENSITY_INPUT, "Hand density CV");
 		configInput(BELL_DENSITY_INPUT, "Bell density CV");
 		configInput(SHAKER_DENSITY_INPUT, "Shaker density CV");
+		configInput(FILL_INPUT, "Fill");
+		configInput(FILL_EVERY_INPUT, "Fill every CV");
+		configInput(FILL_LENGTH_INPUT, "Fill length CV");
+		configInput(FILL_TYPE_INPUT, "Fill type CV");
 
 		configOutput(K_OUTPUT, "Kick");
 		configOutput(ACC_K_OUTPUT, "Kick accent");
@@ -198,11 +237,12 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		configOutput(ACC_S_OUTPUT, "Snare accent");
 		configOutput(H_OUTPUT, "Hat");
 		configOutput(ACC_H_OUTPUT, "Hat accent");
-		configOutput(HAND_HI_OUTPUT, "Hands high");
-		configOutput(HAND_LO_OUTPUT, "Hands low");
+		configOutput(HAND_HI_OUTPUT, "Hand high");
+		configOutput(HAND_LO_OUTPUT, "Hand low");
 		configOutput(BELL_OUTPUT, "Bell");
 		configOutput(SHAKER_OUTPUT, "Shaker");
 		configOutput(BAR_OUTPUT, "Bar");
+		configOutput(FILL_OUTPUT, "Fill");
 
 		clockControlDivider.setDivision(kClockControlDivision);
 		clockControlDivider.clock = kClockControlDivision - 1;  // read on the first sample
@@ -216,6 +256,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		uint16_t percSeed = r >> 16;
 		transport.engine().seed(kshSeed ? kshSeed : descartes::Engine::kDefaultKshSeed,
 			percSeed ? percSeed : descartes::Engine::kDefaultPercSeed);
+		transport.seedFills(rack::random::u32());
 		transport.setSampleRate(APP->engine->getSampleRate());
 	}
 
@@ -424,6 +465,24 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		return (uint8_t) std::round(readKnob(param, input) * 255.f);
 	}
 
+	// A stepped knob's position with its CV: 10 V spans it, as on the others
+	int readSwitch(int param, int input, int last) {
+		return clamp((int) std::round(params[param].getValue() + inputs[input].getVoltage() / 10.f * last), 0, last);
+	}
+
+	// The button queues a fill or cancels the one queued; the input only
+	// queues, so two triggers in a bar still give a fill
+	void readFill() {
+		if (fillButton.process(params[FILL_PARAM].getValue() > 0.f)) {
+			if (transport.fillQueued())
+				transport.cancelFill();
+			else
+				transport.queueFill();
+		}
+		if (fillTrigger.process(inputs[FILL_INPUT].getVoltage(), 0.1f, 1.f))
+			transport.queueFill();
+	}
+
 	// The knobs and CVs as they are now. The percussion densities are part of
 	// the engine's Tuning, so they go straight to it.
 	void readSettings(descartes::Settings& s) {
@@ -435,7 +494,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		s.fill[2] = readControl(FILL_H_PARAM, FILL_H_INPUT);
 		s.ratio = readControl(RATIO_PARAM, RATIO_INPUT);
 		s.interplay = uint8_t(readKnob(INTERPLAY_PARAM, INTERPLAY_INPUT) * 200.f + 0.5f);
-		s.jitter = uint8_t(readKnob(JITTER_PARAM, JITTER_INPUT) * descartes::kJitterMax + 0.5f);
+		s.jitter = uint8_t(readKnob(VARY_PARAM, VARY_INPUT) * descartes::kJitterMax + 0.5f);
 		s.euclidean = euclidean.load(std::memory_order_relaxed);
 		applyDensities();
 	}
@@ -537,6 +596,8 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		p.channelsHeld = e.heldChannels();
 		p.played = e.played();
 		p.playedMask = e.playedMask();
+		p.fillStart = transport.fillView(liveSettings, p.preview, p.fill);
+		p.fillKind = transport.fillKind();
 		snapshot.begin();
 		snapshot.data = p;
 		snapshot.end();
@@ -579,6 +640,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 			engine.pressFreeze(now);
 		}
 		readFreezeInput();
+		readFill();
 
 		readChannelFreeze(args.sampleTime);
 
@@ -595,6 +657,10 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 			bpm = clamp(params[TEMPO_PARAM].getValue() * dsp::exp2_taylor5(clamp(inputs[TEMPO_INPUT].getVoltage(), -10.f, 10.f)),
 				kMinBpm, kMaxBpm);
 			swing = readKnob(SWING_PARAM, SWING_INPUT);
+			fill.every = kEveryBars[readSwitch(FILL_EVERY_PARAM, FILL_EVERY_INPUT, kNumEvery - 1)];
+			fill.beats = 1 + readSwitch(FILL_LENGTH_PARAM, FILL_LENGTH_INPUT, kMaxBeats - 1);
+			fill.type = readSwitch(FILL_TYPE_PARAM, FILL_TYPE_INPUT, descartes::kNumFillKinds);
+			transport.setFill(fill);
 		}
 		in.bpm = bpm;
 		in.swing = swing;
@@ -622,7 +688,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 			bool(o.triggers & 0x01), bool(o.accents & 0x01), bool(o.triggers & 0x02), bool(o.accents & 0x02),
 			bool(o.triggers & 0x04), bool(o.accents & 0x04),
 			bool(o.triggers & 0x08), bool(o.triggers & 0x10), bool(o.triggers & 0x20), bool(o.triggers & 0x40),
-			o.bar,
+			o.bar, o.fill,
 		};
 		for (int i = 0; i < OUTPUTS_LEN; i++) {
 			outputs[i].setVoltage(high[i] ? 10.f : 0.f);
@@ -650,7 +716,85 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 			}
 			lights[FREEZE_LIGHT].setBrightness(freezeOn);
 			lights[RUN_LIGHT].setBrightness(in.run ? 1.f : 0.f);
+			// FILL: lit while one plays, blinking while one is queued
+			fillBlink = transport.fillQueued() ? fillBlink + dt : 0.f;
+			if (fillBlink >= 0.25f)
+				fillBlink -= 0.25f;
+			lights[FILL_BUTTON_LIGHT].setBrightness(
+				o.fill || (transport.fillQueued() && fillBlink < 0.125f) ? 1.f : 0.f);
+			shownKind.store(transport.fillKind(), std::memory_order_relaxed);
+			shownComing.store(transport.fillComing(), std::memory_order_relaxed);
+			shownEvery.store(fill.every, std::memory_order_relaxed);
+			shownBeats.store(fill.beats, std::memory_order_relaxed);
 		}
+	}
+};
+
+// The fill readout: the next fill's name, dim when none is coming, or the
+// setting of the knob being turned
+struct FillDisplay : widget::Widget {
+	Descartes* module = nullptr;
+	static constexpr float kHold = 1.2f;   // seconds a setting stays up
+	static constexpr int kKnobs = 3;
+	float last[kKnobs] = {-1.f, -1.f, -1.f};
+	int turned = -1;
+	double until = 0.0;
+
+	void step() override {
+		static const int kParams[kKnobs] = {
+			Descartes::FILL_EVERY_PARAM, Descartes::FILL_LENGTH_PARAM, Descartes::FILL_TYPE_PARAM,
+		};
+		const double now = system::getTime();
+		for (int i = 0; module && i < kKnobs; i++) {
+			const float v = module->params[kParams[i]].getValue();
+			if (last[i] >= 0.f && v != last[i]) {
+				turned = i;
+				until = now + kHold;
+			}
+			last[i] = v;
+		}
+		if (now >= until)
+			turned = -1;
+		Widget::step();
+	}
+
+	std::string text() const {
+		if (!module)
+			return "Roll";
+		if (turned == 0) {
+			const int bars = module->shownEvery.load(std::memory_order_relaxed);
+			return bars ? string::f("%d bars", bars) : "Off";
+		}
+		if (turned == 1) {
+			const int beats = module->shownBeats.load(std::memory_order_relaxed);
+			return string::f(beats == 1 ? "%d beat" : "%d beats", beats);
+		}
+		if (turned == 2 && module->params[Descartes::FILL_TYPE_PARAM].getValue() < 0.5f)
+			return "Random";
+		return descartes::kFillNames[clamp(module->shownKind.load(std::memory_order_relaxed), 0, descartes::kNumFillKinds - 1)];
+	}
+
+	void draw(const DrawArgs& args) override {
+		nvgBeginPath(args.vg);
+		nvgRect(args.vg, 0.f, 0.f, box.size.x, box.size.y);
+		nvgFillColor(args.vg, nvgRGB(0x14, 0x14, 0x14));
+		nvgFill(args.vg);
+	}
+
+	void drawLayer(const DrawArgs& args, int layer) override {
+		if (layer == 1 && !(module && module->isBypassed())) {
+			std::shared_ptr<window::Font> f =
+				APP->window->loadFont(asset::system("res/fonts/ShareTechMono-Regular.ttf"));
+			if (f) {
+				const bool bright = !module || turned >= 0 || module->shownComing.load(std::memory_order_relaxed);
+				nvgFontFaceId(args.vg, f->handle);
+				nvgFontSize(args.vg, mm2px(4.6f));
+				nvgTextAlign(args.vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
+				nvgFillColor(args.vg, nvgRGBA(0xff, 0xff, 0xff, bright ? 0xf0 : 0x70));
+				nvgText(args.vg, box.size.x * 0.5f, box.size.y * 0.5f, string::uppercase(text()).c_str(), nullptr);
+			}
+		}
+		Widget::drawLayer(args, layer);
 	}
 };
 
@@ -666,69 +810,88 @@ struct DescartesWidget : ModuleWidget {
 
 		// Positions from panel-specs/descartes.yaml
 		// Transport
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.161, 29.8)), module, Descartes::CLOCK_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(21.622, 29.8)), module, Descartes::TEMPO_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(32.122, 29.8)), module, Descartes::TEMPO_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(44.583, 29.8)), module, Descartes::SWING_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(55.083, 29.8)), module, Descartes::SWING_INPUT));
-		addParam(createLightParamCentered<VCVLightBezelLatch<WhiteLight>>(mm2px(Vec(66.344, 29.8)), module,
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.409, 29.8)), module, Descartes::CLOCK_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(22.119, 29.8)), module, Descartes::TEMPO_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(32.619, 29.8)), module, Descartes::TEMPO_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(45.328, 29.8)), module, Descartes::SWING_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(55.828, 29.8)), module, Descartes::SWING_INPUT));
+		addParam(createLightParamCentered<VCVLightBezelLatch<WhiteLight>>(mm2px(Vec(67.337, 29.8)), module,
 			Descartes::RUN_PARAM, Descartes::RUN_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(74.844, 29.8)), module, Descartes::RUN_INPUT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(85.555, 29.8)), module, Descartes::RESET_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(94.055, 29.8)), module, Descartes::RESET_INPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(112.069, 29.8)), module, Descartes::BAR_OUTPUT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(117.269, 25.6)), module, Descartes::BAR_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(75.837, 29.8)), module, Descartes::RUN_INPUT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(86.796, 29.8)), module, Descartes::RESET_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(95.296, 29.8)), module, Descartes::RESET_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<WhiteLight>>(mm2px(Vec(106.806, 29.8)), module,
+			Descartes::FREEZE_PARAM, Descartes::FREEZE_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(115.306, 29.8)), module, Descartes::FREEZE_INPUT));
 
 		// Pattern
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(9.851, 52.0)), module, Descartes::X_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.851, 64.0)), module, Descartes::X_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(26.554, 52.0)), module, Descartes::Y_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(26.554, 64.0)), module, Descartes::Y_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(43.257, 52.0)), module, Descartes::CHAOS_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.257, 64.0)), module, Descartes::CHAOS_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(61.960, 52.0)), module, Descartes::RATIO_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(61.960, 64.0)), module, Descartes::RATIO_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(78.663, 52.0)), module, Descartes::INTERPLAY_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(78.663, 64.0)), module, Descartes::INTERPLAY_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(95.366, 52.0)), module, Descartes::JITTER_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(95.366, 64.0)), module, Descartes::JITTER_INPUT));
-		addParam(createLightParamCentered<VCVLightBezel<WhiteLight>>(mm2px(Vec(112.069, 52.0)), module,
-			Descartes::FREEZE_PARAM, Descartes::FREEZE_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(112.069, 64.0)), module, Descartes::FREEZE_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.476, 50.9)), module, Descartes::X_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.476, 61.9)), module, Descartes::X_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(31.429, 50.9)), module, Descartes::Y_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(31.429, 61.9)), module, Descartes::Y_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(51.381, 50.9)), module, Descartes::CHAOS_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(51.381, 61.9)), module, Descartes::CHAOS_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(73.334, 50.9)), module, Descartes::RATIO_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(73.334, 61.9)), module, Descartes::RATIO_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(93.286, 50.9)), module, Descartes::INTERPLAY_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(93.286, 61.9)), module, Descartes::INTERPLAY_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(113.239, 50.9)), module, Descartes::VARY_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(113.239, 61.9)), module, Descartes::VARY_INPUT));
 
 		// Voices
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.243, 86.1)), module, Descartes::FILL_K_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.243, 97.7)), module, Descartes::FILL_K_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(30.730, 86.1)), module, Descartes::FILL_S_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(30.730, 97.7)), module, Descartes::FILL_S_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(50.217, 86.1)), module, Descartes::FILL_H_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(50.217, 97.7)), module, Descartes::FILL_H_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(71.703, 86.1)), module, Descartes::HAND_DENSITY_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(71.703, 97.7)), module, Descartes::HAND_DENSITY_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(91.190, 86.1)), module, Descartes::BELL_DENSITY_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(91.190, 97.7)), module, Descartes::BELL_DENSITY_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(110.677, 86.1)), module, Descartes::SHAKER_DENSITY_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(110.677, 97.7)), module, Descartes::SHAKER_DENSITY_INPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(6.643, 112.5)), module, Descartes::K_OUTPUT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(6.643, 106.3)), module, Descartes::K_LIGHT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(15.843, 112.5)), module, Descartes::ACC_K_OUTPUT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(15.843, 106.3)), module, Descartes::ACC_K_LIGHT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(26.130, 112.5)), module, Descartes::S_OUTPUT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(26.130, 106.3)), module, Descartes::S_LIGHT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(35.330, 112.5)), module, Descartes::ACC_S_OUTPUT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(35.330, 106.3)), module, Descartes::ACC_S_LIGHT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(45.617, 112.5)), module, Descartes::H_OUTPUT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(45.617, 106.3)), module, Descartes::H_LIGHT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(54.817, 112.5)), module, Descartes::ACC_H_OUTPUT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(54.817, 106.3)), module, Descartes::ACC_H_LIGHT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(67.103, 112.5)), module, Descartes::HAND_HI_OUTPUT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(67.103, 106.3)), module, Descartes::HAND_HI_LIGHT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(76.303, 112.5)), module, Descartes::HAND_LO_OUTPUT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(76.303, 106.3)), module, Descartes::HAND_LO_LIGHT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(91.190, 112.5)), module, Descartes::BELL_OUTPUT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(91.190, 106.3)), module, Descartes::BELL_LIGHT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(110.677, 112.5)), module, Descartes::SHAKER_OUTPUT));
-		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(110.677, 106.3)), module, Descartes::SHAKER_LIGHT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.476, 82.9)), module, Descartes::FILL_K_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.476, 93.9)), module, Descartes::FILL_K_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(31.429, 82.9)), module, Descartes::FILL_S_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(31.429, 93.9)), module, Descartes::FILL_S_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(51.381, 82.9)), module, Descartes::FILL_H_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(51.381, 93.9)), module, Descartes::FILL_H_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(73.334, 82.9)), module, Descartes::HAND_DENSITY_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(73.334, 93.9)), module, Descartes::HAND_DENSITY_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(93.286, 82.9)), module, Descartes::BELL_DENSITY_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(93.286, 93.9)), module, Descartes::BELL_DENSITY_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(113.239, 82.9)), module, Descartes::SHAKER_DENSITY_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(113.239, 93.9)), module, Descartes::SHAKER_DENSITY_INPUT));
+
+		// Fills
+		addParam(createLightParamCentered<VCVLightBezel<WhiteLight>>(mm2px(Vec(132.225, 29.8)), module,
+			Descartes::FILL_PARAM, Descartes::FILL_BUTTON_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(144.675, 29.8)), module, Descartes::FILL_INPUT));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(132.225, 48.8)), module, Descartes::FILL_EVERY_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(144.675, 48.8)), module, Descartes::FILL_EVERY_INPUT));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(132.225, 67.8)), module, Descartes::FILL_LENGTH_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(144.675, 67.8)), module, Descartes::FILL_LENGTH_INPUT));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(132.225, 86.8)), module, Descartes::FILL_TYPE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(144.675, 86.8)), module, Descartes::FILL_TYPE_INPUT));
+		FillDisplay* display = createWidget<FillDisplay>(mm2px(Vec(127.425, 93.3)));
+		display->box.size = mm2px(Vec(21.265, 5.5));
+		display->module = module;
+		addChild(display);
+
+		// Outputs
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(7.725, 112.5)), module, Descartes::K_OUTPUT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(7.725, 106.3)), module, Descartes::K_LIGHT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(20.175, 112.5)), module, Descartes::ACC_K_OUTPUT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(20.175, 106.3)), module, Descartes::ACC_K_LIGHT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(32.625, 112.5)), module, Descartes::S_OUTPUT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(32.625, 106.3)), module, Descartes::S_LIGHT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(45.075, 112.5)), module, Descartes::ACC_S_OUTPUT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(45.075, 106.3)), module, Descartes::ACC_S_LIGHT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(57.525, 112.5)), module, Descartes::H_OUTPUT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(57.525, 106.3)), module, Descartes::H_LIGHT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(69.975, 112.5)), module, Descartes::ACC_H_OUTPUT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(69.975, 106.3)), module, Descartes::ACC_H_LIGHT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(82.425, 112.5)), module, Descartes::HAND_HI_OUTPUT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(82.425, 106.3)), module, Descartes::HAND_HI_LIGHT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(94.875, 112.5)), module, Descartes::HAND_LO_OUTPUT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(94.875, 106.3)), module, Descartes::HAND_LO_LIGHT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(107.325, 112.5)), module, Descartes::BELL_OUTPUT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(107.325, 106.3)), module, Descartes::BELL_LIGHT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(119.775, 112.5)), module, Descartes::SHAKER_OUTPUT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(119.775, 106.3)), module, Descartes::SHAKER_LIGHT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(132.225, 112.5)), module, Descartes::BAR_OUTPUT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(132.225, 106.3)), module, Descartes::BAR_LIGHT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(144.675, 112.5)), module, Descartes::FILL_OUTPUT));
+		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(144.675, 106.3)), module, Descartes::FILL_LIGHT));
 	}
 
 	void appendContextMenu(Menu* menu) override {

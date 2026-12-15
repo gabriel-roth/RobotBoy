@@ -134,3 +134,5 @@ python fills_machine.py $D            # $D/report-fills-machine/index.html
 
 The learned shapes sound like a live drummer (user, 2026-12-15), as the corpora are. `fills_machine.py` uses no corpus: seven rules that edit the pattern already playing (repeat, rush, ratchet, roll, threes, swap, cut) and four that only add hits to it (double, gaps, echo, build). The user approved these 11 on 2026-12-15 and dropped a twelfth, kick out.
 Checked and not used: the breaks in Bardet's drum machine pattern books (github.com/gvellut/dmp_midi) are tom and snare runs in the same live style; WaivOps' JSON lists each loop's sounds but no onsets.
+
+The module plays these from `src/descartes/Fills.cpp`. `golden_fills.py $D > ../../tests/descartes/fills_golden.hpp` writes the hits its test checks against; run it again after changing a rule here.

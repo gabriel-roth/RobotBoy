@@ -246,7 +246,7 @@ uint32_t spreadHits(int length, uint32_t blocked, int hits, int phase) {
 	return out;
 }
 
-// JITTER: each hit moves to the next or previous step outside `blocked` if
+// VARY: each hit moves to the next or previous step outside `blocked` if
 // its draw is inside the knob's range and that step isn't already a hit.
 uint32_t jitterHits(int length, uint32_t hits, uint32_t blocked, uint8_t jitter, const int8_t draws[16]) {
 	int range = jitter * 3 / 5;
@@ -477,7 +477,7 @@ void Engine::drawBarRandomness(const Settings& s) {
 		return;
 	if (s.euclidean) {
 		// The firmware draws nothing here, so only the percussion generator
-		// runs: a byte per slot and hit, scaled by JITTER when it's used
+		// runs: a byte per slot and hit, scaled by VARY when it's used
 		for (int slot = 0; slot < kNumPercOutputs; slot++)
 			for (int k = 0; k < 16; k++)
 				euclideanDraws_[slot][k] = int8_t(int(lfsrByte(percRng_)) - 128);
@@ -489,7 +489,7 @@ void Engine::drawBarRandomness(const Settings& s) {
 	uint8_t randomness = s.chaos >> 2;
 	for (uint8_t i = 0; i < kNumParts; i++)
 		perturbation_[i] = u8u8MulShift8(lfsrByte(kshRng_), randomness);
-	// JITTER sets the spread only, never the number or order of draws
+	// VARY sets the spread only, never the number or order of draws
 	// (slot-major, as engine.py)
 	int spread = s.jitter;
 	for (int slot = 0; slot < kNumPercOutputs; slot++)
@@ -560,7 +560,7 @@ void Engine::buildLoops(const Settings& s, EuclideanLoops& l) const {
 	l.perc[kHandLo] = place(kHandLo, 0);
 	l.perc[kBell] = place(kBell, l.perc[kHandLo]);
 	l.perc[kShaker] = place(kShaker, 0);
-	// Both are placed before either is moved, so JITTER on one doesn't
+	// Both are placed before either is moved, so VARY on one doesn't
 	// rearrange the other
 	for (int slot = 0; slot < kNumPercOutputs; slot++) {
 		int p = kPercParent[slot];

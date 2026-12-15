@@ -1,7 +1,7 @@
 #pragma once
 #include <atomic>
 #include "plugin.hpp"
-#include "descartes/DescartesEngine.hpp"
+#include "descartes/Fills.hpp"
 #include "shared/Published.hpp"
 
 // Comte: an expander for Descartes. Placed next to it, on either side, it
@@ -21,6 +21,11 @@ struct ComteSnapshot {
 	// once step k has played
 	descartes::Preview played = {};
 	uint32_t playedMask = 0;
+	// This bar's fill, playing or on its way: the whole bar with it, from its
+	// first unit on (-1: none), and its FillKind
+	int fillStart = -1;
+	int fillKind = 0;
+	descartes::FillPattern fill = {};
 };
 
 // The side of Descartes that Comte reads. A separate base, so Comte needn't

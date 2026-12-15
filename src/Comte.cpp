@@ -227,10 +227,23 @@ struct ComteDisplay : widget::Widget {
 				tag("EUCLID", 6, colors.text);
 			if (snap.frozen)
 				tag("FROZEN", 6, colors.row[3]);
+			if (snap.fillStart >= 0) {
+				const std::string name = string::uppercase(descartes::kFillNames[snap.fillKind]);
+				tag(name.c_str(), name.size(), colors.row[1]);
+			}
 		}
 
 		nvgSave(vg);
 		nvgIntersectScissor(vg, gx, gy, gw, gh);
+
+		// A fill in this bar: its stretch lighter
+		const int fillStep = snap.fillStart >= 0 ? snap.fillStart / descartes::kUnitsPerStep : kSteps;
+		if (fillStep < kSteps) {
+			nvgBeginPath(vg);
+			nvgRect(vg, xOf(fillStep), gy, gx + gw - xOf(fillStep), gh);
+			nvgFillColor(vg, rgb(colors.hi, 0.06f));
+			nvgFill(vg);
+		}
 
 		// Beat lines: faint every sixteenth, a little more every quarter, the
 		// downbeat strongest
@@ -268,12 +281,42 @@ struct ComteDisplay : widget::Widget {
 		const float insetX = std::min(colW * 0.14f, 3.f), insetY = rowH * 0.16f;
 		const float cw = colW - 2.f * insetX, ch = rowH - 2.f * insetY;
 		const float radius = std::min(cw, ch) * 0.3f;
-		auto glow = [&](float x, float y, Rgb c, float alpha) {
+		auto glow = [&](float x, float y, float cw, Rgb c, float alpha) {
 			const float g = std::min(cw, ch) * 0.6f;
 			nvgBeginPath(vg);
 			nvgRect(vg, x - g, y - g, cw + 2.f * g, ch + 2.f * g);
 			nvgFillPaint(vg, nvgBoxGradient(vg, x, y, cw, ch, radius, g, rgb(c, alpha), rgb(c, 0.f)));
 			nvgFill(vg);
+		};
+		auto cell = [&](int r, float x, float y, float cw, bool accent, bool now) {
+			Rgb c = accent ? mix(colors.row[r], colors.hi, 0.45f) : colors.row[r];
+			if (now)
+				c = mix(c, colors.hi, 0.5f);
+			if (accent || now)
+				glow(x, y, cw, colors.row[r], now ? 0.7f : 0.35f);
+			nvgBeginPath(vg);
+			nvgRoundedRect(vg, x, y, cw, ch, std::min(radius, cw * 0.3f));
+			nvgFillColor(vg, rgb(c, accent || now ? 1.f : 0.82f));
+			nvgFill(vg);
+		};
+		// A fill's hits in one row and step, each as wide as the time to the
+		// next, up to a step
+		auto fillCells = [&](int r, int step, float y, bool now) {
+			using namespace descartes;
+			const FillPattern& f = snap.fill;
+			bool any = false;
+			for (int u = step * kUnitsPerStep; u < (step + 1) * kUnitsPerStep; u++) {
+				const bool accent = f.accents[u] >> r & 1;
+				if (!(f.triggers[u] >> r & 1) && !accent)
+					continue;
+				any = true;
+				int length = 1;
+				while (length < kUnitsPerStep && u + length < kUnitsPerBar && !(f.triggers[u + length] >> r & 1))
+					length++;
+				const float unit = colW / kUnitsPerStep;
+				cell(r, gx + u * unit + insetX * length / kUnitsPerStep, y, cw * length / kUnitsPerStep, accent, now);
+			}
+			return any;
 		};
 		// Keep played steps (descartes::keptStep): up to the cursor, what
 		// played; after it, the preview
@@ -291,21 +334,17 @@ struct ComteDisplay : widget::Widget {
 					const float y = gy + r * rowH + insetY;
 					const bool hit = trig & (1 << r);
 					const bool accent = r < 3 && (acc & (1 << r));
-					if (!hit && !accent) {
-						nvgBeginPath(vg);
-						nvgCircle(vg, x + cw * 0.5f, y + ch * 0.5f, std::min(cw, ch) * (step & 1 ? 0.07f : 0.11f));
-						nvgFillColor(vg, rgb(colors.row[r], now ? 0.45f : (step & 1 ? 0.14f : 0.24f)));
-						nvgFill(vg);
+					if (step >= fillStep) {
+						if (fillCells(r, step, y, now))
+							continue;
+					}
+					else if (hit || accent) {
+						cell(r, x, y, cw, accent, now);
 						continue;
 					}
-					Rgb c = accent ? mix(colors.row[r], colors.hi, 0.45f) : colors.row[r];
-					if (now)
-						c = mix(c, colors.hi, 0.5f);
-					if (accent || now)
-						glow(x, y, colors.row[r], now ? 0.7f : 0.35f);
 					nvgBeginPath(vg);
-					nvgRoundedRect(vg, x, y, cw, ch, radius);
-					nvgFillColor(vg, rgb(c, accent || now ? 1.f : 0.82f));
+					nvgCircle(vg, x + cw * 0.5f, y + ch * 0.5f, std::min(cw, ch) * (step & 1 ? 0.07f : 0.11f));
+					nvgFillColor(vg, rgb(colors.row[r], now ? 0.45f : (step & 1 ? 0.14f : 0.24f)));
 					nvgFill(vg);
 				}
 			}
