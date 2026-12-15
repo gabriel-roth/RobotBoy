@@ -13,6 +13,7 @@ struct CalqueSnapshot {
 	descartes::Preview preview = {};
 	int8_t playStep = -1;   // the step most recently evaluated; -1 none
 	bool euclidean = false;
+	bool frozen = false;    // FREEZE on (pending unfreezes included)
 };
 
 // The side of Descartes that Calque reads. A separate base, so Calque needn't

@@ -27,6 +27,7 @@ struct Descartes : Module, CalqueSource {
 		INTERPLAY_PARAM,
 		JITTER_PARAM,
 		MODE_PARAM,
+		FREEZE_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -65,6 +66,7 @@ struct Descartes : Module, CalqueSource {
 		HAND_LO_LIGHT,
 		BELL_LIGHT,
 		SHAKER_LIGHT,
+		FREEZE_LIGHT,
 		LIGHTS_LEN
 	};
 
@@ -81,6 +83,8 @@ struct Descartes : Module, CalqueSource {
 	descartes::Settings settings;
 	dsp::SchmittTrigger clockTrigger;
 	dsp::SchmittTrigger resetTrigger;
+	dsp::BooleanTrigger freezeTrigger;
+	float freezeBlink = 0.f;  // seconds, for the pending-unfreeze blink
 	dsp::ClockDivider lightDivider;
 	dsp::ClockDivider expanderDivider;
 	dsp::ClockDivider previewDivider;
@@ -94,6 +98,7 @@ struct Descartes : Module, CalqueSource {
 	// applied by process().
 	std::atomic<int> resolution{0};  // 0/1/2 = 4/8/24 PPQN
 	std::atomic<bool> gateMode{false};
+	std::atomic<bool> waitForBar{true};  // unfreeze at the next bar start
 
 	Descartes() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -110,6 +115,7 @@ struct Descartes : Module, CalqueSource {
 		configParam(INTERPLAY_PARAM, 0.f, 1.f, 0.5f, "Interplay", "%", 0.f, 200.f);
 		configParam(JITTER_PARAM, 0.f, 1.f, 0.f, "Jitter", "%", 0.f, 100.f);
 		configSwitch(MODE_PARAM, 0.f, 1.f, 0.f, "Mode", {"Map", "Euclidean"});
+		configButton(FREEZE_PARAM, "Freeze");
 
 		configInput(X_INPUT, "Map X CV");
 		configInput(Y_INPUT, "Map Y CV");
@@ -153,13 +159,87 @@ struct Descartes : Module, CalqueSource {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "resolution", json_integer(resolution.load()));
 		json_object_set_new(rootJ, "gateMode", json_boolean(gateMode.load()));
+		json_object_set_new(rootJ, "waitForBar", json_boolean(waitForBar.load()));
+		// A frozen patch reloads frozen (a pending unfreeze reloads frozen)
+		const descartes::Engine& e = transport.engine();
+		if (e.frozen())
+			json_object_set_new(rootJ, "frozen", frozenToJson(e.frozenState()));
 		return rootJ;
+	}
+
+	static json_t* bytes(const uint8_t* v, int n) {
+		json_t* a = json_array();
+		for (int i = 0; i < n; i++)
+			json_array_append_new(a, json_integer(v[i]));
+		return a;
+	}
+	static void readBytes(json_t* a, uint8_t* v, int n) {
+		for (int i = 0; i < n && a; i++)
+			if (json_t* x = json_array_get(a, i))
+				v[i] = uint8_t(clamp((int) json_integer_value(x), 0, 255));
+	}
+
+	static json_t* frozenToJson(const descartes::FrozenState& f) {
+		using namespace descartes;
+		json_t* j = json_object();
+		const Settings& s = f.settings;
+		const uint8_t set[10] = {s.x, s.y, s.chaos, s.fill[0], s.fill[1], s.fill[2], s.ratio, s.interplay, s.jitter,
+		                         uint8_t(s.euclidean)};
+		json_object_set_new(j, "settings", bytes(set, 10));
+		const Tuning& t = f.tuning;
+		json_object_set_new(j, "pair", bytes(&t.pair[0][0], kNumPercOutputs * kNumPercOutputs));
+		json_object_set_new(j, "ksh", bytes(&t.ksh[0][0], kNumPercOutputs * 3));
+		json_object_set_new(j, "densityScale", bytes(t.densityScale, kNumPercOutputs));
+		json_object_set_new(j, "sparseFloor", bytes(t.sparseFloor, 3));
+		const uint8_t strict[3] = {t.strictKs, t.strictH, t.strictPair};
+		json_object_set_new(j, "strict", bytes(strict, 3));
+		json_object_set_new(j, "perturbation", bytes(f.perturbation, 3));
+		uint8_t jit[kNumPercOutputs * 16];
+		for (int i = 0; i < kNumPercOutputs * 16; i++)
+			jit[i] = uint8_t(f.jitter[i / 16][i % 16] + 128);   // stored offset by 128
+		json_object_set_new(j, "jitter", bytes(jit, kNumPercOutputs * 16));
+		return j;
+	}
+
+	static descartes::FrozenState frozenFromJson(json_t* j) {
+		using namespace descartes;
+		FrozenState f;
+		uint8_t set[10] = {};
+		readBytes(json_object_get(j, "settings"), set, 10);
+		Settings& s = f.settings;
+		s.x = set[0]; s.y = set[1]; s.chaos = set[2];
+		s.fill[0] = set[3]; s.fill[1] = set[4]; s.fill[2] = set[5];
+		s.ratio = set[6]; s.interplay = std::min<uint8_t>(set[7], 200); s.jitter = std::min<uint8_t>(set[8], kJitterMax);
+		s.euclidean = set[9] != 0;
+		Tuning& t = f.tuning;
+		readBytes(json_object_get(j, "pair"), &t.pair[0][0], kNumPercOutputs * kNumPercOutputs);
+		readBytes(json_object_get(j, "ksh"), &t.ksh[0][0], kNumPercOutputs * 3);
+		readBytes(json_object_get(j, "densityScale"), t.densityScale, kNumPercOutputs);
+		readBytes(json_object_get(j, "sparseFloor"), t.sparseFloor, 3);
+		uint8_t strict[3] = {t.strictKs, t.strictH, t.strictPair};
+		readBytes(json_object_get(j, "strict"), strict, 3);
+		t.strictKs = strict[0]; t.strictH = strict[1]; t.strictPair = strict[2];
+		readBytes(json_object_get(j, "perturbation"), f.perturbation, 3);
+		uint8_t jit[kNumPercOutputs * 16];
+		for (int i = 0; i < kNumPercOutputs * 16; i++)
+			jit[i] = 128;
+		readBytes(json_object_get(j, "jitter"), jit, kNumPercOutputs * 16);
+		for (int i = 0; i < kNumPercOutputs * 16; i++)
+			f.jitter[i / 16][i % 16] = int8_t(int(jit[i]) - 128);
+		return f;
 	}
 
 	void dataFromJson(json_t* rootJ) override {
 		json_t* resJ = json_object_get(rootJ, "resolution");
 		resolution = resJ ? clamp((int) json_integer_value(resJ), 0, 2) : 0;
 		gateMode = json_is_true(json_object_get(rootJ, "gateMode"));
+		json_t* waitJ = json_object_get(rootJ, "waitForBar");
+		waitForBar = waitJ ? json_is_true(waitJ) : true;
+		descartes::Engine& e = transport.engine();
+		if (json_t* frozenJ = json_object_get(rootJ, "frozen"))
+			e.restoreFrozen(frozenFromJson(frozenJ));
+		else if (e.frozen())
+			e.unfreeze();
 	}
 
 	// Knob + CV / 10 V, clamped to 0-1, as an 8-bit value like Grids' ADC
@@ -227,7 +307,9 @@ struct Descartes : Module, CalqueSource {
 		CalqueSnapshot p;
 		transport.engine().preview(liveSettings, p.preview);
 		p.playStep = transport.engine().lastStep();
-		p.euclidean = liveSettings.euclidean;
+		const descartes::Engine& e = transport.engine();
+		p.euclidean = e.frozen() ? e.frozenState().settings.euclidean : liveSettings.euclidean;
+		p.frozen = e.frozen();
 		snapshot.begin();
 		snapshot.data = p;
 		snapshot.end();
@@ -236,6 +318,14 @@ struct Descartes : Module, CalqueSource {
 	void process(const ProcessArgs& args) override {
 		transport.setResolution(resolution.load(std::memory_order_relaxed));
 		transport.setGateMode(gateMode.load(std::memory_order_relaxed));
+		descartes::Engine& engine = transport.engine();
+		engine.setWaitForBar(waitForBar.load(std::memory_order_relaxed));
+		// FREEZE latches the knobs and CVs as they are now
+		if (freezeTrigger.process(params[FREEZE_PARAM].getValue() > 0.f)) {
+			descartes::Settings now;
+			readSettings(now);
+			engine.pressFreeze(now);
+		}
 
 		bool resetRise = resetTrigger.process(inputs[RESET_INPUT].getVoltage(), 0.1f, 1.f);
 		dsp::SchmittTrigger::Event clock = clockTrigger.processEvent(inputs[CLOCK_INPUT].getVoltage(), 0.1f, 1.f);
@@ -273,6 +363,19 @@ struct Descartes : Module, CalqueSource {
 				lights[i].setBrightnessSmooth(lightTimer[i] > 0.f ? 1.f : 0.f, dt);
 				lightTimer[i] = std::max(lightTimer[i] - dt, 0.f);
 			}
+			// FREEZE: lit while frozen, blinking (4 Hz) while an unfreeze waits
+			// for the bar
+			float freezeOn = 0.f;
+			if (engine.unfreezePending()) {
+				freezeBlink += dt;
+				if (freezeBlink >= 0.25f)
+					freezeBlink -= 0.25f;
+				freezeOn = freezeBlink < 0.125f ? 1.f : 0.f;
+			} else {
+				freezeBlink = 0.f;
+				freezeOn = engine.frozen() ? 1.f : 0.f;
+			}
+			lights[FREEZE_LIGHT].setBrightness(freezeOn);
 		}
 	}
 };
@@ -331,6 +434,8 @@ struct DescartesWidget : ModuleWidget {
 		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(28.435, 94.3)), module, Descartes::S_LIGHT));
 		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(42.925, 94.3)), module, Descartes::H_LIGHT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(52.215, 98.5)), module, Descartes::RESET_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<WhiteLight>>(mm2px(Vec(66.705, 98.5)), module,
+			Descartes::FREEZE_PARAM, Descartes::FREEZE_LIGHT));
 
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(8.745, 114.0)), module, Descartes::ACC_K_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(23.235, 114.0)), module, Descartes::ACC_S_OUTPUT));
@@ -352,6 +457,9 @@ struct DescartesWidget : ModuleWidget {
 		menu->addChild(createIndexSubmenuItem("Outputs", {"Triggers", "Gates"},
 			[=]() { return module->gateMode.load() ? 1 : 0; },
 			[=](int i) { withMenuUndo(module, "change outputs", [=]() { module->gateMode = i == 1; }); }));
+		menu->addChild(createBoolMenuItem("Wait for bar to unfreeze", "",
+			[=]() { return module->waitForBar.load(); },
+			[=](bool b) { withMenuUndo(module, "change unfreeze timing", [=]() { module->waitForBar = b; }); }));
 	}
 };
 

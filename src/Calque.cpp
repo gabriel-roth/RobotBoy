@@ -151,7 +151,7 @@ struct CalqueDisplay : widget::Widget {
 		const float w = box.size.x, h = box.size.y;
 		const float pad = w * 0.02f;
 		const float labelW = w * 0.1f;    // row labels at the left (up to 4 letters)
-		const float headerH = h * 0.09f;  // room for the EUCLID tag
+		const float headerH = h * 0.09f;  // room for the EUCLID and FROZEN tags
 		const float gx = labelW, gy = headerH;
 		const float gw = w - labelW - pad, gh = h - headerH - pad;
 		const float rowH = gh / kRows;
@@ -169,21 +169,28 @@ struct CalqueDisplay : widget::Widget {
 				nvgFillColor(vg, rgb(kRow[r], 0.85f));
 				nvgText(vg, labelW * 0.5f, gy + (r + 0.5f) * rowH, kNames[r], nullptr);
 			}
-			if (snap.euclidean) {
-				// A tag in a rounded outline, top right
-				const float fs = headerH * 0.45f;
+			// Tags in rounded outlines, top right, right to left: EUCLID,
+			// then FROZEN (in the HAND HI cyan)
+			const float fs = headerH * 0.45f;
+			float right = w - pad;
+			auto tag = [&](const char* text, int len, Rgb color) {
 				nvgFontSize(vg, fs);
-				const float tw = fs * 0.55f * 6.f, th = fs * 1.3f;
-				const float tx = w - pad - tw - fs * 0.8f, ty = headerH * 0.5f - th * 0.5f;
+				const float tw = fs * 0.55f * len + fs * 0.8f, th = fs * 1.3f;
+				const float tx = right - tw, ty = headerH * 0.5f - th * 0.5f;
 				nvgBeginPath(vg);
-				nvgRoundedRect(vg, tx, ty, tw + fs * 0.8f, th, th * 0.5f);
-				nvgStrokeColor(vg, rgb(kText, 0.7f));
+				nvgRoundedRect(vg, tx, ty, tw, th, th * 0.5f);
+				nvgStrokeColor(vg, rgb(color, 0.7f));
 				nvgStrokeWidth(vg, 0.8f);
 				nvgStroke(vg);
-				nvgFillColor(vg, rgb(kText));
+				nvgFillColor(vg, rgb(color));
 				nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
-				nvgText(vg, tx + (tw + fs * 0.8f) * 0.5f, headerH * 0.5f, "EUCLID", nullptr);
-			}
+				nvgText(vg, tx + tw * 0.5f, headerH * 0.5f, text, nullptr);
+				right = tx - fs * 0.6f;
+			};
+			if (snap.euclidean)
+				tag("EUCLID", 6, kText);
+			if (snap.frozen)
+				tag("FROZEN", 6, kRow[3]);
 		}
 
 		nvgSave(vg);

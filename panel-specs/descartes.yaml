@@ -53,6 +53,8 @@ elements:
   - {text: INTERPLAY, grid: labels, col: 5, row: fillcv, size: 2.0}
   - {name: JITTER_PARAM, grid: main, col: 5, row: perc}
   - {text: JITTER, grid: labels, col: 5, row: perc, size: 2.0}
+  - {name: FREEZE_PARAM, grid: main, col: 5, row: outs, widget: VCVBezel}  # VCVLightBezel<WhiteLight> in the .cpp
+  - {text: FREEZE, grid: labels, col: 5, row: outs, size: 2.0}
 
   - row: {grid: main, at: fills}
     place: [{name: FILL_K_PARAM}, {name: FILL_S_PARAM}, {name: FILL_H_PARAM}, {name: MODE_PARAM, widget: CKSS}]

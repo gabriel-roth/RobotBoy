@@ -132,6 +132,16 @@ struct Preview {
 	uint8_t accents[32];
 };
 
+// FREEZE: everything the pattern depends on, latched when it freezes. The
+// Settings as read, the Tuning, and the bar's random draws (K/S/H
+// perturbation, percussion jitter).
+struct FrozenState {
+	Settings settings;
+	Tuning tuning;
+	uint8_t perturbation[3] = {};
+	int8_t jitter[kNumPercOutputs][16] = {};
+};
+
 // Clock resolution 0/1/2 (4, 8, 24 PPQN) -> ticks per clock (grids.cc
 // ticks_granularity).
 uint8_t ticksPerClock(int resolution);
@@ -164,8 +174,31 @@ public:
 	void setTuning(const Tuning& t) { tuning_ = t; }
 	const Tuning& tuning() const { return tuning_; }
 
+	// FREEZE. Frozen, the engine plays from the state latched at freezing
+	// (FrozenState) whatever Settings tick() and preview() are given, and
+	// draws nothing at bar start, so every bar repeats; the clock, step and
+	// Euclidean counters run on. Unfrozen, it plays the live Settings and
+	// draws again from the next bar start.
+	// The FREEZE button: frozen -> unfreeze (pending until the next bar start
+	// if wait-for-bar is on), pending -> cancel (stay frozen), live -> freeze
+	// at once with `live` latched.
+	void pressFreeze(const Settings& live);
+	void freeze(const Settings& live);
+	void unfreeze();
+	// Unfreezing waits for the next bar start (step 0, or reset)
+	void setWaitForBar(bool wait) { waitForBar_ = wait; }
+	bool frozen() const { return frozen_; }
+	bool unfreezePending() const { return frozen_ && unfreezePending_; }
+	const FrozenState& frozenState() const { return frozenState_; }
+	// A frozen patch reloading: frozen with `f` latched, nothing pending
+	void restoreFrozen(const FrozenState& f);
+
 private:
 	void drawBarRandomness(const Settings& s);
+	const Settings& effective(const Settings& live) const { return frozen_ ? frozenState_.settings : live; }
+	const Tuning& effectiveTuning() const { return frozen_ ? frozenState_.tuning : tuning_; }
+	const uint8_t* effectivePerturbation() const { return frozen_ ? frozenState_.perturbation : perturbation_; }
+	const int8_t (*effectiveJitter() const)[16] { return frozen_ ? frozenState_.jitter : jitter_; }
 	void evaluateEuclidean(const Settings& s, StepOutput& out);
 
 	uint16_t kshRng_;
@@ -177,6 +210,10 @@ private:
 	uint8_t perturbation_[3] = {};
 	int8_t jitter_[kNumPercOutputs][16] = {};  // percussion slot x sixteenth, drawn at step 0
 	Tuning tuning_;
+	bool frozen_ = false;
+	bool unfreezePending_ = false;
+	bool waitForBar_ = true;
+	FrozenState frozenState_;
 };
 
 }  // namespace descartes

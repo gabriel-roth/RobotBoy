@@ -288,6 +288,9 @@ void Engine::seed(uint16_t kshSeed, uint16_t percSeed) {
 }
 
 void Engine::reset() {
+	// Reset is a bar start: a pending unfreeze goes live
+	if (frozen_ && unfreezePending_)
+		unfreeze();
 	step_ = 0;
 	pulse_ = 0;
 	for (uint8_t i = 0; i < kNumParts; i++)
@@ -302,14 +305,19 @@ StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
 	// pulse check; a step is evaluated only when the pulse counter is 0.
 	kshRng_ = lfsrUpdate(kshRng_);
 	if (pulse_ == 0) {
+		// A pending unfreeze goes live at the bar start
+		if (step_ == 0 && frozen_ && unfreezePending_)
+			unfreeze();
+		const Settings& e = effective(s);
 		out.evaluated = true;
 		lastStep_ = step_;
-		if (s.euclidean) {
-			evaluateEuclidean(s, out);
+		if (e.euclidean) {
+			evaluateEuclidean(e, out);
 		} else {
-			drawBarRandomness(s);
-			evalDrums(step_, s, tuning_, perturbation_, out);
-			evalPercussion(step_, s, tuning_, jitter_, out);
+			if (!frozen_)
+				drawBarRandomness(e);
+			evalDrums(step_, e, effectiveTuning(), effectivePerturbation(), out);
+			evalPercussion(step_, e, effectiveTuning(), effectiveJitter(), out);
 		}
 	}
 
@@ -361,7 +369,48 @@ void Engine::evaluateEuclidean(const Settings& s, StepOutput& out) {
 	evalEuclidean(step_, s, counters, out);
 }
 
-void Engine::preview(const Settings& s, Preview& out) const {
+void Engine::pressFreeze(const Settings& live) {
+	if (!frozen_)
+		freeze(live);
+	else if (unfreezePending_)
+		unfreezePending_ = false;  // cancel: stay frozen
+	else if (waitForBar_)
+		unfreezePending_ = true;
+	else
+		unfreeze();
+}
+
+void Engine::freeze(const Settings& live) {
+	frozenState_.settings = live;
+	frozenState_.tuning = tuning_;
+	for (int i = 0; i < kNumParts; i++)
+		frozenState_.perturbation[i] = perturbation_[i];
+	for (int slot = 0; slot < kNumPercOutputs; slot++)
+		for (int k = 0; k < 16; k++)
+			frozenState_.jitter[slot][k] = jitter_[slot][k];
+	frozen_ = true;
+	unfreezePending_ = false;
+}
+
+void Engine::unfreeze() {
+	// The live state's draws are the latched ones until the next bar start
+	for (int i = 0; i < kNumParts; i++)
+		perturbation_[i] = frozenState_.perturbation[i];
+	for (int slot = 0; slot < kNumPercOutputs; slot++)
+		for (int k = 0; k < 16; k++)
+			jitter_[slot][k] = frozenState_.jitter[slot][k];
+	frozen_ = false;
+	unfreezePending_ = false;
+}
+
+void Engine::restoreFrozen(const FrozenState& f) {
+	frozenState_ = f;
+	frozen_ = true;
+	unfreezePending_ = false;
+}
+
+void Engine::preview(const Settings& live, Preview& out) const {
+	const Settings& s = effective(live);
 	for (uint8_t k = 0; k < kStepsPerPattern; k++) {
 		StepOutput o = {true, 0, 0};
 		if (s.euclidean) {
@@ -386,8 +435,8 @@ void Engine::preview(const Settings& s, Preview& out) const {
 			}
 			evalEuclidean(k, s, counters, o);
 		} else {
-			evalDrums(k, s, tuning_, perturbation_, o);
-			evalPercussion(k, s, tuning_, jitter_, o);
+			evalDrums(k, s, effectiveTuning(), effectivePerturbation(), o);
+			evalPercussion(k, s, effectiveTuning(), effectiveJitter(), o);
 		}
 		out.triggers[k] = o.triggers;
 		out.accents[k] = o.accents;
