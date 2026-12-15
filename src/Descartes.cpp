@@ -310,6 +310,8 @@ struct Descartes : Module, CalqueSource {
 		const descartes::Engine& e = transport.engine();
 		p.euclidean = e.frozen() ? e.frozenState().settings.euclidean : liveSettings.euclidean;
 		p.frozen = e.frozen();
+		p.played = e.played();
+		p.playedMask = e.playedMask();
 		snapshot.begin();
 		snapshot.data = p;
 		snapshot.end();

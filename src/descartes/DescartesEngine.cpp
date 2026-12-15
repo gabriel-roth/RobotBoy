@@ -293,6 +293,7 @@ void Engine::reset() {
 		unfreeze();
 	step_ = 0;
 	pulse_ = 0;
+	playedMask_ = 0;
 	for (uint8_t i = 0; i < kNumParts; i++)
 		euclideanStep_[i] = 0;
 	lastStep_ = -1;
@@ -319,6 +320,12 @@ StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
 			evalDrums(step_, e, effectiveTuning(), effectivePerturbation(), out);
 			evalPercussion(step_, e, effectiveTuning(), effectiveJitter(), out);
 		}
+		// Record what played; a new bar starts empty
+		if (step_ == 0)
+			playedMask_ = 0;
+		played_.triggers[step_] = out.triggers;
+		played_.accents[step_] = out.accents;
+		playedMask_ |= uint32_t(1) << step_;
 	}
 
 	// Firmware TickClock(): advance, the Euclidean counters on even steps.

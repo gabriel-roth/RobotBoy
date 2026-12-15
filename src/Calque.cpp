@@ -16,6 +16,16 @@ Calque::Calque() {
 	config(0, 0, 0, 0);
 }
 
+json_t* Calque::dataToJson() {
+	json_t* rootJ = json_object();
+	json_object_set_new(rootJ, "keepPlayed", json_boolean(keepPlayed.load()));
+	return rootJ;
+}
+
+void Calque::dataFromJson(json_t* rootJ) {
+	keepPlayed = json_is_true(json_object_get(rootJ, "keepPlayed"));
+}
+
 CalqueSource* Calque::source() const {
 	if (CalqueSource* s = dynamic_cast<CalqueSource*>(leftExpander.module))
 		return s;
@@ -239,16 +249,25 @@ struct CalqueDisplay : widget::Widget {
 			nvgFillPaint(vg, nvgBoxGradient(vg, x, y, cw, ch, radius, g, rgb(c, alpha), rgb(c, 0.f)));
 			nvgFill(vg);
 		};
+		// Keep played steps: before the cursor, what played (an unevaluated
+		// step played nothing); from the cursor on, the preview
+		const bool keep = module && module->keepPlayed.load() && playing;
 		for (int pass = 0; pass < 2; pass++) {
 			for (int step = 0; step < kSteps; step++) {
 				const bool now = playing && step == snap.playStep;
+				uint8_t trig = snap.preview.triggers[step], acc = snap.preview.accents[step];
+				if (keep && step < snap.playStep) {
+					const bool was = snap.playedMask & (uint32_t(1) << step);
+					trig = was ? snap.played.triggers[step] : 0;
+					acc = was ? snap.played.accents[step] : 0;
+				}
 				if ((pass == 1) != now)
 					continue;
 				const float x = xOf(step) + insetX;
 				for (int r = 0; r < kRows; r++) {
 					const float y = gy + r * rowH + insetY;
-					const bool hit = snap.preview.triggers[step] & (1 << r);
-					const bool accent = r < 3 && (snap.preview.accents[step] & (1 << r));
+					const bool hit = trig & (1 << r);
+					const bool accent = r < 3 && (acc & (1 << r));
 					if (!hit && !accent) {
 						nvgBeginPath(vg);
 						nvgCircle(vg, x + cw * 0.5f, y + ch * 0.5f, std::min(cw, ch) * (step & 1 ? 0.07f : 0.11f));
@@ -286,6 +305,16 @@ struct CalqueWidget : ModuleWidget {
 		display->box.size = mm2px(Vec(kScreenW, kScreenH));
 		display->module = module;
 		addChild(display);
+	}
+
+	void appendContextMenu(Menu* menu) override {
+		Calque* module = getModule<Calque>();
+		if (!module)
+			return;
+		menu->addChild(new MenuSeparator);
+		menu->addChild(createBoolMenuItem("Keep played steps", "",
+			[=]() { return module->keepPlayed.load(); },
+			[=](bool b) { withMenuUndo(module, "change keep played steps", [=]() { module->keepPlayed = b; }); }));
 	}
 };
 

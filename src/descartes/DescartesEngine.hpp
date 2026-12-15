@@ -190,6 +190,12 @@ public:
 	bool frozen() const { return frozen_; }
 	bool unfreezePending() const { return frozen_ && unfreezePending_; }
 	const FrozenState& frozenState() const { return frozenState_; }
+
+	// What the engine actually output on each step of the current bar, in the
+	// Preview layout; playedMask() bit k is set once step k has been
+	// evaluated this bar. Cleared at the bar start (step 0) and on reset.
+	const Preview& played() const { return played_; }
+	uint32_t playedMask() const { return playedMask_; }
 	// A frozen patch reloading: frozen with `f` latched, nothing pending
 	void restoreFrozen(const FrozenState& f);
 
@@ -214,6 +220,8 @@ private:
 	bool unfreezePending_ = false;
 	bool waitForBar_ = true;
 	FrozenState frozenState_;
+	Preview played_ = {};
+	uint32_t playedMask_ = 0;
 };
 
 }  // namespace descartes

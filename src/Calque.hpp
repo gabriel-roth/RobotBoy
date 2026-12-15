@@ -1,4 +1,5 @@
 #pragma once
+#include <atomic>
 #include "plugin.hpp"
 #include "descartes/DescartesEngine.hpp"
 #include "shared/Published.hpp"
@@ -14,6 +15,10 @@ struct CalqueSnapshot {
 	int8_t playStep = -1;   // the step most recently evaluated; -1 none
 	bool euclidean = false;
 	bool frozen = false;    // FREEZE on (pending unfreezes included)
+	// What actually played this bar (Engine::played): bit k of playedMask set
+	// once step k has played
+	descartes::Preview played = {};
+	uint32_t playedMask = 0;
 };
 
 // The side of Descartes that Calque reads. A separate base, so Calque needn't
@@ -25,6 +30,11 @@ struct CalqueSource {
 
 struct Calque : Module {
 	Calque();
+	// "Keep played steps": steps before the play cursor show what Descartes
+	// output on them, the rest the preview. Saved with the patch.
+	std::atomic<bool> keepPlayed{false};
+	json_t* dataToJson() override;
+	void dataFromJson(json_t* rootJ) override;
 	// The module it shows: Descartes on the left, else on the right, else
 	// null. Called from the audio and UI threads.
 	CalqueSource* source() const;

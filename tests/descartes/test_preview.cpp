@@ -123,6 +123,54 @@ static void testNoDisturb() {
 	}
 }
 
+// Played steps (Calque's "Keep played steps"): the engine records what it
+// output on each step of the bar; settings changed mid-bar leave the recorded
+// part alone while the preview after the cursor follows them. Bar start and
+// reset clear the record.
+static void testPlayed() {
+	Settings a = drum(60, 190, 0, 150, 200), b = drum(220, 30, 0, 40, 90);
+	Engine e;
+	for (int k = 0; k < 16; k++)
+		e.tick(a, 6);                       // one bar, so step 0 is next
+	StepOutput out[32] = {};
+	for (int k = 0; k < 8; k++)             // steps 0..14 at 4 PPQN
+		out[2 * k] = e.tick(a, 6);
+	check(e.playedMask() == 0x5555u && e.lastStep() == 14, "played mask: even steps 0-14", int(e.playedMask()));
+	for (int k = 0; k <= 14; k += 2)
+		check(e.played().triggers[k] == out[k].triggers && e.played().accents[k] == out[k].accents, "played = output",
+		      k);
+	// Settings change mid-bar: the record keeps what played; the preview after
+	// the cursor is the new settings' and differs from the old ones'
+	Preview pa, pb;
+	e.preview(a, pa);
+	e.preview(b, pb);
+	bool differs = false;
+	for (int k = 16; k < 32; k++)
+		differs |= pa.triggers[k] != pb.triggers[k] || pa.accents[k] != pb.accents[k];
+	check(differs, "preview after the cursor follows the new settings");
+	for (int k = 8; k < 16; k++) {
+		StepOutput o = e.tick(b, 6);
+		check(o.triggers == pb.triggers[2 * k] && o.accents == pb.accents[2 * k], "rest of bar plays the preview", k);
+		check(e.played().triggers[2 * k] == o.triggers, "played records the new steps", k);
+	}
+	for (int k = 0; k <= 14; k += 2)
+		check(e.played().triggers[k] == out[k].triggers, "earlier steps keep what played", k);
+	check(e.playedMask() == 0x55555555u, "whole bar played");
+	// Bar start clears: after step 0 only bit 0 is set
+	e.tick(b, 6);
+	check(e.playedMask() == 1u, "bar start clears the record", int(e.playedMask()));
+	e.tick(b, 6);
+	e.reset();
+	check(e.playedMask() == 0u, "reset clears the record");
+	// A stopped clock leaves the record as it is
+	e.tick(b, 6);
+	e.tick(b, 6);
+	uint32_t m = e.playedMask();
+	Preview p;
+	e.preview(a, p);
+	check(e.playedMask() == m && m == 0x5u, "preview leaves the record", int(m));
+}
+
 int main() {
 	testLastStep();
 	const Settings cfgs[] = {drum(0, 0, 0, 128, 0), drum(255, 255, 255, 200, 0), drum(90, 160, 200, 60, 128),
@@ -161,6 +209,7 @@ int main() {
 	testEuclid(0x28, 0x58, 0x98, 2);   // 6, 12, 20
 	testEuclid(0x90, 0xB0, 0xF8, 3);   // 19, 23, 32
 	testNoDisturb();
+	testPlayed();
 	if (failures) { std::printf("test_preview: %d failures\n", failures); return 1; }
 	std::printf("test_preview: all passed\n");
 	return 0;
