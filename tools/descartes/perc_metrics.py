@@ -64,12 +64,14 @@ def generate(levels, thresholds, config, positions=POSITIONS, settings=SETTINGS)
         ksh = calibrate.skeleton(positions, dens, ratio)
         amount = engine.perc_amount(ratio, dens)
         fill = sum(engine.effective_fill(dv, engine.SPARSE_FLOOR[i], ratio) for i in range(3)) // 3
+        amounts = [amount * config.density[s] // 100 for s in range(config.n)]
         if amount == 0:
             perc = np.zeros((len(positions), config.n, 16), bool)
         else:
-            thr = np.array([[engine.perc_threshold(thresholds, s, fill, amount, x, y) for s in range(config.n)]
+            thr = np.array([[engine.perc_threshold(thresholds, s, fill, amounts[s], x, y) for s in range(config.n)]
                             for x, y in positions])
-            perc = calibrate.simulate(blend, ksh, thr, config)
+            active = np.array([a > 0 for a in amounts])[None, :]
+            perc = calibrate.simulate(blend, ksh, thr, config, active=active)
         out.append(perc)
         Ks.append((ksh & 1) > 0); Ss.append((ksh & 2) > 0); Hs.append((ksh & 4) > 0)
     return np.concatenate(out), np.concatenate(Ks), np.concatenate(Ss), np.concatenate(Hs)

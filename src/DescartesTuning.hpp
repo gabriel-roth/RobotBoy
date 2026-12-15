@@ -8,7 +8,8 @@
 
 struct DescartesTuning : Module {
 	enum ParamId {
-		// Pair penalties: the later output loses this when the earlier fired
+		// Symmetric pair penalties: an output loses this when the other has
+		// already fired on the step (outputs decided highest margin first)
 		PAIR_HI_LO_PARAM,
 		PAIR_HI_BELL_PARAM,
 		PAIR_HI_SHAKER_PARAM,

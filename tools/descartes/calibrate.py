@@ -50,26 +50,42 @@ def skeleton(positions, densities, ratio):
     return fired[:, 0] * 1 + fired[:, 1] * 2 + fired[:, 2] * 4
 
 
-def simulate(blend, ksh, thr, config=engine.THREE, jitter=None):
-    """One bar. thr: (n,) or (P, n); jitter (P, n, 16) or None. Returns (P, n, 16) hits.
-    Same arithmetic as engine.Engine.evaluate's percussion."""
+def simulate(blend, ksh, thr, config=engine.THREE, jitter=None, active=None):
+    """One bar. thr: (n,) or (P, n); jitter (P, n, 16) or None; active (P, n)
+    bool or None (inactive: scaled amount 0, never fires, blocks nothing).
+    Returns (P, n, 16) hits. Same arithmetic and order rule (config.order) as
+    engine.Engine.evaluate's percussion."""
     P = blend.shape[0]
     n = config.n
     thr = np.broadcast_to(np.asarray(thr, float), (P, n))
+    act = np.ones((P, n), bool) if active is None else np.broadcast_to(active, (P, n))
     out = np.zeros((P, n, 16), bool)
     rows = np.arange(P)
+    pair = config.pair
     for k in range(16):
         ctx = ksh[:, k] + 8 * k
         kpen = np.zeros((P, n), int)
         for p in range(3):
             kpen += ((ksh[:, k] >> p) & 1)[:, None] * config.ksh[None, :, p]
-        for s in range(n):
-            level = blend[rows, s, ctx] - kpen[:, s]
-            for j in range(s):
-                level = level - config.pair[j, s] * out[:, j, k]
-            if jitter is not None:
-                level = level + jitter[:, s, k]
-            out[:, s, k] = level > thr[:, s]
+        margin = blend[rows[:, None], np.arange(n)[None, :], ctx[:, None]] - kpen - thr
+        if jitter is not None:
+            margin = margin + jitter[:, :, k]
+        fired = np.zeros((P, n), bool)
+        if config.order == 'margin':
+            # Highest margin first, ties in slot order (stable sort); inactive
+            # slots last, and they never fire
+            key = np.where(act, -margin, np.inf)
+            order = np.argsort(key, axis=1, kind='stable')
+            for r in range(n):
+                s = order[:, r]
+                pen = (fired * pair[s]).sum(1)
+                fire = act[rows, s] & (margin[rows, s] - pen > 0)
+                fired[rows, s] = fire
+        else:
+            for s in range(n):
+                pen = (fired[:, :s] * pair[:s, s][None, :]).sum(1)
+                fired[:, s] = act[:, s] & (margin[:, s] - pen > 0)
+        out[:, :, k] = fired
     return out
 
 
@@ -84,17 +100,18 @@ def node_patches():
     return pos
 
 
-def calibrate(tables, config=engine.THREE):
-    """Returns uint8 (25, n_slots, FILL_POINTS, AMOUNT_POINTS)."""
+def calibrate(tables, config=engine.THREE, points=AMOUNT_POINTS):
+    """Returns uint8 (25, n_slots, FILL_POINTS, points). Fewer points than
+    AMOUNT_POINTS give the same leading points (tune4.py fits on 0..255)."""
     positions = node_patches()
     group = np.repeat(np.arange(25), 9)
     blend = blended_tables(tables, positions)
-    out = np.zeros((25, config.n, FILL_POINTS, AMOUNT_POINTS))
+    out = np.zeros((25, config.n, FILL_POINTS, points))
     for f in range(FILL_POINTS):
         fill = int(round(255 * f / (FILL_POINTS - 1)))
         ksh = skeleton(positions, (fill,) * 3, 0)
         out[:, :, f, 0] = 255
-        for n in range(1, AMOUNT_POINTS):
+        for n in range(1, points):
             # amount n * 255 / 16, so amount / 255 = n / 16 (the old axis's
             # n / (17 - 1), same arithmetic, so its points come out unchanged)
             target = np.array(config.max_hits) * n / 16

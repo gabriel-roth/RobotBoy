@@ -134,8 +134,8 @@ int main() {
 	}
 	// Non-default tuning: preview still equals playback
 	Tuning t;
-	t.pair[0][1] = 20;
-	t.pair[2][3] = 90;
+	t.setPair(0, 1, 20);
+	t.setPair(2, 3, 90);
 	t.ksh[3][1] = 0;
 	t.ksh[3][2] = 120;
 	t.densityScale[0] = 160;

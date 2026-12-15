@@ -3,7 +3,6 @@
 // rules hold (no percussion at Ratio 0, on odd steps, or in Euclidean mode).
 #include "descartes/DescartesEngine.hpp"
 #include "golden_vectors.hpp"
-#include "golden_vectors_ceiling255.hpp"
 #include <algorithm>
 #include <cstdio>
 #include <random>
@@ -201,6 +200,11 @@ static int totalDiffs(const Tuning& t) {
 	return d;
 }
 
+// A pair penalty moved well away from its default
+static void flipPair(Tuning& t, int i, int j) {
+	t.setPair(i, j, t.pair[i][j] > 100 ? 0 : 200);
+}
+
 // Each Tuning value moved off its default changes the output; the defaults
 // (and a reset to them) reproduce the golden vectors.
 static void tuning() {
@@ -209,12 +213,12 @@ static void tuning() {
 
 	struct Edit { const char* name; void (*apply)(Tuning&); };
 	const Edit edits[] = {
-		{"pair hi>lo", [](Tuning& t) { t.pair[0][1] = 0; }},
-		{"pair hi>bell", [](Tuning& t) { t.pair[0][2] = 200; }},
-		{"pair hi>shaker", [](Tuning& t) { t.pair[0][3] = 200; }},
-		{"pair lo>bell", [](Tuning& t) { t.pair[1][2] = 200; }},
-		{"pair lo>shaker", [](Tuning& t) { t.pair[1][3] = 200; }},
-		{"pair bell>shaker", [](Tuning& t) { t.pair[2][3] = 200; }},
+		{"pair hi-lo", [](Tuning& t) { flipPair(t, 0, 1); }},
+		{"pair hi-bell", [](Tuning& t) { flipPair(t, 0, 2); }},
+		{"pair hi-shaker", [](Tuning& t) { flipPair(t, 0, 3); }},
+		{"pair lo-bell", [](Tuning& t) { flipPair(t, 1, 2); }},
+		{"pair lo-shaker", [](Tuning& t) { flipPair(t, 1, 3); }},
+		{"pair bell-shaker", [](Tuning& t) { flipPair(t, 2, 3); }},
 		{"shaker vs snare", [](Tuning& t) { t.ksh[3][1] = 0; }},
 		{"shaker vs hat", [](Tuning& t) { t.ksh[3][2] = 0; }},
 		{"density hi", [](Tuning& t) { t.densityScale[0] = 50; }},
@@ -249,7 +253,7 @@ static void tuning() {
 			continue;
 		Engine e;
 		Tuning t;
-		t.pair[0][1] = 0;
+		t.setPair(0, 1, 0);
 		t.densityScale[3] = 200;
 		t.ksh[0][0] = 80;
 		t.jitterScale = 0;
@@ -305,7 +309,7 @@ static void densityKnob() {
 // INTERPLAY scales every pair penalty, clamps at 255, leaves the rest alone
 static void interplay() {
 	Tuning t;
-	t.pair[0][1] = 200;
+	t.setPair(0, 1, 200);
 	t.ksh[3][1] = 90;
 	t.densityScale[2] = 150;
 	Tuning same = withInterplay(t, 100);
@@ -318,11 +322,15 @@ static void interplay() {
 			check(zero.pair[j][s] == 0, "interplay 0", j, s);
 	Tuning dbl = withInterplay(t, 200);
 	check(dbl.pair[0][1] == 255, "interplay clamps 200 * 2", dbl.pair[0][1]);
-	check(dbl.pair[0][2] == 106, "interplay 53 * 2", dbl.pair[0][2]);
-	check(dbl.pair[2][3] == 14, "interplay 7 * 2", dbl.pair[2][3]);
+	for (int j = 0; j < 4; j++)
+		for (int s = 0; s < 4; s++) {
+			check(dbl.pair[j][s] == std::min(255, t.pair[j][s] * 2), "interplay * 2", j, s);
+			check(t.pair[j][s] == t.pair[s][j] && dbl.pair[j][s] == dbl.pair[s][j], "pair stays symmetric", j, s);
+		}
 	Tuning half = withInterplay(t, 50);
-	check(half.pair[2][3] == 3, "interplay 7 / 2 truncates", half.pair[2][3]);
-	check(half.pair[1][2] == 3, "interplay 6 / 2", half.pair[1][2]);
+	for (int j = 0; j < 4; j++)
+		for (int s = 0; s < 4; s++)
+			check(half.pair[j][s] == t.pair[j][s] * 50 / 100, "interplay / 2 truncates", j, s);
 	for (const Tuning* u : {&zero, &dbl, &half}) {
 		check(u->ksh[3][1] == 90 && u->ksh[3][2] == 48, "interplay leaves K/S/H penalties");
 		check(u->densityScale[2] == 150 && u->jitterScale == 133, "interplay leaves the rest");
@@ -332,40 +340,6 @@ static void interplay() {
 	check(totalDiffs(withInterplay(Tuning(), 0)) > 0, "interplay 0 changes output");
 }
 
-// The amount axis now reaches 510. Where no output's scaled amount passed 255
-// the old (clamped) vectors still hold: K/S/H, accents, HAND HI, HAND LO and
-// BELL (scales 100, 100, 70) always; SHAKER (130 %) only in cases whose
-// amount stayed at or below 255 * 100 / 130.
-static void ceiling255() {
-	check(golden255::kNumCases == golden::kNumCases, "ceiling255 case count");
-	const Tuning def;
-	int same = 0, shakerCases = 0, shakerChanged = 0;
-	for (int n = 0; n < golden::kNumCases; n++) {
-		const golden::Case& c = golden::kCases[n];
-		const golden255::Case& o = golden255::kCases[n];
-		check(c.x == o.x && c.y == o.y && c.ratio == o.ratio && c.nTicks == o.nTicks, "ceiling255 same settings", n);
-		int maxScaled = 0;
-		for (uint8_t r : {c.ratio, c.ratio2}) {
-			int a = percAmount(r, c.fill);
-			for (int slot = 0; slot < kNumPercOutputs; slot++)
-				maxScaled = std::max(maxScaled, scaledAmount(a, def.densityScale[slot]));
-		}
-		bool shakerSafe = maxScaled <= 255;
-		shakerCases += shakerSafe;
-		bool changed = false;
-		for (int t = 0; t < c.nTicks; t++) {
-			uint8_t mask = shakerSafe ? 0x7F : 0x3F;
-			check((c.triggers[t] & mask) == (o.triggers[t] & mask), "ceiling255 triggers", n, t);
-			check(c.accents[t] == o.accents[t] && c.evaluated[t] == o.evaluated[t], "ceiling255 accents", n, t);
-			changed |= (c.triggers[t] ^ o.triggers[t]) != 0;
-		}
-		same += !changed;
-		shakerChanged += changed;
-	}
-	check(shakerCases > 100, "ceiling255: enough cases under the old ceiling", shakerCases);
-	std::printf("ceiling255: %d cases under 255 (all outputs identical), %d identical overall, %d with SHAKER changed\n",
-	            shakerCases, same, shakerChanged);
-}
 
 int main() {
 	goldenCases();
@@ -377,7 +351,6 @@ int main() {
 	tuning();
 	interplay();
 	densityKnob();
-	ceiling255();
 	if (failures) {
 		std::printf("test_percussion: %d failures\n", failures);
 		return 1;

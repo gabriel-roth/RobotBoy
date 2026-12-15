@@ -39,14 +39,19 @@ enum PercOutput { kHandHi, kHandLo, kBell, kShaker, kNumPercOutputs };
 // The percussion model's adjustable values (the module's Tuning menu). The
 // defaults are engine.FOUR and reproduce tools/descartes/engine.py exactly.
 struct Tuning {
-	// pair[j][s]: level taken off output s when earlier output j (j < s) fired
-	// on the step (engine.FOUR PAIR_4; the rest of the matrix is unused).
+	// pair[i][j] = pair[j][i]: level taken off output i when output j has
+	// already fired on the step (outputs are decided highest margin first;
+	// engine.FOUR PAIR_4, symmetric). Keep it symmetric: setPair() does.
 	uint8_t pair[kNumPercOutputs][kNumPercOutputs] = {
-		{0, 162, 53, 36},
-		{0, 0, 6, 10},
-		{0, 0, 0, 7},
-		{0, 0, 0, 0},
+		{0, 57, 38, 23},
+		{57, 0, 17, 10},
+		{38, 17, 0, 12},
+		{23, 10, 12, 0},
 	};
+	void setPair(int i, int j, uint8_t v) {
+		pair[i][j] = v;
+		pair[j][i] = v;
+	}
 	// ksh[s][p]: level taken off output s when K/S/H part p fired (KSH_4).
 	uint8_t ksh[kNumPercOutputs][3] = {
 		{0, 0, 0},

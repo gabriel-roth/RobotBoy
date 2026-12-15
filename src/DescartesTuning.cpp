@@ -44,12 +44,12 @@ struct TuningKnob {
 	const char* unit;
 };
 const TuningKnob kKnobs[kNumTuningKnobs] = {
-	{"HAND HI > HAND LO", "pair_hand_hi_hand_lo", 255, ""},
-	{"HAND HI > BELL", "pair_hand_hi_bell", 255, ""},
-	{"HAND HI > SHAKER", "pair_hand_hi_shaker", 255, ""},
-	{"HAND LO > BELL", "pair_hand_lo_bell", 255, ""},
-	{"HAND LO > SHAKER", "pair_hand_lo_shaker", 255, ""},
-	{"BELL > SHAKER", "pair_bell_shaker", 255, ""},
+	{"HI-LO", "pair_hand_hi_hand_lo", 255, ""},
+	{"HI-BELL", "pair_hand_hi_bell", 255, ""},
+	{"HI-SHK", "pair_hand_hi_shaker", 255, ""},
+	{"LO-BELL", "pair_hand_lo_bell", 255, ""},
+	{"LO-SHK", "pair_hand_lo_shaker", 255, ""},
+	{"BELL-SHK", "pair_bell_shaker", 255, ""},
 	{"HI vs K", "hand_hi_vs_k", 255, ""},
 	{"HI vs S", "hand_hi_vs_s", 255, ""},
 	{"HI vs H", "hand_hi_vs_h", 255, ""},
@@ -88,6 +88,10 @@ void DescartesTuning::readKnobs(descartes::Tuning& t) {
 		int v = int(params[i].getValue() + 0.5f);
 		field(t, i) = uint8_t(clamp(v, 0, kKnobs[i].max));
 	}
+	// The pair knobs wrote pair[i][j] (i < j); the table is symmetric
+	for (int i = 0; i < descartes::kNumPercOutputs; i++)
+		for (int j = i + 1; j < descartes::kNumPercOutputs; j++)
+			t.pair[j][i] = t.pair[i][j];
 }
 
 void DescartesTuning::readTuning(descartes::Tuning& t) {

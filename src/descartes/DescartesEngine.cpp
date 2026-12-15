@@ -207,23 +207,44 @@ void evalPercussion(uint8_t step, const Settings& s, const Tuning& tu, const int
 	int sixteenth = step >> 1;
 	uint8_t ksh = out.triggers & 0x07;
 	int context = ksh + 8 * sixteenth;
-	// Evaluated in order HAND HI, HAND LO, BELL, SHAKER: each loses the pair
-	// penalty of every earlier output that fired, and its K/S/H penalties.
+	// Margin order (engine.py, order 'margin'): each output's margin is its
+	// level + jitter - threshold - its K/S/H penalties. Outputs are decided
+	// highest margin first, ties in slot order (HAND HI, HAND LO, BELL,
+	// SHAKER); one fires if its margin minus pair[i][j] for every output j
+	// already fired on the step is above 0. An output scaled to amount 0
+	// never fires and blocks nothing.
+	int margin[kNumPercOutputs];
+	int order[kNumPercOutputs];
+	int numActive = 0;
 	for (int slot = 0; slot < kNumPercOutputs; slot++) {
-		// An output scaled to amount 0 is silent, like the whole layer at 0
 		int a = scaledAmount(amount, tu.densityScale[slot]);
 		if (a == 0)
 			continue;
-		int penalty = 0;
-		for (int j = 0; j < slot; j++)
-			if (out.triggers & (1 << (3 + j)))
-				penalty += tu.pair[j][slot];
+		int kshPenalty = 0;
 		for (int p = 0; p < kNumParts; p++)
 			if (ksh & (1 << p))
-				penalty += tu.ksh[slot][p];
-		int level = percLevel(slot, context, s.x, s.y) + jitter[slot][sixteenth] - penalty;
-		if (level > percThreshold(slot, fill, a, s.x, s.y))
-			out.triggers |= 1 << (3 + slot);
+				kshPenalty += tu.ksh[slot][p];
+		margin[slot] = percLevel(slot, context, s.x, s.y) + jitter[slot][sixteenth] -
+		               percThreshold(slot, fill, a, s.x, s.y) - kshPenalty;
+		// Insertion by margin, descending; equal margins keep slot order
+		int k = numActive++;
+		while (k > 0 && margin[order[k - 1]] < margin[slot]) {
+			order[k] = order[k - 1];
+			k--;
+		}
+		order[k] = slot;
+	}
+	uint8_t fired = 0;
+	for (int k = 0; k < numActive; k++) {
+		int i = order[k];
+		int m = margin[i];
+		for (int j = 0; j < kNumPercOutputs; j++)
+			if (fired & (1 << j))
+				m -= tu.pair[i][j];
+		if (m > 0) {
+			fired |= 1 << i;
+			out.triggers |= 1 << (3 + i);
+		}
 	}
 }
 

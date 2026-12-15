@@ -17,13 +17,19 @@ PERC_PENALTY = 60         # shipped model: level taken off a slot per lower slot
 class PercConfig:
     """A percussion model: its slots, calibration targets and penalties.
 
-    Slots are evaluated in order on each sixteenth. A slot's level loses
-    pair[j][s] for each earlier slot j that fired on the step (j < s; the
-    rest of the matrix is unused) and ksh[s][p] if K/S/H part p fired.
+    Each slot's margin on a sixteenth is level + jitter - threshold - ksh[s][p]
+    for each K/S/H part p that fired. Then, by `order`:
+      'fixed'   slots are decided in slot order; slot s fires if its margin
+                minus pair[j][s] for each earlier slot j that fired is > 0
+                (j < s; the rest of the matrix is unused).
+      'margin'  slots are decided highest margin first (ties in slot order);
+                slot i fires if its margin minus pair[i][j] for each slot j
+                already fired on the step is > 0. pair is symmetric.
+    A slot whose scaled amount is 0 never fires and blocks nothing.
     All integers, so the C++ can match it exactly.
     """
 
-    def __init__(self, name, slots, max_hits, pair, ksh, density=None, jitter=100):
+    def __init__(self, name, slots, max_hits, pair, ksh, density=None, jitter=100, order='fixed'):
         self.name = name
         self.slots = list(slots)
         self.n = len(self.slots)
@@ -38,18 +44,27 @@ class PercConfig:
         # Percent of the Chaos jitter spread (Tuning::jitterScale):
         # spread = (chaos >> 2) * jitter // 100; the draws are unchanged.
         self.jitter = int(jitter)
+        self.order = order
+        if order == 'margin' and not np.array_equal(self.pair, self.pair.T):
+            raise ValueError('margin order needs a symmetric pair matrix')
 
     def with_penalties(self, pair=None, ksh=None):
         return PercConfig(self.name, self.slots, self.max_hits,
                           self.pair if pair is None else pair, self.ksh if ksh is None else ksh,
-                          self.density, self.jitter)
+                          self.density, self.jitter, self.order)
+
+    def with_density(self, density):
+        return PercConfig(self.name, self.slots, self.max_hits, self.pair, self.ksh,
+                          density, self.jitter, self.order)
 
     def describe(self):
-        pairs = ', '.join('%s>%s %d' % (self.slots[j], self.slots[s], self.pair[j, s])
+        sep = '-' if self.order == 'margin' else '>'
+        pairs = ', '.join('%s%s%s %d' % (self.slots[j], sep, self.slots[s], self.pair[j, s])
                           for s in range(self.n) for j in range(s))
         kp = ', '.join('%s-vs-%s %d' % (self.slots[s], 'KSH'[p], self.ksh[s, p])
                        for s in range(self.n) for p in range(3) if self.ksh[s, p])
-        return 'MAX_HITS %s; pair penalties: %s; K/S/H penalties: %s' % (self.max_hits, pairs, kp or 'none')
+        return '%s order; MAX_HITS %s; pair penalties: %s; K/S/H penalties: %s' % (
+            self.order, self.max_hits, pairs, kp or 'none')
 
 
 # The shipped model: penalty 60 per lower slot already firing, nothing against K/S/H.
@@ -62,13 +77,23 @@ THREE = PercConfig('3out', ['P1 drums', 'P2 accents', 'P3 shakers'], MAX_HITS,
 # Penalties tuned by tune4.py toward the corpus's same-step rates per pair and
 # SHAKER's off-K/S/H and inside-hat shares (values and reasoning in tune4.py).
 MAX_HITS_4 = (5, 3, 4, 8)
-# Tuned 2026-12-14 (tune4.py): at Ratio 255 every pair's same-step rate is within
-# 0.006 of the corpus's; over typical settings SHAKER's off-K/S/H share is 0.33
-# (corpus 0.325) and its inside-hat bar share 0.02 (corpus 0.33).
-PAIR_4 = [[0, 162, 53, 36],  # row j: penalty on later slot s when j fired
-          [0, 0, 6, 10],
-          [0, 0, 0, 7],
-          [0, 0, 0, 0]]
+# Fixed order, tuned 2026-12-14 (tune4.py): at Ratio 255 every pair's same-step
+# rate is within 0.006 of the corpus's; over typical settings SHAKER's off-K/S/H
+# share is 0.33 (corpus 0.325) and its inside-hat bar share 0.02 (corpus 0.33).
+# Kept for comparison (FOUR_FIXED; tables in tables4-fixedorder.npz).
+PAIR_4_FIXED = [[0, 162, 53, 36],  # row j: penalty on later slot s when j fired
+                [0, 0, 6, 10],
+                [0, 0, 0, 7],
+                [0, 0, 0, 0]]
+# Margin order (the shipped model): symmetric, fitted 2026-12-15 by tune4.py
+# with the K/S/H penalties held at KSH_4, at 100 % density scales. At Ratio 255
+# every pair's same-step rate is within 0.016 of the corpus's (sum of squared
+# errors 0.00039, fixed order 0.00151); hits per bar 4.47 / 3.07 / 4.20 / 8.35
+# against MAX_HITS_4 (5, 3, 4, 8).
+PAIR_4 = [[0, 57, 38, 23],   # HAND HI, HAND LO, BELL, SHAKER
+          [57, 0, 17, 10],
+          [38, 17, 0, 12],
+          [23, 10, 12, 0]]
 KSH_4 = [[0, 0, 0],          # row s: penalty when K, S, H fired on the step
          [0, 0, 0],
          [0, 0, 0],
@@ -78,7 +103,8 @@ KSH_4 = [[0, 0, 0],          # row s: penalty when K, S, H fired on the step
 DENSITY_4 = (100, 100, 70, 130)
 JITTER_4 = 133
 FOUR = PercConfig('4out', ['HAND HI', 'HAND LO', 'BELL', 'SHAKER'], MAX_HITS_4, PAIR_4, KSH_4,
-                  DENSITY_4, JITTER_4)
+                  DENSITY_4, JITTER_4, order='margin')
+FOUR_FIXED = PercConfig('4out-fixed', FOUR.slots, MAX_HITS_4, PAIR_4_FIXED, KSH_4, DENSITY_4, JITTER_4)
 
 CONFIGS = {'3out': THREE, '4out': FOUR}
 
@@ -207,22 +233,28 @@ class Engine:
             ksh = trig[0] | (trig[1] << 1) | (trig[2] << 2)
             six = step >> 1
             fill = sum(eff) // 3
+            ctx = ksh + 8 * six
+            margin = {}            # active slots only: amount 0 never fires, blocks nothing
             for s in range(cfg.n):
                 amount_s = amount * cfg.density[s] // 100
                 if amount_s == 0:
-                    trig[3 + s] = 0
                     continue
-                ctx = ksh + 8 * six
-                penalty = 0
-                for j in range(s):
-                    if trig[3 + j]:
-                        penalty += int(cfg.pair[j, s])
-                for p in range(3):
-                    if trig[p]:
-                        penalty += int(cfg.ksh[s, p])
-                level = self.perc_level(s, ctx, x, y) + int(self.jitter[s, six]) - penalty
-                thr = perc_threshold(self.thresholds, s, fill, amount_s, x, y)
-                trig[3 + s] = 1 if level > thr else 0
+                kpen = sum(int(cfg.ksh[s, p]) for p in range(3) if trig[p])
+                level = self.perc_level(s, ctx, x, y) + int(self.jitter[s, six])
+                margin[s] = level - perc_threshold(self.thresholds, s, fill, amount_s, x, y) - kpen
+            if cfg.order == 'margin':
+                order = sorted(margin, key=lambda s: (-margin[s], s))
+            else:
+                order = sorted(margin)
+            fired = []
+            for s in order:
+                if cfg.order == 'margin':
+                    pen = sum(int(cfg.pair[s, j]) for j in fired)
+                else:
+                    pen = sum(int(cfg.pair[j, s]) for j in fired)
+                if margin[s] - pen > 0:
+                    trig[3 + s] = 1
+                    fired.append(s)
         return trig, acc
 
     def seed(self, seed, perc_seed):
