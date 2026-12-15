@@ -173,8 +173,7 @@ def dt(g, b, st): drop(g, b, st); ratchet(g, b, st, (S, H, SH), (2, 2, 4, 4))
 RULES = [('repeat', 'Repeat', repeat, 'The first eighth of the fill loops.'),
          ('halve', 'Rush', halve, 'The loop halves each time, down to 32nds.'),
          ('ratchet', 'Ratchet', ratchet, 'Snare and hat hits retrigger, up to four per step.'),
-         ('drop', 'Kick out', drop, 'The kick stops until the next bar.'),
-         ('roll', 'Roll, kick out', dr, 'Snare sixteenths rising to 32nds over no kick.'),
+         ('roll', 'Roll', dr, 'Snare sixteenths rising to 32nds over no kick.'),
          ('threes', 'Threes', threes, 'Snare and kick trade in threes against the bar.'),
          ('swap', 'Swap', swap, 'The hat rhythm moves to snare and hands, the kick to bell.'),
          ('cut', 'Cut', dropcut, 'Silence, then two snares.')]
@@ -230,7 +229,7 @@ def svg(g, fills):
 def main():
     sp = spots(); sections = []
     hits = lambda g: int((g[:, 2 * BAR + 48:3 * BAR] > 0).sum())
-    for kind, rules in (('Denser fills', DENSER), ('First eight', RULES)):
+    for kind, rules in (('Denser fills', DENSER), ('First seven', RULES)):
         for name, (x, y) in sp.items():
             g = groove(x, y, 4, 110); ex = [('No fill', f'{hits(g)} hits in the two beats.', g, [])]
             print(f'{kind}, {name}: groove {hits(g)}', end='')
@@ -249,11 +248,11 @@ def main():
             sections.append(('A run of the denser fills', 'One every two bars.', run))
     seq = []
     for name, (x, y) in sp.items():
-        g = groove(x, y, 17, 110); fl = []
-        for i, (r, st) in enumerate(zip((3, 2, 0, 4, 5, 7, 6, 1), (12, 8, 8, 8, 8, 12, 8, 0))):
+        g = groove(x, y, 15, 110); fl = []
+        for i, (r, st) in enumerate(zip((2, 0, 3, 4, 6, 5, 1), (8, 8, 8, 8, 12, 8, 0))):
             b = 2 * i + 1; RULES[r][2](g, b, st); fl.append((b * BAR + st * T16, (b + 1) * BAR))
-        seq.append((f'{name}: all eight', '', g, fl))
-    sections.append(('A run of the first eight', 'One every two bars, from one beat to a whole bar long.', seq))
+        seq.append((f'{name}: all seven', '', g, fl))
+    sections.append(('A run of the first seven', 'One every two bars, from one beat to a whole bar long.', seq))
     h = []; peak = 0; au = []
     for s in sections:
         for e in s[2]:
