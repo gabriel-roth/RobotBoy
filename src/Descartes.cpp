@@ -3,9 +3,6 @@
 #include "descartes/ClockTempo.hpp"
 #include "descartes/Transport.hpp"
 #include "shared/ScreenInk.hpp"
-#ifndef METAMODULE
-#include "DescartesTuning.hpp"   // a dev tool, VCV only
-#endif
 #include <atomic>
 #include <cstring>
 
@@ -147,8 +144,6 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 	dsp::BooleanTrigger freezeTrigger;
 	dsp::SchmittTrigger freezeInputTrigger;
 	dsp::SchmittTrigger runInputTrigger;
-	// The Descartes Tuning's values, or the defaults, as of the last check
-	descartes::Tuning baseTuning;
 	dsp::ClockDivider clockControlDivider;
 	float bpm = 120.f;
 	float swing = 0.f;
@@ -595,7 +590,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 	void applyDensities() {
 		using namespace descartes;
 		const Tuning def;
-		Tuning tuning = baseTuning;
+		Tuning tuning;
 		const uint8_t hand =
 			densityScaleFromKnob(readKnob(HAND_DENSITY_PARAM, HAND_DENSITY_INPUT), def.densityScale[kHandHi]);
 		tuning.densityScale[kHandHi] = hand;
@@ -605,24 +600,6 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		tuning.densityScale[kShaker] =
 			densityScaleFromKnob(readKnob(SHAKER_DENSITY_PARAM, SHAKER_DENSITY_INPUT), def.densityScale[kShaker]);
 		transport.engine().setTuning(tuning);
-	}
-
-	// Is a Descartes Tuning on either side, and not bypassed? Its knobs set
-	// the engine's Tuning (readSettings adds the densities); with none, the
-	// defaults. Read here, every kExpanderDivision samples, with no pointer
-	// kept between checks.
-	void checkTuning() {
-#ifndef METAMODULE
-		DescartesTuning* t = dynamic_cast<DescartesTuning*>(rightExpander.module);
-		if (!t || t->isBypassed())
-			t = dynamic_cast<DescartesTuning*>(leftExpander.module);
-		if (t && t->isBypassed())
-			t = nullptr;
-		descartes::Tuning tuning;
-		if (t)
-			t->readTuning(tuning);
-		baseTuning = tuning;
-#endif
 	}
 
 	// Is a Comte on either side showing this module, and not bypassed? (A
@@ -792,10 +769,8 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		channelsHeld.store(engine.heldChannels(), std::memory_order_relaxed);
 		channelsReleasing.store(engine.releasingChannels(), std::memory_order_relaxed);
 
-		if (expanderDivider.process()) {
+		if (expanderDivider.process())
 			checkComte();
-			checkTuning();
-		}
 		if (comteAttached && previewDivider.process())
 			publishPreview();
 

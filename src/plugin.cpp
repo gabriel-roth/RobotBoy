@@ -41,8 +41,7 @@ void init_RobotBoy(Plugin* p) {
 }
 #else
 #include "Comte.hpp"
-// VCV Rack build: standard single init() registering all eighteen modules
-// (DescartesTuning, a dev tool, is VCV only).
+// VCV Rack build: standard single init() registering all seventeen modules.
 Plugin* pluginInstance;
 void init(Plugin* p) {
 	pluginInstance = p;
@@ -63,7 +62,6 @@ void init(Plugin* p) {
 	p->addModel(modelTune);
 	p->addModel(modelDescartes);
 	p->addModel(modelComte);
-	p->addModel(modelDescartesTuning);
 }
 
 // Rack's settings.json carries the Lucarne and Comte "Make default" schemes and
