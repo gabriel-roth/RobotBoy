@@ -13,7 +13,8 @@
     <rect class="zone" x="1.50" y="17.00" width="121.72" height="20.00" rx="2.00" fill="#9aa883" fill-opacity="0.55"/>
     <rect class="zone" x="1.50" y="39.00" width="59.86" height="62.00" rx="2.00" fill="#64879d" fill-opacity="1.0"/>
     <rect class="zone" x="63.36" y="39.00" width="59.86" height="62.00" rx="2.00" fill="#a08445" fill-opacity="1.0"/>
-    <rect class="zone" x="3.10" y="70.50" width="118.52" height="28.90" rx="0.00" fill="#3d3d3d" fill-opacity="1.0"/>
+    <rect class="zone" x="3.10" y="70.50" width="58.26" height="28.90" rx="0.00" fill="#606d76" fill-opacity="1.0"/>
+    <rect class="zone" x="63.36" y="70.50" width="58.26" height="28.90" rx="0.00" fill="#776c54" fill-opacity="1.0"/>
     <rect class="zone" x="125.22" y="17.00" width="25.68" height="84.00" rx="2.00" fill="#b0503f" fill-opacity="0.6"/>
     <rect class="zone" x="1.50" y="103.00" width="149.40" height="20.00" rx="2.00" fill="#9a9a9a" fill-opacity="0.55"/>
     <rect class="zone" x="7.72" y="112.25" width="12.45" height="0.50" rx="0.00" fill="#7fb3d3" fill-opacity="1.0"/>
