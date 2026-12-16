@@ -4,6 +4,8 @@
 
 **Descartes** is a drum sequencer for [VCV Rack](https://vcvrack.com) and the [4ms MetaModule](https://4mscompany.com/metamodule), based on Mutable Instruments Grids. Like Grids, it plays kick, snare and hat patterns from a two-dimensional map of rhythms. It adds four percussion parts that play around the kick, snare and hat, and drum fills made from the pattern that’s playing. An expander, [Comte](#comte), displays the pattern and freezes individual parts.
 
+For a plain-language explanation of where the rhythms come from, see [**How Descartes makes its patterns**](Descartes-patterns.md).
+
 ---
 
 ## Controls
@@ -25,7 +27,7 @@ Every knob has a CV input that is added to the knob; 10 V spans the knob’s ran
 - **CHAOS:** adds random kick, snare and hat hits and accents, different each bar.
 - **RATIO:** the balance between drums and percussion; default is 50%. At 0%, there is no percussion and the kick, snare and hat play as they would on Grids. Turning it up thins out the kick, snare and hat and adds percussion.
 - **INTERPLAY:** how much the percussion parts avoid landing on the same step as the drums and each other; default is 100%, at noon. At 0%, they ignore each other. Turning it up moves percussion hits away from the drums, the kick and snare most of all, and spreads the percussion parts apart. Some hits still coincide at 200%. The amount of percussion stays about the same.
-- **VARY:** varies the percussion at random each bar. CHAOS affects only the kick, snare and hat, and VARY only the percussion.
+- **VARY:** varies the percussion at random each bar. VARY never changes the kick, snare and hat; CHAOS adds hits only to those, but the percussion often shifts in response.
 
 ### Density
 
