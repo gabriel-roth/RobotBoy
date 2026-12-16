@@ -406,6 +406,45 @@ static void random_never_repeats() {
 	check(seen == (1 << kNumFillKinds) - 1, "random: all of them", seen);
 }
 
+static void random_skips() {
+	const int all = (1 << kNumFillKinds) - 1;
+	auto kinds = [](Rig& r, bool mayRepeat, const char* what) {
+		int last = -1, seen = 0;
+		for (int i = 0; i < 100; i++) {
+			r.t.queueFill();
+			const int next = r.t.fillKind();
+			check(mayRepeat || next != last, what, i, next);
+			r.run(96000);
+			seen |= 1 << next;
+			last = next;
+		}
+		return seen;
+	};
+	// Skipped whatever was drawn before, and the rest all still come
+	for (int skips : {1 << kFillCut | 1 << kFillRoll, 1 << kFillBuild, all & ~(1 << kFillEcho | 1 << kFillGaps)}) {
+		Rig r;
+		r.t.seedFills(777);
+		r.fill(0, 1, 0);
+		r.run(100);
+		r.t.setRandomSkips(skips);
+		check(kinds(r, false, "skips: no repeats") == (all & ~skips), "skips: the others only", skips);
+		// All but one: that one every time, and back to variety afterwards
+		r.t.setRandomSkips(all & ~(1 << kFillSwap));
+		check(kinds(r, true, "") == 1 << kFillSwap, "skips: the only one left", skips);
+		r.t.setRandomSkips(0);
+		check(r.t.fillKind() != kFillSwap, "skips: no repeat once there are others", skips);
+		check(kinds(r, false, "skips off: no repeats") == all, "skips: off again", skips);
+		// Every one: as none
+		r.t.setRandomSkips(all);
+		check(kinds(r, false, "all skipped: no repeats") == all, "skips: all is none", skips);
+	}
+	// TYPE set to a skipped fill still plays it
+	Rig r;
+	r.t.setRandomSkips(1 << kFillCut);
+	r.fill(kFillCut + 1, 1, 0);
+	check(r.t.fillKind() == kFillCut, "skips: TYPE's own choice stays");
+}
+
 // Swing and a stopping clock: hits keep their order, no gate stays up
 static void swing_stop_and_run() {
 	for (int clock = -1; clock < 3; clock++) {
@@ -482,6 +521,7 @@ int main() {
 	leaves_the_rest_alone();
 	silent_channels_stay_silent();
 	random_never_repeats();
+	random_skips();
 	swing_stop_and_run();
 	view_matches();
 	std::printf(failures ? "FAILED: %d\n" : "fill transport: all passed\n", failures);

@@ -68,6 +68,20 @@ public:
 	// otherwise, a channel plays on through fills, and under the main FREEZE
 	// none starts: a queued one waits.
 	void setFill(const FillSettings& f) { fill_ = f; }
+	// Bit k: random never picks FillKind k. With every kind skipped it picks
+	// from all of them.
+	void setRandomSkips(uint32_t skips) {
+		skips &= kAllKinds;
+		if (skips == kAllKinds)
+			skips = 0;
+		if (skips == randomSkips_)
+			return;
+		randomSkips_ = skips;
+		// The next one is already drawn: draw again if it's now skipped, or
+		// repeats the last one because nothing else was left
+		if ((skips >> randomKind_ & 1) || randomKind_ == playingKind_)
+			drawKind();
+	}
 	// Queued: plays at the end of this bar, or of the next if it is too late
 	void queueFill() { fillQueued_ = true; }
 	void cancelFill() { fillQueued_ = false; }
@@ -343,18 +357,18 @@ private:
 	int fillStart() const { return kUnitsPerBar - fill_.beats * kUnitsPerBeat; }
 	bool fillDue() const { return fillQueued_ || (fill_.every > 0 && (bar_ + 1) % fill_.every == 0); }
 	int nextKind() const { return fill_.type > 0 ? fill_.type - 1 : randomKind_; }
-	// Another random kind, never `playingKind_` again
+	// Another random kind, never `playingKind_` again unless it's the only one
+	// not skipped
 	void drawKind() {
 		rng_ ^= rng_ << 13;
 		rng_ ^= rng_ >> 17;
 		rng_ ^= rng_ << 5;
-		if (playingKind_ < 0) {
-			randomKind_ = int(rng_ % kNumFillKinds);
-			return;
-		}
-		randomKind_ = int(rng_ % (kNumFillKinds - 1));
-		if (randomKind_ >= playingKind_)
-			randomKind_++;
+		uint8_t kinds[kNumFillKinds];
+		int n = 0;
+		for (int k = 0; k < kNumFillKinds; k++)
+			if (k != playingKind_ && !(randomSkips_ >> k & 1))
+				kinds[n++] = uint8_t(k);
+		randomKind_ = n ? kinds[rng_ % n] : playingKind_;
 	}
 
 	void makeFill(const Settings& s, const Preview& bar, FillPattern& out) const {
@@ -568,11 +582,13 @@ private:
 	// Fills
 	static constexpr int kBarCycle = 32;  // the longest EVERY; the others divide it
 	static constexpr int kGateUnits = 3;
+	static constexpr uint32_t kAllKinds = (1u << kNumFillKinds) - 1;
 	FillSettings fill_;
 	FillPattern playing_;
 	int playingStart_ = 0;   // units
 	int playingKind_ = -1;   // the last one; -1 none yet
 	int randomKind_ = 0;     // the next one, when TYPE is random
+	uint32_t randomSkips_ = 0;
 	uint32_t rng_ = 1;
 	bool fillQueued_ = false;
 	bool fillPlaying_ = false;

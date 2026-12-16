@@ -7,6 +7,7 @@
 #include "DescartesTuning.hpp"   // a dev tool, VCV only
 #endif
 #include <atomic>
+#include <cstring>
 
 // Descartes: a topographic drum sequencer (Grids' pattern generator, see
 // src/descartes/NOTICE.md) with four learned percussion outputs behind RATIO (HAND HI,
@@ -185,6 +186,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 	std::atomic<bool> waitForBar{true};  // unfreeze at the next bar start
 	std::atomic<bool> euclidean{false};
 	std::atomic<bool> freezeTriggers{false};  // FREEZE input: triggers, not gates
+	std::atomic<uint32_t> fillSkips{0};  // bit k: Random never picks FillKind k
 	Published<FreezeSave> freezeSave;
 	// The engine's and the transport's, last published
 	uint32_t savedFreezeVersion = 0xFFFFFFFFu, savedFillsVersion = 0xFFFFFFFFu;
@@ -285,6 +287,11 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		json_object_set_new(rootJ, "waitForBar", json_boolean(waitForBar.load()));
 		json_object_set_new(rootJ, "euclidean", json_boolean(euclidean.load()));
 		json_object_set_new(rootJ, "freezeTriggers", json_boolean(freezeTriggers.load()));
+		json_t* skipsJ = json_array();
+		for (int k = 0; k < descartes::kNumFillKinds; k++)
+			if (fillSkips.load() >> k & 1)
+				json_array_append_new(skipsJ, json_string(descartes::kFillNames[k]));
+		json_object_set_new(rootJ, "randomFillSkips", skipsJ);
 		// A frozen patch reloads frozen (a pending unfreeze reloads frozen)
 		FreezeSave f;
 		if (!freezeSave.read(f))
@@ -500,6 +507,14 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		waitForBar = waitJ ? json_is_true(waitJ) : true;
 		euclidean = json_is_true(json_object_get(rootJ, "euclidean"));
 		freezeTriggers = json_is_true(json_object_get(rootJ, "freezeTriggers"));
+		uint32_t skips = 0;
+		json_t* skipsJ = json_object_get(rootJ, "randomFillSkips");
+		for (size_t i = 0; i < json_array_size(skipsJ); i++)
+			if (const char* name = json_string_value(json_array_get(skipsJ, i)))
+				for (int k = 0; k < descartes::kNumFillKinds; k++)
+					if (!std::strcmp(name, descartes::kFillNames[k]))
+						skips |= 1u << k;
+		fillSkips = skips;
 		// A menu-undo snapshot (keepFreeze) leaves FREEZE as it is
 		if (json_is_true(json_object_get(rootJ, "keepFreeze")))
 			return;
@@ -708,6 +723,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 	void process(const ProcessArgs& args) override {
 		transport.setResolution(resolution.load(std::memory_order_relaxed));
 		transport.setGateMode(gateMode.load(std::memory_order_relaxed));
+		transport.setRandomSkips(fillSkips.load(std::memory_order_relaxed));
 		descartes::Engine& engine = transport.engine();
 		engine.setWaitForBar(waitForBar.load(std::memory_order_relaxed));
 		// FREEZE latches the knobs and CVs as they are now
@@ -978,6 +994,23 @@ struct DescartesWidget : ModuleWidget {
 		addChild(createLightCentered<SmallLight<WhiteLight>>(mm2px(Vec(144.675, 106.3)), module, Descartes::FILL_LIGHT));
 	}
 
+	// A fill type Random leaves out when checked
+	struct FillSkipItem : MenuItem {
+		Descartes* module = nullptr;
+		int kind = 0;
+
+		void step() override {
+			rightText = CHECKMARK(module->fillSkips.load() >> kind & 1);
+			MenuItem::step();
+		}
+		void onAction(const ActionEvent& e) override {
+			withMenuUndo(module, "change random fill skips", [=]() { module->fillSkips = module->fillSkips.load() ^ (1u << kind); });
+#ifndef METAMODULE
+			e.unconsume();  // the menu stays open, to check several
+#endif
+		}
+	};
+
 	void appendContextMenu(Menu* menu) override {
 		Descartes* module = getModule<Descartes>();
 		if (!module)
@@ -996,6 +1029,14 @@ struct DescartesWidget : ModuleWidget {
 		menu->addChild(createIndexSubmenuItem("FREEZE input takes", {"Gate", "Trigger"},
 			[=]() { return module->freezeTriggers.load() ? 1 : 0; },
 			[=](int i) { withMenuUndo(module, "change FREEZE input", [=]() { module->freezeTriggers = i == 1; }); }));
+		menu->addChild(createSubmenuItem("Random fill skips", "", [=](Menu* sub) {
+			for (int k = 0; k < descartes::kNumFillKinds; k++) {
+				FillSkipItem* item = createMenuItem<FillSkipItem>(descartes::kFillNames[k]);
+				item->module = module;
+				item->kind = k;
+				sub->addChild(item);
+			}
+		}));
 		menu->addChild(createBoolMenuItem("Euclidean mode", "",
 			[=]() { return module->euclidean.load(); },
 			[=](bool b) { withMenuUndo(module, "change Euclidean mode", [=]() { module->euclidean = b; }); }));

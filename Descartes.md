@@ -41,7 +41,7 @@ A fill replaces the end of a bar. Parts with their density at 0% stay silent in 
 - **FILL:** the button or a trigger plays a fill at the end of the current bar, or of the next bar if it’s too late for this one. The button blinks while a fill is waiting and is lit while it plays. Pressing the button again cancels a waiting fill.
 - **EVERY:** plays a fill automatically every 2, 4, 8, 16 or 32 bars, or Off (default).
 - **LENGTH:** 1 to 4 beats; default is 2.
-- **TYPE:** the kind of fill, or Random (default), which picks a different one each time.
+- **TYPE:** the kind of fill, or Random (default), which picks a different one each time. To leave types out of Random, check them under **Random fill skips** in the options menu.
 
 The display below TYPE shows the name of the fill that’s playing or next, dimmed when none is coming. While you turn EVERY, LENGTH or TYPE, it shows that setting.
 
@@ -90,6 +90,7 @@ In the options menu:
 - **Outputs:** **Triggers** (default) or **Gates**.
 - **Wait for bar to unfreeze:** on by default. When off, unfreezing takes effect at once. Applies to Comte’s FREEZE buttons as well.
 - **FREEZE input takes:** **Gate** (default) freezes while the gate is high; with **Trigger**, each trigger acts like a press of the button.
+- **Random fill skips:** fill types that Random never picks; none are checked by default. You can still choose a checked type with TYPE. If all are checked, Random picks from all of them.
 - **Euclidean mode:** off by default (see [**Euclidean mode**](#euclidean)).
 
 ---
