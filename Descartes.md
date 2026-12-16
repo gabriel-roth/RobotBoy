@@ -1,6 +1,6 @@
 # Descartes
 
-*René Descartes gave his name to Cartesian coordinates, which describe any point on a plane with two numbers, X and Y.*
+*René Descartes found a way to describe any position on a flat surface with a pair of numbers.*
 
 **Descartes** is a drum sequencer for [VCV Rack](https://vcvrack.com) and the [4ms MetaModule](https://4mscompany.com/metamodule), based on Mutable Instruments Grids. Like Grids, it plays kick, snare and hat patterns from a two-dimensional map of rhythms. It adds four percussion parts that play around the kick, snare and hat, and drum fills made from the pattern that’s playing. An expander, [Comte](#comte), displays the pattern and freezes individual parts.
 
