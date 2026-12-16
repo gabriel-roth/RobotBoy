@@ -326,7 +326,7 @@ struct ComteDisplay : widget::Widget {
 			const float cx = xOf(snap.playStep) + colW * 0.5f;
 			const float half = colW * 1.2f;
 			nvgBeginPath(vg);
-			nvgRect(vg, cx - half, gy, 2.f * half, gh);
+			nvgRect(vg, cx - half, gy, half, gh);
 			NVGpaint l = nvgLinearGradient(vg, cx - half, 0.f, cx, 0.f, ink(colors.hi, 0.f), ink(colors.hi, 0.1f));
 			nvgFillPaint(vg, l);
 			nvgFill(vg);
