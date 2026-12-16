@@ -9,15 +9,29 @@
 #    #7f9fb3 @ 0.55 (Skylark transform). Button and jack centers 10.2 apart, centered in it.
 #  - Rows: the screen's own (header 9 % of its height, a foot of 2 % of its width, seven equal
 #    rows), 13.510 apart from 33.295.
-#  - Title size 9.5, centered, normal letter spacing: the same as Descartes (not spread and flush left like the birds).
 slug: Comte
 name: COMTE
 hp: 24
 theme:
+  title_font: [Shuttleblock Test Bold]   # heavier than the other modules' titles
   title_color: "#e8e8e8"
   screws: none    # the module widget draws its own ScrewBlack corners.
-title: {size: 9.5, dy: 2.75}
+# Title: as on Descartes (bold, 10.9 tall, standing on the plates, baseline 17), ink flush right, 1.5 from the edge.
+title:
+  size: 15.571
+  x: 93.804
+  y: 17.0
+  kern: [{pair: CO, em: -0.0161}, {pair: OM, em: -0.0161}, {pair: MT, em: -0.0161}, {pair: TE, em: -0.0361}]
 zones:
+  # Axis line carrying on from Descartes to 1.73 before the C, where the last tick closes it. Tick pitch 12.231: the
+  #   distance from Descartes' last tick (144.675) to the closing one, in 6 equal steps (12.45 on Descartes).
+  - {x: 0.000, y: 15.025, w: 65.834, h: 0.35, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 4.331, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 16.561, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 28.792, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 41.023, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 53.253, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 65.484, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
   - {x: 98.1, y: 17.0, w: 22.32, h: 106.0, rx: 2, fill: '#7f9fb3', opacity: 0.55}
 elements:
   - {name: SCREEN, kind: widget, rect: {x: 1.5, y: 17.0, w: 94.6, h: 106.0}}

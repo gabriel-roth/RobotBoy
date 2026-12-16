@@ -1,7 +1,7 @@
 # Comte MetaModule faceplate spec (vcv-panel-gen). 32 HP (162.56 mm); VCV uses panel-specs/comte.yaml (24 HP).
 # The screen is wider here so it nearly fills MetaModule's 320 x 240 full-screen view (306 x 240).
 # Its width is 399.3 Rack px: the firmware resets displays wider than 400 (135.46 mm).
-# The FREEZE plate, the rows and the title are as on VCV, 40.64 further right. Regenerate with:
+# The FREEZE plate, the rows and the title are as on VCV, 40.64 further right; the title line has more ticks. Regenerate with:
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/comte-mm.yaml --out <scratch>/Comte.svg
 #   python3 ~/Dev/metamodule-plugin-sdk/scripts/SvgToPng.py --input <scratch>/Comte.svg --output metamodule/assets/ --layer panel
 # (the SVG must be named Comte.svg so the PNG lands as Comte.png).
@@ -10,10 +10,28 @@ slug: Comte
 name: COMTE
 hp: 32
 theme:
+  title_font: [Shuttleblock Test Bold]   # heavier than the other modules' titles
   title_color: "#e8e8e8"
   screws: none    # the module widget draws its own ScrewBlack corners.
-title: {size: 9.5, dy: 2.75}
+# Title: as on Descartes (bold, 10.9 tall, standing on the plates, baseline 17), ink flush right, 1.5 from the edge.
+title:
+  size: 15.571
+  x: 134.444
+  y: 17.0
+  kern: [{pair: CO, em: -0.0161}, {pair: OM, em: -0.0161}, {pair: MT, em: -0.0161}, {pair: TE, em: -0.0361}]
 zones:
+  # Axis line carrying on from Descartes to 1.73 before the C, where the last tick closes it. Tick pitch 12.669: the
+  #   distance from Descartes' last tick (144.675) to the closing one, in 9 equal steps (12.45 on Descartes).
+  - {x: 0.000, y: 15.025, w: 106.474, h: 0.35, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 4.769, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 17.439, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 30.108, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 42.777, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 55.447, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 68.116, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 80.785, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 93.455, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 106.124, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
   - {x: 138.74, y: 17.0, w: 22.32, h: 106.0, rx: 2, fill: '#7f9fb3', opacity: 0.55}
 elements:
   - {name: SCREEN, kind: widget, rect: {x: 1.5, y: 17.0, w: 135.24, h: 106.0}}

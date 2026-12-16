@@ -17,11 +17,17 @@ name: DESCARTES
 hp: 30
 
 theme:
+  title_font: [Shuttleblock Test Bold]   # heavier than the other modules' titles
   # Softer than the white labels: white at 88% over the #3d3d3d panel, as a flat color.
   title_color: "#e8e8e8"
 
-# Title centered in the 17 mm band, normal letter spacing (not spread like the birds). Comte matches.
-title: {size: 9.5, dy: 2.75}
+# Title: bold, 10.9 tall, standing on the plates (baseline 17), ink from 1.5. The kerning holds the overall -0.25 mm
+#   tracking plus CA, AR and TE tightened. Comte's title matches, flush right, and the axis line below joins them.
+title:
+  size: 15.571
+  x: 47.140
+  y: 17.0
+  kern: [{pair: DE, em: -0.0161}, {pair: ES, em: -0.0161}, {pair: SC, em: -0.0161}, {pair: CA, em: -0.0311}, {pair: AR, em: -0.0261}, {pair: RT, em: -0.0161}, {pair: TE, em: -0.0361}, {pair: ES, em: -0.0161}]
 
 grids:
   pattern: {cols: [11.476, 31.429, 51.381, 73.334, 93.286, 113.239], rows: {label: 44.2, knob: 50.9, cv: 61.9}}
@@ -29,6 +35,13 @@ grids:
   out: {cols: [7.725, 20.175, 32.625, 45.075, 57.525, 69.975, 82.425, 94.875, 107.325, 119.775, 132.225, 144.675], rows: {light: 106.3, jack: 112.5, label: 120.1}}
 
 zones:
+  # Axis line from the title to the right edge, 1.73 after the S, with a tick over each output jack. It runs on into Comte.
+  - {x: 94.700, y: 15.025, w: 57.700, h: 0.35, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 94.700, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 107.150, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 119.600, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 132.050, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 144.500, y: 13.2, w: 0.35, h: 2.0, rx: 0, fill: "#e8e8e8", opacity: 1.0}
   - {x: 1.5, y: 17.0, w: 121.715, h: 20.0, rx: 2, fill: "#9aa883", opacity: 0.55}     # Transport
   # One plate per family, full height (39-101). The gray rectangle lies over both and holds the six voices: panel color,
   #   square corners, 1.6 of plate showing at the left, right and bottom.
