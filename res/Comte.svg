@@ -3,12 +3,12 @@
   <g inkscape:label="panel" inkscape:groupmode="layer" id="panel">
     <rect x="0" y="0" width="121.92" height="128.5" fill="#3d3d3d"/>
     <rect class="zone" x="0.00" y="15.60" width="83.24" height="0.35" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
-    <rect class="zone" x="9.86" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
-    <rect class="zone" x="22.03" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
-    <rect class="zone" x="34.20" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
-    <rect class="zone" x="46.37" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
-    <rect class="zone" x="58.55" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
-    <rect class="zone" x="70.72" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
+    <rect class="zone" x="6.21" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
+    <rect class="zone" x="18.99" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
+    <rect class="zone" x="31.77" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
+    <rect class="zone" x="44.55" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
+    <rect class="zone" x="57.33" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
+    <rect class="zone" x="70.11" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
     <rect class="zone" x="82.89" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
     <rect class="zone" x="98.10" y="17.00" width="22.32" height="106.00" rx="2.00" fill="#7f9fb3" fill-opacity="0.55"/>
     <path fill="#e8e8e8" d="M85.6562197 17.0H89.7049127L90.82543869999999 15.879474V13.923839H88.99665569999999V15.329782H86.36447669999998V11.270518H88.99665569999999V12.676461H90.82543869999999V10.720825999999999L89.7049127 9.6003H85.6562197L84.5356937 10.720825999999999V15.879474Z M93.1077176 17.0H97.24097859999999L98.3615046 15.879474V10.720825999999999L97.24097859999999 9.6003H93.1077176L91.9871916 10.720825999999999V15.879474ZM93.8159746 15.329782V11.270518H96.5327216V15.329782Z M99.61839649999999 17.0H101.30975649999999V12.602464L102.97997449999998 17.0H104.2379235L105.90814149999999 12.602464V17.0H107.59950149999999V9.6003H105.3373075L103.6248055 14.082404L101.92287449999999 9.6003H99.61839649999999Z M110.4526144 17.0H112.2813974V11.281089H114.3321714V9.6003H108.4124114V11.281089H110.4526144Z M114.9336613 17.0H120.4200103V15.372066H116.7624443V14.103546H119.52147529999999V12.496754H116.7624443V11.228234H120.3882973V9.6003H114.9336613Z"/>
