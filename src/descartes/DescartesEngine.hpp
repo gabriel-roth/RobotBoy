@@ -77,7 +77,7 @@ struct Tuning {
 	uint8_t ksh[kNumPercOutputs][3] = {
 		{0, 0, 0},
 		{0, 0, 0},
-		{160, 100, 0},
+		{160, 140, 0},
 		{0, 69, 0},
 	};
 	// Per output, percent of the percussion amount it plays at (0-200; 100 =

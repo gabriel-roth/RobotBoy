@@ -132,7 +132,7 @@ PAIR_4 = [[0, 74, 22, 30],   # HAND HI, HAND LO, BELL, SHAKER
           [30, 11, 18, 0]]
 KSH_4 = [[0, 0, 0],          # row s: penalty when K, S, H fired on the step
          [0, 0, 0],
-         [160, 100, 0],      # BELL off the kick and snare, by ear 2026-12-15 (corpus: none)
+         [160, 140, 0],      # BELL off the kick and snare, by ear 2026-12-15 and 16 (corpus: none)
          [0, 69, 0]]         # SHAKER vs snare, vs hat. Hat at 0, the floor: the
                              # corpus's on-hat share (0.536) is out of reach (0.25)
 # Defaults of the module's density knobs at noon (HAND for both HAND outputs)

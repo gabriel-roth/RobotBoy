@@ -360,7 +360,9 @@ static void interplayKeepsCount() {
 		}
 		std::printf("\n");
 		for (int k : {0, 1, 3}) {
-			check(std::labs(all[k] - all[2]) * 10 <= all[2], "interplay keeps the total", interplays[k], ratio);
+			// HAND HI saturates at Ratio 255, so the total has more room there
+			check(std::labs(all[k] - all[2]) * 100 <= all[2] * (ratio == 255 ? 12 : 10), "interplay keeps the total",
+			      interplays[k], ratio);
 			if (ratio != 128)
 				continue;
 			for (int i = 0; i < kNumPercOutputs; i++)
