@@ -4,12 +4,12 @@
     <rect x="0" y="0" width="152.4" height="128.5" fill="#3d3d3d"/>
     <rect class="zone" x="64.90" y="15.60" width="87.50" height="0.35" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
     <rect class="zone" x="64.90" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
-    <rect class="zone" x="78.00" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
-    <rect class="zone" x="91.11" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
-    <rect class="zone" x="104.22" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
-    <rect class="zone" x="117.32" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
-    <rect class="zone" x="130.43" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
-    <rect class="zone" x="143.54" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
+    <rect class="zone" x="78.52" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
+    <rect class="zone" x="92.14" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
+    <rect class="zone" x="105.76" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
+    <rect class="zone" x="119.39" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
+    <rect class="zone" x="133.01" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
+    <rect class="zone" x="146.63" y="14.42" width="0.35" height="1.36" rx="0.00" fill="#e8e8e8" fill-opacity="1.0"/>
     <rect class="zone" x="1.50" y="17.00" width="121.72" height="20.00" rx="2.00" fill="#9aa883" fill-opacity="0.55"/>
     <rect class="zone" x="1.50" y="39.00" width="59.86" height="62.00" rx="2.00" fill="#64879d" fill-opacity="1.0"/>
     <rect class="zone" x="63.36" y="39.00" width="59.86" height="62.00" rx="2.00" fill="#a08445" fill-opacity="1.0"/>

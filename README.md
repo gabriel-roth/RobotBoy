@@ -38,7 +38,7 @@ Three tempo-synced modulation sources.
 ## Descartes & Comte
 
 - **[Descartes](Descartes.md):** A drum sequencer based on Mutable Instruments Grids, with four added percussion parts and drum fills.
-- **[Comte](Descartes.md#comte):** An expander for Descartes that displays the pattern and freezes individual parts.
+- **[Comte](Descartes.md#comte):** An expander for Descartes that displays the pattern and freezes or mutes individual parts.
 
 <a id="mockingbird"></a>
 ## Mockingbird & Chick

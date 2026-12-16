@@ -159,6 +159,16 @@
                 "Fill In", "Fill every CV In", "Fill length CV In", "Fill type CV In", "Bar Out", "Fill Out"],
       "names": { "Display 0": "Fill display" } },
     { "slug": "Comte", "name": "Comte", "displayName": "Comte",
+      "groups": {
+        "Kick": ["Freeze kick", "Mute kick", "Freeze kick In", "Mute kick In"],
+        "Snare": ["Freeze snare", "Mute snare", "Freeze snare In", "Mute snare In"],
+        "Hat": ["Freeze hat", "Mute hat", "Freeze hat In", "Mute hat In"],
+        "Hand hi": ["Freeze hand hi", "Mute hand hi", "Freeze hand hi In", "Mute hand hi In"],
+        "Hand lo": ["Freeze hand lo", "Mute hand lo", "Freeze hand lo In", "Mute hand lo In"],
+        "Bell": ["Freeze bell", "Mute bell", "Freeze bell In", "Mute bell In"],
+        "Shaker": ["Freeze shaker", "Mute shaker", "Freeze shaker In", "Mute shaker In"]
+      },
+      "order": ["Display 0", "Kick", "Snare", "Hat", "Hand hi", "Hand lo", "Bell", "Shaker"],
       "names": { "Display 0": "Display" } }
   ]
 }

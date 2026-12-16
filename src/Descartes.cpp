@@ -174,6 +174,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 	// Once it is there, time for a gate to come back up through its cable
 	static constexpr float kGateWait = 0.1f;
 	float comteWait = 0.f;
+	uint8_t mutes = 0, silenced = 0;   // a bit per channel
 	// The knobs as they are now, for the preview (playback reads `settings`,
 	// latched when the engine ticks)
 	descartes::Settings liveSettings;
@@ -677,6 +678,21 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		}
 	}
 
+	// Comte's mutes silence a channel's outputs and nothing else: the engine
+	// plays on, and the other channels still hear it. At once; but a gate
+	// already high when its mute ends stays low, so the next hit is the first.
+	void muteOutputs(descartes::TransportOut& o) {
+		int wanted = 0;
+		Module* const neighbors[2] = {rightExpander.module, leftExpander.module};
+		for (int i = 0; i < 2; i++)
+			if (comtes[i] && comtes[i] == neighbors[i])
+				wanted |= comtes[i]->wantedMutes.load(std::memory_order_relaxed);
+		mutes = uint8_t(wanted);
+		silenced = mutes | (silenced & (o.triggers | o.accents));
+		o.triggers &= ~silenced;
+		o.accents &= ~silenced;
+	}
+
 	void publishPreview() {
 		readSettings(liveSettings);
 		// Worked out first, so the seqlock's write window is only the copy
@@ -687,6 +703,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		p.euclidean = e.frozen() ? e.frozenState().settings.euclidean : liveSettings.euclidean;
 		p.frozen = e.frozen();
 		p.channelsHeld = e.heldChannels();
+		p.channelsMuted = mutes;
 		p.played = e.played();
 		p.playedMask = e.playedMask();
 		transport.fillView(liveSettings, p.preview, p.fill);
@@ -769,6 +786,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 			readSettings(settings);
 			return settings;
 		});
+		muteOutputs(o);
 		// After the press and the tick, which can freeze or unfreeze
 		publishFreeze();
 		channelsHeld.store(engine.heldChannels(), std::memory_order_relaxed);

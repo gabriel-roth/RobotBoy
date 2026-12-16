@@ -10,18 +10,19 @@
 // 32nd-note step of the whole bar, and the play cursor: the column of the
 // step most recently evaluated.
 
-// Display rect (mm) and the FREEZE buttons and jacks, in line with the screen's
+// Display rect (mm) and the FREEZE and MUTE buttons and jacks, in line with the screen's
 // rows. VCV: res/Comte.svg (panel-specs/comte.yaml). MetaModule: a wider screen,
 // to fill more of its 320 x 240 full-screen view (panel-specs/comte-mm.yaml);
 // the firmware resets displays wider than 400 px (135.46 mm).
 static constexpr float kScreenX = 1.5f, kScreenY = 17.f, kScreenH = 106.f;
 #ifdef METAMODULE
 static constexpr float kScreenW = 135.24f;
-static constexpr float kFreezeX = 144.8f, kFreezeInX = 155.f;
+static constexpr float kFreezeX = 145.34f, kMuteX = 170.2f;
 #else
-static constexpr float kScreenW = 94.6f;
-static constexpr float kFreezeX = 104.16f, kFreezeInX = 114.36f;
+static constexpr float kScreenW = 90.6f;
+static constexpr float kFreezeX = 100.16f, kMuteX = 124.48f;
 #endif
+static constexpr float kJackDX = 10.2f;   // a button to its jack
 static constexpr float kRowY = 33.295f, kRowPitch = 13.5097f;
 // Below the rows and at their right (mm); the row positions depend on it
 static constexpr float kScreenPad = 1.892f;
@@ -43,20 +44,31 @@ Comte::Comte() : colorScheme(comteDefaultScheme) {
 		configSwitch(FREEZE_PARAM + r, 0.f, 1.f, 0.f, name, {"Off", "On"})->randomizeEnabled = false;
 		configInput(FREEZE_INPUT + r, name);
 	}
+	for (int r = 0; r < kRows; r++) {
+		const std::string name = std::string("Mute ") + kRowNames[r];
+		configSwitch(MUTE_PARAM + r, 0.f, 1.f, 0.f, name, {"Off", "On"})->randomizeEnabled = false;
+		configInput(MUTE_INPUT + r, name);
+	}
 	lightDivider.setDivision(kLightDivision);
 }
 
 void Comte::process(const ProcessArgs& args) {
-	const bool triggers = triggerInputs.load(std::memory_order_relaxed);
-	int wanted = 0;
-	for (int r = 0; r < kRows; r++) {
-		const bool rise = freezeTriggers[r].process(inputs[FREEZE_INPUT + r].getVoltage(), 0.1f, 1.f);
-		if (triggers && rise)
-			params[FREEZE_PARAM + r].setValue(params[FREEZE_PARAM + r].getValue() > 0.5f ? 0.f : 1.f);
-		if (params[FREEZE_PARAM + r].getValue() > 0.5f || (!triggers && freezeTriggers[r].isHigh()))
-			wanted |= 1 << r;
-	}
-	wantedFreeze.store(wanted, std::memory_order_relaxed);
+	// The rows whose button is on or gate is high; a trigger flips the button
+	auto read = [this](int param, int input, dsp::SchmittTrigger* edges, bool triggers) {
+		int on = 0;
+		for (int r = 0; r < kRows; r++) {
+			const bool rise = edges[r].process(inputs[input + r].getVoltage(), 0.1f, 1.f);
+			if (triggers && rise)
+				params[param + r].setValue(params[param + r].getValue() > 0.5f ? 0.f : 1.f);
+			if (params[param + r].getValue() > 0.5f || (!triggers && edges[r].isHigh()))
+				on |= 1 << r;
+		}
+		return on;
+	};
+	wantedFreeze.store(read(FREEZE_PARAM, FREEZE_INPUT, freezeTriggers, triggerInputs.load(std::memory_order_relaxed)),
+		std::memory_order_relaxed);
+	const int mutes = read(MUTE_PARAM, MUTE_INPUT, muteTriggers, !muteGates.load(std::memory_order_relaxed));
+	wantedMutes.store(mutes, std::memory_order_relaxed);
 
 	// Lit while held, blinking (4 Hz) while a release waits for the bar, as
 	// Descartes's FREEZE
@@ -70,6 +82,7 @@ void Comte::process(const ProcessArgs& args) {
 		for (int r = 0; r < kRows; r++) {
 			const bool on = (held >> r & 1) && (!(releasing >> r & 1) || blink < 0.125f);
 			lights[FREEZE_LIGHT + r].setBrightness(on ? 1.f : 0.f);
+			lights[MUTE_LIGHT + r].setBrightness(mutes >> r & 1);
 		}
 	}
 }
@@ -78,6 +91,7 @@ json_t* Comte::dataToJson() {
 	json_t* rootJ = json_object();
 	json_object_set_new(rootJ, "keepPlayed", json_boolean(keepPlayed.load()));
 	json_object_set_new(rootJ, "triggerInputs", json_boolean(triggerInputs.load()));
+	json_object_set_new(rootJ, "muteGates", json_boolean(muteGates.load()));
 	json_object_set_new(rootJ, "colorScheme", json_string(lucarne::scheme(colorScheme.load()).id));
 	return rootJ;
 }
@@ -85,6 +99,7 @@ json_t* Comte::dataToJson() {
 void Comte::dataFromJson(json_t* rootJ) {
 	keepPlayed = json_is_true(json_object_get(rootJ, "keepPlayed"));
 	triggerInputs = json_is_true(json_object_get(rootJ, "triggerInputs"));
+	muteGates = json_is_true(json_object_get(rootJ, "muteGates"));
 	colorScheme = lucarne::schemeFromPatch(json_string_value(json_object_get(rootJ, "colorScheme")));
 }
 
@@ -216,13 +231,18 @@ struct ComteDisplay : widget::Widget {
 		auto xOf = [&](int step) { return gx + step * colW; };
 		const bool playing = snap.playStep >= 0 && snap.playStep < kSteps;
 
+		// A muted row is dimmed, its name gray
+		auto muted = [&](int r) { return snap.channelsMuted >> r & 1; };
+		constexpr float kMutedAlpha = 0.28f;
+
 		std::shared_ptr<window::Font> f = font();
 		if (f) {
 			nvgFontFaceId(vg, f->handle);
 			nvgFontSize(vg, std::min(rowH * 0.4f, w * 0.036f));
 			nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 			for (int r = 0; r < kRows; r++) {
-				nvgFillColor(vg, textInk(colors.row[r], 0.85f));
+				const uint8_t gray = colors.bg.g > 0x80 ? 0xA8 : 0x60;
+				nvgFillColor(vg, muted(r) ? nvgRGB(gray, gray, gray) : textInk(colors.row[r], 0.85f));
 				const float ly = gy + (r + 0.5f) * rowH;
 				nvgText(vg, labelW * 0.5f, ly, kNames[r], nullptr);
 				// A frozen row's name is outlined, as the FROZEN tag
@@ -230,7 +250,7 @@ struct ComteDisplay : widget::Widget {
 					const float bw = labelW * 0.94f, bh = w * 0.055f;
 					nvgBeginPath(vg);
 					nvgRoundedRect(vg, (labelW - bw) * 0.5f, ly - bh * 0.5f, bw, bh, bh * 0.3f);
-					nvgStrokeColor(vg, ink(colors.row[r], 0.85f));
+					nvgStrokeColor(vg, ink(colors.row[r], muted(r) ? kMutedAlpha : 0.85f));
 					nvgStrokeWidth(vg, 0.8f);
 					nvgStroke(vg);
 				}
@@ -341,12 +361,12 @@ struct ComteDisplay : widget::Widget {
 			if (now)
 				c = mix(c, colors.hi, 0.5f);
 #ifndef METAMODULE
-			if (accent || now)
+			if ((accent || now) && !muted(r))
 				glow(x, y, cw, colors.row[r], now ? 0.7f : 0.35f);
 #endif
 			nvgBeginPath(vg);
 			nvgRoundedRect(vg, x, y, cw, ch, std::min(radius, cw * 0.3f));
-			nvgFillColor(vg, ink(c, accent || now ? 1.f : 0.82f));
+			nvgFillColor(vg, ink(c, muted(r) ? kMutedAlpha : accent || now ? 1.f : 0.82f));
 			nvgFill(vg);
 		};
 		// A fill's hits in one row and step, each as wide as the time to the
@@ -432,7 +452,10 @@ struct ComteWidget : ModuleWidget {
 			const float y = kRowY + r * kRowPitch;
 			addParam(createLightParamCentered<VCVLightBezelLatch<WhiteLight>>(mm2px(Vec(kFreezeX, y)), module,
 				Comte::FREEZE_PARAM + r, Comte::FREEZE_LIGHT + r));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(kFreezeInX, y)), module, Comte::FREEZE_INPUT + r));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(kFreezeX + kJackDX, y)), module, Comte::FREEZE_INPUT + r));
+			addParam(createLightParamCentered<VCVLightBezelLatch<RedLight>>(mm2px(Vec(kMuteX, y)), module,
+				Comte::MUTE_PARAM + r, Comte::MUTE_LIGHT + r));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(kMuteX + kJackDX, y)), module, Comte::MUTE_INPUT + r));
 		}
 	}
 
@@ -444,6 +467,9 @@ struct ComteWidget : ModuleWidget {
 		menu->addChild(createIndexSubmenuItem("FREEZE inputs take", {"Gate", "Trigger"},
 			[=]() { return module->triggerInputs.load() ? 1 : 0; },
 			[=](int i) { withMenuUndo(module, "change FREEZE inputs", [=]() { module->triggerInputs = i == 1; }); }));
+		menu->addChild(createIndexSubmenuItem("MUTE inputs take", {"Trigger", "Gate"},
+			[=]() { return module->muteGates.load() ? 1 : 0; },
+			[=](int i) { withMenuUndo(module, "change MUTE inputs", [=]() { module->muteGates = i == 1; }); }));
 		menu->addChild(createBoolMenuItem("Keep played steps", "",
 			[=]() { return module->keepPlayed.load(); },
 			[=](bool b) { withMenuUndo(module, "change keep played steps", [=]() { module->keepPlayed = b; }); }));

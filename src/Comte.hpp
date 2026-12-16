@@ -6,9 +6,9 @@
 
 // Comte: an expander for Descartes. Placed next to it, on either side, it
 // draws the bar Descartes will play (see ComteDisplay in Comte.cpp) and has
-// a FREEZE button and input for each of its rows. Descartes finds it with
-// dynamic_cast, publishes a snapshot while one shows it, and reads
-// wantedFreeze.
+// a FREEZE and a MUTE button and input for each of its rows. Descartes finds
+// it with dynamic_cast, publishes a snapshot while one shows it, and reads
+// wantedFreeze and wantedMutes.
 
 // What Descartes publishes for Comte
 struct ComteSnapshot {
@@ -17,6 +17,7 @@ struct ComteSnapshot {
 	bool euclidean = false;
 	bool frozen = false;    // FREEZE on (pending unfreezes included)
 	uint8_t channelsHeld = 0;  // FREEZE per channel, a bit per row
+	uint8_t channelsMuted = 0;
 	// What actually played this bar (Engine::played): bit k of playedMask set
 	// once step k has played
 	descartes::Preview played = {};
@@ -40,14 +41,14 @@ extern int comteDefaultScheme;   // "Make default" (VCV), kept in settings.json
 struct Comte : Module, MenuUndoFilter {
 	// Row order: descartes::StepOutput's trigger bits
 	static constexpr int kRows = descartes::kNumChannels;
-	enum ParamId { ENUMS(FREEZE_PARAM, kRows), PARAMS_LEN };
-	enum InputId { ENUMS(FREEZE_INPUT, kRows), INPUTS_LEN };
-	enum LightId { ENUMS(FREEZE_LIGHT, kRows), LIGHTS_LEN };
+	enum ParamId { ENUMS(FREEZE_PARAM, kRows), ENUMS(MUTE_PARAM, kRows), PARAMS_LEN };
+	enum InputId { ENUMS(FREEZE_INPUT, kRows), ENUMS(MUTE_INPUT, kRows), INPUTS_LEN };
+	enum LightId { ENUMS(FREEZE_LIGHT, kRows), ENUMS(MUTE_LIGHT, kRows), LIGHTS_LEN };
 	static constexpr int kLightDivision = 128;
 
 	Comte();
 	void process(const ProcessArgs& args) override;
-	// Menu undo leaves the FREEZE buttons as they are
+	// Menu undo leaves the FREEZE and MUTE buttons as they are
 	void filterMenuUndoJson(json_t* moduleJ) override { json_object_del(moduleJ, "params"); }
 
 	// The rows whose button is on or gate is high; -1 until the first
@@ -55,7 +56,10 @@ struct Comte : Module, MenuUndoFilter {
 	std::atomic<int> wantedFreeze{-1};
 	// "FREEZE inputs take": gates, or triggers that flip the buttons
 	std::atomic<bool> triggerInputs{false};
-	dsp::SchmittTrigger freezeTriggers[kRows];
+	std::atomic<int> wantedMutes{0};
+	// "MUTE inputs take": triggers that flip the buttons, or gates
+	std::atomic<bool> muteGates{false};
+	dsp::SchmittTrigger freezeTriggers[kRows], muteTriggers[kRows];
 	dsp::ClockDivider lightDivider;
 	float blink = 0.f;   // seconds, for the releasing blink
 	// "Keep played steps": the play cursor's step and those before it show

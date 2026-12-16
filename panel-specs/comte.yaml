@@ -2,16 +2,17 @@
 # (see panel-specs/README.md for setup):
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/comte.yaml --out res/Comte.svg
 #
-# 24 HP (121.92 mm): the screen and, right of it, a FREEZE plate with a button and a jack for
+# 28 HP (142.24 mm): the screen and, right of it, a FREEZE and a MUTE plate, each with a button and a jack for
 # each of the screen's seven rows. Keep every position in sync with src/Comte.cpp.
-#  - Screen: 1.5 from the left edge, w 94.6, y 17 to 123 (the house plate band).
-#  - FREEZE plate: 2.0 right of the screen to 1.5 from the right edge (98.1 to 120.42),
-#    #7f9fb3 @ 0.55 (Skylark transform). Button and jack centers 10.2 apart, centered in it.
+#  - Screen: 1.5 from the left edge, w 90.6, y 17 to 123 (the house plate band).
+#  - FREEZE plate: 2.0 right of the screen (94.1 to 116.42), #7f9fb3 @ 0.55 (Skylark transform).
+#    MUTE plate: 2.0 right of that, to 1.5 from the right edge (118.42 to 140.74).
+#    Button and jack centers 10.2 apart, centered in each.
 #  - Rows: the screen's own (header 9 % of its height, a foot of 2 % of its width, seven equal
 #    rows), 13.510 apart from 33.295.
 slug: Comte
 name: COMTE
-hp: 24
+hp: 28
 theme:
   title_font: [Shuttleblock Test Bold]   # heavier than the other modules' titles
   title_color: "#e8e8e8"
@@ -19,34 +20,51 @@ theme:
 # Title: as on Descartes: bold, 7.4 tall (the birds' are 6.65), level with the bottom of the axis line (baseline 15.953), ink flush right, 1.5 from the edge.
 title:
   size: 10.571
-  x: 102.351
+  x: 122.671
   y: 15.953
   kern: [{pair: CO, em: -0.0161}, {pair: OM, em: -0.0161}, {pair: MT, em: -0.0161}, {pair: TE, em: -0.0361}]
 zones:
-  # Axis line carrying on from Descartes to 1.3 before the C, where the last tick closes it. Tick pitch 13.107, as on Descartes.
-  - {x: 0.000, y: 15.603, w: 83.236, h: 0.350, rx: 0, fill: "#e8e8e8", opacity: 1.0}
-  - {x: 4.245, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
-  - {x: 17.352, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
-  - {x: 30.459, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
-  - {x: 43.565, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
-  - {x: 56.672, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
-  - {x: 69.779, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
-  - {x: 82.886, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
-  - {x: 98.1, y: 17.0, w: 22.32, h: 106.0, rx: 2, fill: '#7f9fb3', opacity: 0.55}
+  # Axis line carrying on from Descartes to 1.3 before the C, where the last tick closes it. Tick pitch 13.622, as on Descartes.
+  - {x: 0.000, y: 15.603, w: 103.556, h: 0.350, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 7.852, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 21.474, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 35.096, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 48.718, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 62.340, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 75.962, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 89.584, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 103.206, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
+  - {x: 94.1, y: 17.0, w: 22.32, h: 106.0, rx: 2, fill: '#7f9fb3', opacity: 0.55}
+  - {x: 118.42, y: 17.0, w: 22.32, h: 106.0, rx: 2, fill: '#b0503f', opacity: 0.6}   # Red of Descartes's Fills plate
 elements:
-  - {name: SCREEN, kind: widget, rect: {x: 1.5, y: 17.0, w: 94.6, h: 106.0}}
-  - {text: FREEZE, x: 109.26, y: 23.2}
-  - {name: FREEZE_KICK_PARAM, widget: VCVBezel, x: 104.16, y: 33.295}
-  - {name: FREEZE_KICK_INPUT, x: 114.36, y: 33.295}
-  - {name: FREEZE_SNARE_PARAM, widget: VCVBezel, x: 104.16, y: 46.805}
-  - {name: FREEZE_SNARE_INPUT, x: 114.36, y: 46.805}
-  - {name: FREEZE_HAT_PARAM, widget: VCVBezel, x: 104.16, y: 60.314}
-  - {name: FREEZE_HAT_INPUT, x: 114.36, y: 60.314}
-  - {name: FREEZE_HAND_HI_PARAM, widget: VCVBezel, x: 104.16, y: 73.824}
-  - {name: FREEZE_HAND_HI_INPUT, x: 114.36, y: 73.824}
-  - {name: FREEZE_HAND_LO_PARAM, widget: VCVBezel, x: 104.16, y: 87.334}
-  - {name: FREEZE_HAND_LO_INPUT, x: 114.36, y: 87.334}
-  - {name: FREEZE_BELL_PARAM, widget: VCVBezel, x: 104.16, y: 100.843}
-  - {name: FREEZE_BELL_INPUT, x: 114.36, y: 100.843}
-  - {name: FREEZE_SHAKER_PARAM, widget: VCVBezel, x: 104.16, y: 114.353}
-  - {name: FREEZE_SHAKER_INPUT, x: 114.36, y: 114.353}
+  - {name: SCREEN, kind: widget, rect: {x: 1.5, y: 17.0, w: 90.6, h: 106.0}}
+  - {text: FREEZE, x: 105.26, y: 23.2}
+  - {name: FREEZE_KICK_PARAM, widget: VCVBezel, x: 100.16, y: 33.295}
+  - {name: FREEZE_KICK_INPUT, x: 110.36, y: 33.295}
+  - {name: FREEZE_SNARE_PARAM, widget: VCVBezel, x: 100.16, y: 46.805}
+  - {name: FREEZE_SNARE_INPUT, x: 110.36, y: 46.805}
+  - {name: FREEZE_HAT_PARAM, widget: VCVBezel, x: 100.16, y: 60.314}
+  - {name: FREEZE_HAT_INPUT, x: 110.36, y: 60.314}
+  - {name: FREEZE_HAND_HI_PARAM, widget: VCVBezel, x: 100.16, y: 73.824}
+  - {name: FREEZE_HAND_HI_INPUT, x: 110.36, y: 73.824}
+  - {name: FREEZE_HAND_LO_PARAM, widget: VCVBezel, x: 100.16, y: 87.334}
+  - {name: FREEZE_HAND_LO_INPUT, x: 110.36, y: 87.334}
+  - {name: FREEZE_BELL_PARAM, widget: VCVBezel, x: 100.16, y: 100.843}
+  - {name: FREEZE_BELL_INPUT, x: 110.36, y: 100.843}
+  - {name: FREEZE_SHAKER_PARAM, widget: VCVBezel, x: 100.16, y: 114.353}
+  - {name: FREEZE_SHAKER_INPUT, x: 110.36, y: 114.353}
+  - {text: MUTE, x: 129.58, y: 23.2}
+  - {name: MUTE_KICK_PARAM, widget: VCVBezel, x: 124.48, y: 33.295}
+  - {name: MUTE_KICK_INPUT, x: 134.68, y: 33.295}
+  - {name: MUTE_SNARE_PARAM, widget: VCVBezel, x: 124.48, y: 46.805}
+  - {name: MUTE_SNARE_INPUT, x: 134.68, y: 46.805}
+  - {name: MUTE_HAT_PARAM, widget: VCVBezel, x: 124.48, y: 60.314}
+  - {name: MUTE_HAT_INPUT, x: 134.68, y: 60.314}
+  - {name: MUTE_HAND_HI_PARAM, widget: VCVBezel, x: 124.48, y: 73.824}
+  - {name: MUTE_HAND_HI_INPUT, x: 134.68, y: 73.824}
+  - {name: MUTE_HAND_LO_PARAM, widget: VCVBezel, x: 124.48, y: 87.334}
+  - {name: MUTE_HAND_LO_INPUT, x: 134.68, y: 87.334}
+  - {name: MUTE_BELL_PARAM, widget: VCVBezel, x: 124.48, y: 100.843}
+  - {name: MUTE_BELL_INPUT, x: 134.68, y: 100.843}
+  - {name: MUTE_SHAKER_PARAM, widget: VCVBezel, x: 124.48, y: 114.353}
+  - {name: MUTE_SHAKER_INPUT, x: 134.68, y: 114.353}
