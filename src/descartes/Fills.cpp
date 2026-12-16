@@ -196,9 +196,9 @@ void build(FillPattern& g, int a) {
 
 }  // namespace
 
-void fillSource(const Preview& bar, bool sixteenths, FillPattern& out) {
+void fillSource(const Preview& bar, FillPattern& out) {
 	out = FillPattern();
-	for (int k = 0; k < 32; k += sixteenths ? 2 : 1) {
+	for (int k = 0; k < 32; k++) {
 		out.triggers[k * kUnitsPerStep] = bar.triggers[k];
 		out.accents[k * kUnitsPerStep] = bar.accents[k];
 	}

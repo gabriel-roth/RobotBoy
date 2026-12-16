@@ -449,7 +449,16 @@ StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
 		played_.accents[step_] = out.accents;
 		playedMask_ |= uint32_t(1) << step_;
 	}
+	advance(numTicks);
+	return out;
+}
 
+void Engine::skip(uint8_t numTicks) {
+	kshRng_ = lfsrUpdate(kshRng_);
+	advance(numTicks);
+}
+
+void Engine::advance(uint8_t numTicks) {
 	// Firmware TickClock(): advance, the Euclidean counters on even steps.
 	pulse_ += numTicks;
 	while (pulse_ >= kPulsesPerStep) {
@@ -469,6 +478,22 @@ StepOutput Engine::tick(const Settings& s, uint8_t numTicks) {
 	}
 	if (step_ >= kStepsPerPattern)
 		step_ -= kStepsPerPattern;
+}
+
+StepOutput Engine::peek(const Settings& live) const {
+	StepOutput out = {pulse_ == 0, 0, 0};
+	if (pulse_ != 0)
+		return out;
+	const Settings& s = effective(live);
+	// Sixteenths from the loops' positions, as in preview()
+	const int offset = (step_ >> 1) - ((step_ + 1) >> 1);
+	if (s.euclidean) {
+		EuclideanLoops loops;
+		buildLoops(s, loops);
+		evalEuclidean(step_, offset, loops, out);
+	} else {
+		evalMap(step_, offset, s, out);
+	}
 	return out;
 }
 

@@ -36,7 +36,8 @@ public:
 		pulseSamples_ = n < 1 ? 1 : n;
 	}
 
-	// 0/1/2 = 4/8/24 PPQN, for the external clock. A change resets the
+	// 0/1/2 = 4/8/24 PPQN, for the external clock. At 4 the 32nds between
+	// clocks play halfway, once the clock's period is known. A change resets the
 	// pattern, as the firmware's Reset() on a resolution change; the same
 	// value again does nothing. Like any reset it releases a pending FREEZE
 	// unfreeze (by design). On the internal clock it waits until a clock is
@@ -140,7 +141,7 @@ public:
 				v.start = frozen_.channelStart[c];
 		if (v.start < 0)
 			return;
-		fillSource(bar, false, v.bar);
+		fillSource(bar, v.bar);
 		FillPattern fill;
 		if (v.fillStart >= 0 && !fillPlaying_ && frozen_.start < 0)
 			makeFill(s, bar, fill);
@@ -171,9 +172,10 @@ public:
 			// the first to play on starting again
 			if (!running_) {
 				events_ = 0;
-				// An external clock's fill goes on from its next edge
+				// On an external clock, what was left of this one is skipped
 				if (external_)
 					nextUnit_ = endUnit_;
+				midGate_ = 0;
 				if (gateMode_)
 					held_ = {0, 0};
 			}
@@ -207,6 +209,7 @@ public:
 
 private:
 	static constexpr int kPairTicks = 12;  // two sixteenths at 24 PPQN
+	static constexpr int kMidTicks = 3;    // a 32nd
 	static constexpr int kMaxEvents = 16;
 	static constexpr int kMaxPeriod = 1 << 30;
 
@@ -218,6 +221,8 @@ private:
 
 	void reset() {
 		engine_.reset();
+		nextUnit_ = endUnit_;
+		dropMidGate();
 		if (fine_ && gateMode_)
 			held_ = {0, 0};
 		fillPlaying_ = fine_ = false;
@@ -242,6 +247,7 @@ private:
 		gateLeft_ = 0.0;
 		held_ = {0, 0};
 		pulseLeft_ = 0;
+		midGate_ = 0;
 		nextUnit_ = endUnit_;
 		if (external) {
 			engine_.reset();
@@ -253,6 +259,10 @@ private:
 	// `interval`: samples to the next clock edge, 0 if that isn't known
 	// (unused on the internal clock)
 	void play(const Settings& s, uint8_t ticks, float interval) {
+		// The clock came before the 32nd halfway to it: that one is lost
+		if (midWaiting())
+			engine_.skip(kMidTicks);
+		dropMidGate();
 		const int at = engine_.ticks();
 		const bool wasPlaying = fillPlaying_, wasFine = fine_;
 		if (at == 0) {
@@ -260,7 +270,7 @@ private:
 				bar_ = (bar_ + 1) % kBarCycle;
 			fillPlaying_ = false;
 		}
-		const StepOutput o = engine_.tick(s, ticks);
+		const StepOutput o = engine_.tick(s, halves() ? kMidTicks : ticks);
 		followFreeze();   // the tick can release one
 		if (!fillPlaying_) {
 			if (frozen_.start >= 0) {
@@ -282,16 +292,9 @@ private:
 			for (uint8_t& g : gate_)
 				g = 0;
 		}
-		if (!fine_) {
-			if (o.evaluated) {
-				held_ = {o.triggers, o.accents, engine_.lastStep() == 0};
-				pulseLeft_ = pulseSamples_;
-			}
-			return;
-		}
 		// A clock that came early: what is left of the last one's units is
 		// skipped, but gates still count them
-		if (wasFine && at != 0)
+		if (fine_ && wasFine && at != 0)
 			for (; nextUnit_ < endUnit_; nextUnit_++)
 				fallGates();
 		// Half a clock, or half a step on the internal one, as without a fill
@@ -301,7 +304,52 @@ private:
 		endUnit_ = tickUnit_ + ticks * 2;
 		sinceTick_ = 0;
 		interval_ = interval;
-		playUnit(tickUnit_, &o);
+		rehit_ = 0;
+		if (gateMode_ && halves()) {
+			const StepOutput mid = engine_.peek(s);
+			rehit_ = (o.triggers | o.accents) & (mid.triggers | mid.accents);
+		}
+		if (fine_)
+			playUnit(tickUnit_, &o);
+		else if (o.evaluated) {
+			held_ = {o.triggers, o.accents, engine_.lastStep() == 0};
+			pulseLeft_ = pulseSamples_;
+		}
+	}
+
+	// A 4 PPQN clock reaches only the sixteenths; the 32nd after each plays
+	// halfway to where the next clock is expected
+	bool halves() const { return external_ && ticksPerClock(resolution_) == 2 * kMidTicks; }
+	bool midWaiting() const { return halves() && engine_.ticks() % (2 * kMidTicks) == kMidTicks; }
+
+	void playMid(const Settings& s) {
+		const StepOutput o = engine_.tick(s, kMidTicks);
+		followFreeze();   // the tick can release one
+		if (fine_) {
+			stepGate_ = kGateUnits;
+			playUnit(tickUnit_ + 2 * kMidTicks, &o);
+			return;
+		}
+		if (!(o.triggers | o.accents))
+			return;
+		if (!gateMode_) {
+			held_ = {o.triggers, o.accents};
+			pulseLeft_ = pulseSamples_;
+			return;
+		}
+		held_.triggers |= o.triggers;
+		held_.accents |= o.accents;
+		mid_ = {o.triggers, o.accents};
+		midGate_ = int(interval_ * 0.25f) + 1;
+	}
+
+	// The 32nd's gates fall
+	void dropMidGate() {
+		if (!midGate_)
+			return;
+		held_.triggers &= ~mid_.triggers;
+		held_.accents &= ~mid_.accents;
+		midGate_ = 0;
 	}
 
 	// The engine's freezes since last time: one that came during a fill takes
@@ -372,7 +420,7 @@ private:
 	}
 
 	void makeFill(const Settings& s, const Preview& bar, FillPattern& out) const {
-		fillSource(bar, external_ && ticksPerClock(resolution_) > 3, out);
+		fillSource(bar, out);
 		buildFill(nextKind(), fill_.beats, out);
 		// A channel turned all the way down stays silent
 		const Tuning& t = engine_.tuning();
@@ -489,7 +537,7 @@ private:
 			clocked_ = true;
 			sinceClock_ = 0;
 			if (running_) {
-				int position = engine_.ticks();
+				int position = engine_.ticks() + (midWaiting() ? kMidTicks : 0);
 				for (int i = 0; i < events_; i++)
 					if (queue_[i].rise)
 						position += ticks;
@@ -514,7 +562,7 @@ private:
 				stepped = true;
 			}
 			else if (gateMode_ && !(fine_ && interval_ > 0.f))
-				held_ = {0, 0};
+				held_ = midGate_ ? mid_ : TransportOut{0, 0};
 			done++;
 		}
 		events_ -= done;
@@ -522,14 +570,30 @@ private:
 			queue_[i] = queue_[i + done];
 			--queue_[i].wait;
 		}
-		// The fill's hits between this clock edge and the next
-		if (!fine_ || !running_ || interval_ <= 0.f || stepped)
+		if (midGate_ == 1)
+			dropMidGate();
+		else if (midGate_)
+			--midGate_;
+		// The hits between this clock edge and the next: the 32nd at 4 PPQN,
+		// and a fill's
+		if (!running_ || interval_ <= 0.f || stepped)
 			return;
 		++sinceTick_;
-		while (nextUnit_ < endUnit_ && sinceTick_ >= (nextUnit_ - tickUnit_) * interval_ / float(ticks * 2))
-			playUnit(nextUnit_++, nullptr);
+		// A gate that plays again on the 32nd falls first, so it has an edge
+		if (rehit_ && sinceTick_ >= interval_ * 0.5f - float(pulseSamples_)) {
+			held_.triggers &= ~rehit_;
+			held_.accents &= ~rehit_;
+			rehit_ = 0;
+		}
+		while (nextUnit_ < endUnit_ && sinceTick_ >= (nextUnit_ - tickUnit_) * interval_ / float(ticks * 2)) {
+			const int u = nextUnit_++;
+			if (u == tickUnit_ + 2 * kMidTicks && midWaiting())
+				playMid(settings());
+			else if (fine_)
+				playUnit(u, nullptr);
+		}
 		// The clock has stopped: no gate stays up
-		if (gateMode_ && sinceTick_ > 1.5f * interval_)
+		if (fine_ && gateMode_ && sinceTick_ > 1.5f * interval_)
 			held_ = {0, 0};
 	}
 
@@ -575,6 +639,9 @@ private:
 	int sinceClock_ = 0;
 	int period_ = 0, lastPeriod_ = 0;  // samples; 0 = not known yet
 	bool clocked_ = false;
+	TransportOut mid_ = {0, 0};  // the 32nd between 4 PPQN clocks, while its
+	int midGate_ = 0;            // gates are up: samples left
+	uint8_t rehit_ = 0;          // channels playing both this clock and that 32nd
 	// Internal clock
 	double phase_ = 1.0;     // in ticks; the next tick is due at 1
 	float stretch_ = 1.f;    // this tick's length, by swing

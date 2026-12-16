@@ -87,8 +87,8 @@ static void reset_then_clock_plays_step0_without_extra_trigger() {
 	TransportOut o = t.process(true, false, false, s);
 	check(o.triggers == step0.triggers, "reset_then_clock: step 0 triggers", o.triggers, step0.triggers);
 	check(o.accents == step0.accents, "reset_then_clock: step 0 accents", o.accents, step0.accents);
-	// 4 PPQN: 6 ticks per clock, 3 pulses per step -> two steps per clock.
-	check(t.engine().step() == 2, "reset_then_clock: advanced once", t.engine().step());
+	// 4 PPQN: two steps a clock, the second halfway to the next.
+	check(t.engine().step() == 1, "reset_then_clock: advanced once", t.engine().step());
 }
 
 // Review Focus 1: a clock edge on the same sample as Reset (or while Reset is
@@ -106,7 +106,7 @@ static void clock_and_reset_same_sample() {
 		TransportOut o = t.process(true, false, true, s);
 		check(o.triggers == step0.triggers, "clock_and_reset_same_sample: step 0 triggers", res, o.triggers);
 		check(o.accents == step0.accents, "clock_and_reset_same_sample: step 0 accents", res, o.accents);
-		int expectStep = res == 2 ? 0 : (res == 1 ? 1 : 2);
+		int expectStep = res == 2 ? 0 : 1;
 		check(t.engine().step() == expectStep, "clock_and_reset_same_sample: one tick after reset", res,
 		      t.engine().step());
 	}
@@ -239,6 +239,9 @@ static void mode_switch_mid_pattern_in_range() {
 					check(!(o.triggers & 0x78), "mode_switch: no percussion at Ratio 0", c);
 				idle(t, s, 3);
 				TransportOut f = t.process(false, true, false, s);
+				// At 4 PPQN the 32nd between clocks has a gate of its own
+				if (gate && res == 0)
+					f = idle(t, s, 20);
 				if (gate)
 					check(f.triggers == 0 && f.accents == 0, "mode_switch: gate falls", c);
 				idle(t, s, 3);

@@ -66,9 +66,8 @@ struct TransportIn {
 	float swing = 0.f;         // 0-1
 };
 
-// The bar as played without a fill. `sixteenths`: the clock never reaches the
-// odd 32nds (4 PPQN), so leave them out.
-void fillSource(const Preview& bar, bool sixteenths, FillPattern& out);
+// The bar as played without a fill
+void fillSource(const Preview& bar, FillPattern& out);
 // Rewrites the last `beats` (1-4) of the bar in `g` as a fill
 void buildFill(int kind, int beats, FillPattern& g);
 

@@ -95,13 +95,13 @@ static bool same(const FillPattern& a, const FillPattern& b, int from = 0, int t
 }
 static bool near(int a, int b, int by = 2) { return std::abs(a - b) <= by; }
 
-static FillPattern expected(const Settings& s, int kind, int beats, bool sixteenths) {
+static FillPattern expected(const Settings& s, int kind, int beats) {
 	Engine e;
 	Preview p;
 	e.tick(s, 1);
 	e.preview(s, p);
 	FillPattern g;
-	fillSource(p, sixteenths, g);
+	fillSource(p, g);
 	if (kind >= 0)
 		buildFill(kind, beats, g);
 	return g;
@@ -118,10 +118,9 @@ static void hits_land_on_every_clock() {
 					r.fill(kind + 1, beats, 2);
 					r.run(3 * 96000);
 					const int id = (clock + 1) * 10 + gates;
-					const bool six = clock == 0;
-					check(same(r.bar(0), expected(r.s, -1, 1, six)), "bar before", id, kind, beats);
-					check(same(r.bar(96000), expected(r.s, kind, beats, six)), "fill bar", id, kind, beats);
-					check(same(r.bar(192000), expected(r.s, -1, 1, six)), "bar after", id, kind, beats);
+					check(same(r.bar(0), expected(r.s, -1, 1)), "bar before", id, kind, beats);
+					check(same(r.bar(96000), expected(r.s, kind, beats)), "fill bar", id, kind, beats);
+					check(same(r.bar(192000), expected(r.s, -1, 1)), "bar after", id, kind, beats);
 					check(r.fillUp.size() == 1 && near(r.fillUp[0], 192000 - beats * 24000), "fill rises", id, kind, beats);
 					check(r.fillDown.size() == 1 && near(r.fillDown[0], 192000), "fill falls on the downbeat", id, kind, beats);
 					check(r.bars.size() == 3, "a BAR pulse a bar", id, kind, beats);
@@ -272,7 +271,7 @@ static void freeze_holds_the_fill() {
 	q.in.resetRise = true;
 	const int at = q.now;
 	q.run(96000 - 10);
-	check(same(q.bar(at), expected(q.s, kFillRoll, 2, false)), "frozen fill: after reset");
+	check(same(q.bar(at), expected(q.s, kFillRoll, 2)), "frozen fill: after reset");
 }
 
 // A channel frozen during a fill keeps its own fill hits, the others go on
@@ -453,7 +452,7 @@ static void swing_stop_and_run() {
 		r.fill(kFillRatchet + 1, 4, 2);
 		r.run(3 * 96000);
 		int n = 0, want = 0;
-		const FillPattern p = expected(r.s, kFillRatchet, 4, clock == 0);
+		const FillPattern p = expected(r.s, kFillRatchet, 4);
 		for (const Hit& h : r.hits)
 			n += h.channel < 10 && h.at >= 96000 - 2 && h.at < 192000 - 2;
 		for (uint8_t t : p.triggers)

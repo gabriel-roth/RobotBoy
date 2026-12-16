@@ -23,7 +23,10 @@ static FillPattern groove(int x, int y, bool sixteenths, int density = 128, int 
 	Preview p;
 	e.preview(s, p);
 	FillPattern g;
-	fillSource(p, sixteenths, g);
+	// The study's grooves have sixteenths only
+	for (int k = 1; sixteenths && k < 32; k += 2)
+		p.triggers[k] = p.accents[k] = 0;
+	fillSource(p, g);
 	return g;
 }
 

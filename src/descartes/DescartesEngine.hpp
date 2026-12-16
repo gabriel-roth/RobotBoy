@@ -223,6 +223,10 @@ public:
 	// is 0, else evaluated = false and no outputs), then advance. Settings are
 	// read at evaluation time.
 	StepOutput tick(const Settings& s, uint8_t numTicks);
+	// The same without playing anything: a step whose time has gone by
+	void skip(uint8_t numTicks);
+	// What the next tick would play, if it starts a step. Advances nothing.
+	StepOutput peek(const Settings& s) const;
 	uint8_t step() const { return step_; }
 	// Where the next tick falls in the bar, in 24 PPQN ticks (0-95)
 	int ticks() const { return step_ * 3 + pulse_; }
@@ -281,6 +285,7 @@ public:
 	void restoreChannel(int channel, const HeldChannel& h);
 
 private:
+	void advance(uint8_t numTicks);
 	void releaseChannels();
 	void wrapEuclideanCounters(const Settings& s);
 	void buildLoops(const Settings& s, EuclideanLoops& l) const;
