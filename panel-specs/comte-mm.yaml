@@ -35,7 +35,15 @@ zones:
   - {x: 135.304, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
   - {x: 148.926, y: 14.420, w: 0.350, h: 1.358, rx: 0, fill: "#e8e8e8", opacity: 1.0}
   - {x: 139.28, y: 17.0, w: 22.32, h: 106.0, rx: 2, fill: '#7f9fb3', opacity: 0.55}
-  - {x: 164.14, y: 17.0, w: 22.32, h: 106.0, rx: 2, fill: '#b0503f', opacity: 0.6}   # Red of Descartes's Fills plate
+  - {x: 164.14, y: 17.0, w: 22.32, h: 106.0, rx: 2, fill: '#713957', opacity: 1.0}   # Weaver's plum
+  # A light line from the screen's edge through each row's buttons and jacks
+  - {x: 136.74, y: 33.145, w: 43.66, h: 0.3, rx: 0, fill: '#ffffff', opacity: 0.35}
+  - {x: 136.74, y: 46.655, w: 43.66, h: 0.3, rx: 0, fill: '#ffffff', opacity: 0.35}
+  - {x: 136.74, y: 60.164, w: 43.66, h: 0.3, rx: 0, fill: '#ffffff', opacity: 0.35}
+  - {x: 136.74, y: 73.674, w: 43.66, h: 0.3, rx: 0, fill: '#ffffff', opacity: 0.35}
+  - {x: 136.74, y: 87.184, w: 43.66, h: 0.3, rx: 0, fill: '#ffffff', opacity: 0.35}
+  - {x: 136.74, y: 100.693, w: 43.66, h: 0.3, rx: 0, fill: '#ffffff', opacity: 0.35}
+  - {x: 136.74, y: 114.203, w: 43.66, h: 0.3, rx: 0, fill: '#ffffff', opacity: 0.35}
 elements:
   - {name: SCREEN, kind: widget, rect: {x: 1.5, y: 17.0, w: 135.24, h: 106.0}}
   - {text: FREEZE, x: 150.44, y: 23.2}
