@@ -4,6 +4,8 @@
 
 For an explanation of where the rhythms come from, see [**How Descartes makes its patterns**](Descartes-patterns.md).
 
+<img src="screenshots/Descartes.png" alt="Descartes module" height="500">
+
 ---
 
 ## Things to know
@@ -89,6 +91,8 @@ In the options menu:
 
 **Comte** is an expander for Descartes that shows the current bar and freezes or mutes individual parts.
 
+<img src="screenshots/Comte.png" alt="Comte module" height="500">
+
 ### Setup
 
 - **VCV Rack:** place Comte directly beside Descartes, on either side. Between two, it shows the one on its left.
@@ -96,7 +100,16 @@ In the options menu:
 
 ### Display
 
-Accented hits are brighter, frozen parts’ names are outlined, and muted parts are dimmed. An upcoming fill has a lighter background.
+<img src="screenshots/ComteDisplay.png" alt="Comte’s display, with numbered callouts" width="667">
+
+1. **Parts:** one row for each.
+2. **Accented hits** are brighter.
+3. **The playhead** shows which step is playing.
+4. **Grid lines** mark the sixteenth notes, with brighter lines on the beats.
+5. **A fill** has a lighter background, and appears before it plays.
+6. **The fill’s name.** **FROZEN** and **EUCLID** also appear here when Descartes is frozen or in Euclidean mode.
+7. **A frozen part’s** name is outlined.
+8. **A muted part** is dimmed.
 
 ### FREEZE
 

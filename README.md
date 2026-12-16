@@ -37,6 +37,8 @@ Three tempo-synced modulation sources.
 <a id="descartes"></a>
 ## Descartes & Comte
 
+<img src="screenshots/Descartes.png" alt="Descartes module" height="300"> <img src="screenshots/Comte.png" alt="Comte module" height="300">
+
 - **[Descartes](Descartes.md):** A drum sequencer based on Mutable Instruments Grids, with four added percussion parts and drum fills.
 - **[Comte](Descartes.md#comte):** An expander for Descartes that displays the pattern and freezes or mutes individual parts.
 
