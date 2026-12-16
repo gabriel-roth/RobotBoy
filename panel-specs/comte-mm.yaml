@@ -13,11 +13,11 @@ theme:
   title_font: [Shuttleblock Test Bold]   # heavier than the other modules' titles
   title_color: "#e8e8e8"
   screws: none    # the module widget draws its own ScrewBlack corners.
-# Title: as on Descartes: bold, 7.4 tall (the birds' are 6.65), standing on the plates (baseline 17), ink flush right, 1.5 from the edge.
+# Title: as on Descartes: bold, 7.4 tall (the birds' are 6.65), level with the bottom of the axis line (baseline 15.953), ink flush right, 1.5 from the edge.
 title:
   size: 10.571
   x: 142.991
-  y: 17.0
+  y: 15.953
   kern: [{pair: CO, em: -0.0161}, {pair: OM, em: -0.0161}, {pair: MT, em: -0.0161}, {pair: TE, em: -0.0361}]
 zones:
   # Axis line carrying on from Descartes to 1.3 before the C, where the last tick closes it. Tick pitch 13.107, as on

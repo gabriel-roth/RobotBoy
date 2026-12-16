@@ -21,12 +21,12 @@ theme:
   # Softer than the white labels: white at 88% over the #3d3d3d panel, as a flat color.
   title_color: "#e8e8e8"
 
-# Title: bold, 7.4 tall (the birds' are 6.65), standing on the plates (baseline 17), ink from 1.5. The kerning holds the overall -0.17 mm
+# Title: bold, 7.4 tall (the birds' are 6.65), level with the bottom of the axis line (baseline 15.953), ink from 1.5. The kerning holds the overall -0.17 mm
 #   tracking plus CA, AR and TE tightened. Comte's title matches, flush right, and the axis line below joins them.
 title:
   size: 10.571
   x: 32.485
-  y: 17.0
+  y: 15.953
   kern: [{pair: DE, em: -0.0161}, {pair: ES, em: -0.0161}, {pair: SC, em: -0.0161}, {pair: CA, em: -0.0311}, {pair: AR, em: -0.0261}, {pair: RT, em: -0.0161}, {pair: TE, em: -0.0361}, {pair: ES, em: -0.0161}]
 
 grids:
