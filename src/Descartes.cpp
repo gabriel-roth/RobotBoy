@@ -1,5 +1,6 @@
 #include "plugin.hpp"
 #include "Comte.hpp"
+#include "descartes/ClockTempo.hpp"
 #include "descartes/Transport.hpp"
 #include "shared/ScreenInk.hpp"
 #ifndef METAMODULE
@@ -117,7 +118,9 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 	static constexpr int kLightDivision = 16;
 	// Samples between readings of TEMPO and SWING
 	static constexpr int kClockControlDivision = 16;
-	// The internal clock's range with CV (the knob's is Grids', 20-240)
+	// TEMPO's range (Grids'), and the internal clock's with CV
+	static constexpr float kMinTempo = 20.f;
+	static constexpr float kMaxTempo = 240.f;
 	static constexpr float kMinBpm = 5.f;
 	static constexpr float kMaxBpm = 480.f;
 	// Samples between checks for a Comte, and between previews while one
@@ -137,6 +140,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 	descartes::Transport transport;
 	descartes::Settings settings;
 	dsp::SchmittTrigger clockTrigger;
+	descartes::ClockTempo clockTempo;
 	dsp::SchmittTrigger resetTrigger;
 	dsp::BooleanTrigger resetButton;
 	dsp::BooleanTrigger freezeTrigger;
@@ -187,7 +191,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 
 	Descartes() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
-		configParam(TEMPO_PARAM, 20.f, 240.f, 120.f, "Tempo", " BPM")->randomizeEnabled = false;
+		configParam(TEMPO_PARAM, kMinTempo, kMaxTempo, 120.f, "Tempo", " BPM")->randomizeEnabled = false;
 		configParam(SWING_PARAM, 0.f, 1.f, 0.f, "Swing", "%", 0.f, 100.f)->randomizeEnabled = false;
 		configSwitch(RUN_PARAM, 0.f, 1.f, 1.f, "Run", {"Off", "On"})->randomizeEnabled = false;
 		configButton(RESET_PARAM, "Reset");
@@ -724,11 +728,17 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		dsp::SchmittTrigger::Event clock = clockTrigger.processEvent(inputs[CLOCK_INPUT].getVoltage(), 0.1f, 1.f);
 		in.clockRise = in.clockPatched && clock == dsp::SchmittTrigger::TRIGGERED;
 		in.clockFall = in.clockPatched && clock == dsp::SchmittTrigger::UNTRIGGERED;
+		clockTempo.process(in.clockPatched, in.clockRise, transport.resolution(), args.sampleTime);
 		in.run = readRun();
 		if (clockControlDivider.process()) {
 			// 0 V = the knob's tempo, 1 V/octave
-			bpm = clamp(params[TEMPO_PARAM].getValue() * dsp::exp2_taylor5(clamp(inputs[TEMPO_INPUT].getVoltage(), -10.f, 10.f)),
-				kMinBpm, kMaxBpm);
+			const float octaves = clamp(inputs[TEMPO_INPUT].getVoltage(), -10.f, 10.f);
+			// With a clock patched, the knob follows its tempo
+			const float knob = params[TEMPO_PARAM].getValue();
+			const float followed = clockTempo.knob(knob, octaves, kMinTempo, kMaxTempo);
+			if (followed != knob)
+				params[TEMPO_PARAM].setValue(followed);
+			bpm = clamp(followed * dsp::exp2_taylor5(octaves), kMinBpm, kMaxBpm);
 			swing = readKnob(SWING_PARAM, SWING_INPUT);
 			fill.every = kEveryBars[readSwitch(FILL_EVERY_PARAM, FILL_EVERY_INPUT, kNumEvery - 1)];
 			fill.beats = 1 + readSwitch(FILL_LENGTH_PARAM, FILL_LENGTH_INPUT, kMaxBeats - 1);

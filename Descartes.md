@@ -13,7 +13,7 @@ Every knob has a CV input that is added to the knob; 10 V spans the knob’s ran
 ### Transport
 
 - **CLOCK:** an external clock, at 4 pulses per quarter note by default (see [**Settings**](#settings)). With no cable, Descartes runs on its own clock.
-- **TEMPO:** the internal clock’s tempo, 20–240 BPM; default is 120. The CV input is 1 V/octave and can take the tempo down to 5 BPM or up to 480. TEMPO has no effect with a clock patched.
+- **TEMPO:** the internal clock’s tempo, 20–240 BPM; default is 120. The CV input is 1 V/octave and can take the tempo down to 5 BPM or up to 480. With a clock patched, TEMPO is set by the clock, so if you unpatch it, Descartes carries on at the same tempo.
 - **SWING:** delays every second sixteenth note. It works on the internal clock and an external one.
 - **RUN:** starts and stops playback. With a cable patched, Descartes runs while the gate is high, and the button has no effect.
 - **RESET:** returns to the start of the bar and restarts the bar count for EVERY. With a clock patched, the first step plays on the next clock pulse.

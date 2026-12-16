@@ -1,25 +1,36 @@
 #pragma once
 
-// Mockingbird: the step rate of the triggers at TRIGGER, for the display's
-// tempo. The mean of the last few intervals between rising edges, so swung
+// The step rate of incoming triggers (Mockingbird's TRIGGER, Descartes'
+// CLOCK). The mean of the last few intervals between rising edges, so swung
 // triggers read steady; none until two edges have arrived, and none once the
 // triggers stop (no edge for twice the mean interval). Triggers that resume,
 // or slow to under half the rate, start the reading over.
 namespace shapes {
 
-struct TriggerTempo {
-	static constexpr int kIntervals = 4;
+template <int kMaxIntervals>
+struct TriggerTempoOf {
 	// Edges closer than this are contact bounce; further apart, a new start
 	static constexpr double kMinInterval = 0.001;
 	static constexpr double kMaxInterval = 4.0;
 
-	double intervals[kIntervals] = {};
+	double intervals[kMaxIntervals] = {};
+	int window = kMaxIntervals;  // how many to average
 	int count = 0, next = 0;
 	double sinceEdge = 0.0;
 	bool seenEdge = false, prev = false;
 
 	void reset() {
-		*this = TriggerTempo();
+		const int w = window;
+		*this = TriggerTempoOf();
+		window = w;
+	}
+
+	// How many intervals to average, up to kMaxIntervals; a change starts over
+	void setWindow(int w) {
+		if (w == window)
+			return;
+		window = w;
+		reset();
 	}
 
 	// Once per sample: the trigger's level and the sample time
@@ -31,8 +42,8 @@ struct TriggerTempo {
 				count = next = 0;
 			else if (seenEdge && sinceEdge >= kMinInterval) {
 				intervals[next] = sinceEdge;
-				next = (next + 1) % kIntervals;
-				if (count < kIntervals)
+				next = (next + 1) % window;
+				if (count < window)
 					count++;
 			}
 			if (!seenEdge || sinceEdge >= kMinInterval) {
@@ -60,5 +71,7 @@ struct TriggerTempo {
 		return p > 0.0 && stepsPerBar > 0 ? 240.0 / (p * stepsPerBar) : 0.0;
 	}
 };
+
+using TriggerTempo = TriggerTempoOf<4>;
 
 }  // namespace shapes
