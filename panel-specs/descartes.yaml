@@ -5,7 +5,7 @@
 #
 # Plates are 1.5 from the panel edges, 2.0 apart, 149.4 across, from 17 to 123.
 # Output strip 103-123: twelve jacks at one pitch, 149.4 / 12 = 12.45. Light 3.3, jack 9.5, label 17.1 below its
-#   top. White lines join each trigger to its accent and the two HAND outputs.
+#   top. Colored lines join each trigger to its accent and the two HAND outputs.
 # Fill plate 17-101: knobs and jacks stand on the strip's last two columns (132.225, 144.675), 2.21 from
 #   either edge, which makes it 25.685 wide. Rows 19 apart from the transport row. The readout spans the controls.
 # The rest is 121.715 wide. Transport 17-37: six units (knob + jack 10.5 apart, button + jack 8.5) in equal 3.894 gaps.
@@ -53,11 +53,37 @@ zones:
   - {x: 3.1, y: 70.5, w: 118.516, h: 28.9, rx: 0, fill: "#3d3d3d", opacity: 1.0}      # Voices
   - {x: 125.215, y: 17.0, w: 25.685, h: 84.0, rx: 2, fill: "#b0503f", opacity: 0.6}   # Fills
   - {x: 1.5, y: 103.0, w: 149.4, h: 20.0, rx: 2, fill: "#9a9a9a", opacity: 0.55}     # Outputs
-  # Lines joining paired outputs, center to center (the jacks cover the ends)
-  - {x: 7.725, y: 112.3, w: 12.45, h: 0.4, rx: 0, fill: "#ffffff", opacity: 1.0}
-  - {x: 32.625, y: 112.3, w: 12.45, h: 0.4, rx: 0, fill: "#ffffff", opacity: 1.0}
-  - {x: 57.525, y: 112.3, w: 12.45, h: 0.4, rx: 0, fill: "#ffffff", opacity: 1.0}
-  - {x: 82.425, y: 112.3, w: 12.45, h: 0.4, rx: 0, fill: "#ffffff", opacity: 1.0}
+  # Outputs: a ring around each jack and a line joining each pair, in lighter versions of the plates' colors: blue for Grids,
+  #   gold for percussion, green for BAR (transport), red for FILL. A ring is a colored disc with a plate-colored one (#707070,
+  #   the plate as it looks over the panel) on top, 4.1 in radius, just outside the jack. Outer radius 5.0, accents 4.5.
+  - {x: 7.725, y: 112.25, w: 12.45, h: 0.5, rx: 0, fill: "#7fb3d3", opacity: 1.0}
+  - {x: 32.625, y: 112.25, w: 12.45, h: 0.5, rx: 0, fill: "#7fb3d3", opacity: 1.0}
+  - {x: 57.525, y: 112.25, w: 12.45, h: 0.5, rx: 0, fill: "#7fb3d3", opacity: 1.0}
+  - {x: 82.425, y: 112.25, w: 12.45, h: 0.5, rx: 0, fill: "#d6aa4c", opacity: 1.0}
+  - {x: 2.725, y: 107.5, w: 10.0, h: 10.0, rx: 5.0, fill: "#7fb3d3", opacity: 1.0}   # KICK
+  - {x: 3.625, y: 108.4, w: 8.2, h: 8.2, rx: 4.1, fill: "#707070", opacity: 1.0}
+  - {x: 15.675, y: 108.0, w: 9.0, h: 9.0, rx: 4.5, fill: "#7fb3d3", opacity: 1.0}   # KICK ACC
+  - {x: 16.075, y: 108.4, w: 8.2, h: 8.2, rx: 4.1, fill: "#707070", opacity: 1.0}
+  - {x: 27.625, y: 107.5, w: 10.0, h: 10.0, rx: 5.0, fill: "#7fb3d3", opacity: 1.0}   # SNARE
+  - {x: 28.525, y: 108.4, w: 8.2, h: 8.2, rx: 4.1, fill: "#707070", opacity: 1.0}
+  - {x: 40.575, y: 108.0, w: 9.0, h: 9.0, rx: 4.5, fill: "#7fb3d3", opacity: 1.0}   # SNARE ACC
+  - {x: 40.975, y: 108.4, w: 8.2, h: 8.2, rx: 4.1, fill: "#707070", opacity: 1.0}
+  - {x: 52.525, y: 107.5, w: 10.0, h: 10.0, rx: 5.0, fill: "#7fb3d3", opacity: 1.0}   # HAT
+  - {x: 53.425, y: 108.4, w: 8.2, h: 8.2, rx: 4.1, fill: "#707070", opacity: 1.0}
+  - {x: 65.475, y: 108.0, w: 9.0, h: 9.0, rx: 4.5, fill: "#7fb3d3", opacity: 1.0}   # HAT ACC
+  - {x: 65.875, y: 108.4, w: 8.2, h: 8.2, rx: 4.1, fill: "#707070", opacity: 1.0}
+  - {x: 77.425, y: 107.5, w: 10.0, h: 10.0, rx: 5.0, fill: "#d6aa4c", opacity: 1.0}   # HAND HI
+  - {x: 78.325, y: 108.4, w: 8.2, h: 8.2, rx: 4.1, fill: "#707070", opacity: 1.0}
+  - {x: 89.875, y: 107.5, w: 10.0, h: 10.0, rx: 5.0, fill: "#d6aa4c", opacity: 1.0}   # HAND LO
+  - {x: 90.775, y: 108.4, w: 8.2, h: 8.2, rx: 4.1, fill: "#707070", opacity: 1.0}
+  - {x: 102.325, y: 107.5, w: 10.0, h: 10.0, rx: 5.0, fill: "#d6aa4c", opacity: 1.0}   # BELL
+  - {x: 103.225, y: 108.4, w: 8.2, h: 8.2, rx: 4.1, fill: "#707070", opacity: 1.0}
+  - {x: 114.775, y: 107.5, w: 10.0, h: 10.0, rx: 5.0, fill: "#d6aa4c", opacity: 1.0}   # SHAKER
+  - {x: 115.675, y: 108.4, w: 8.2, h: 8.2, rx: 4.1, fill: "#707070", opacity: 1.0}
+  - {x: 127.225, y: 107.5, w: 10.0, h: 10.0, rx: 5.0, fill: "#a9c283", opacity: 1.0}   # BAR
+  - {x: 128.125, y: 108.4, w: 8.2, h: 8.2, rx: 4.1, fill: "#707070", opacity: 1.0}
+  - {x: 139.675, y: 107.5, w: 10.0, h: 10.0, rx: 5.0, fill: "#dd6450", opacity: 1.0}   # FILL
+  - {x: 140.575, y: 108.4, w: 8.2, h: 8.2, rx: 4.1, fill: "#707070", opacity: 1.0}
 
 elements:
   # Transport

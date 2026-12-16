@@ -16,10 +16,34 @@
     <rect class="zone" x="3.10" y="70.50" width="118.52" height="28.90" rx="0.00" fill="#3d3d3d" fill-opacity="1.0"/>
     <rect class="zone" x="125.22" y="17.00" width="25.68" height="84.00" rx="2.00" fill="#b0503f" fill-opacity="0.6"/>
     <rect class="zone" x="1.50" y="103.00" width="149.40" height="20.00" rx="2.00" fill="#9a9a9a" fill-opacity="0.55"/>
-    <rect class="zone" x="7.72" y="112.30" width="12.45" height="0.40" rx="0.00" fill="#ffffff" fill-opacity="1.0"/>
-    <rect class="zone" x="32.62" y="112.30" width="12.45" height="0.40" rx="0.00" fill="#ffffff" fill-opacity="1.0"/>
-    <rect class="zone" x="57.52" y="112.30" width="12.45" height="0.40" rx="0.00" fill="#ffffff" fill-opacity="1.0"/>
-    <rect class="zone" x="82.42" y="112.30" width="12.45" height="0.40" rx="0.00" fill="#ffffff" fill-opacity="1.0"/>
+    <rect class="zone" x="7.72" y="112.25" width="12.45" height="0.50" rx="0.00" fill="#7fb3d3" fill-opacity="1.0"/>
+    <rect class="zone" x="32.62" y="112.25" width="12.45" height="0.50" rx="0.00" fill="#7fb3d3" fill-opacity="1.0"/>
+    <rect class="zone" x="57.52" y="112.25" width="12.45" height="0.50" rx="0.00" fill="#7fb3d3" fill-opacity="1.0"/>
+    <rect class="zone" x="82.42" y="112.25" width="12.45" height="0.50" rx="0.00" fill="#d6aa4c" fill-opacity="1.0"/>
+    <rect class="zone" x="2.73" y="107.50" width="10.00" height="10.00" rx="5.00" fill="#7fb3d3" fill-opacity="1.0"/>
+    <rect class="zone" x="3.62" y="108.40" width="8.20" height="8.20" rx="4.10" fill="#707070" fill-opacity="1.0"/>
+    <rect class="zone" x="15.68" y="108.00" width="9.00" height="9.00" rx="4.50" fill="#7fb3d3" fill-opacity="1.0"/>
+    <rect class="zone" x="16.07" y="108.40" width="8.20" height="8.20" rx="4.10" fill="#707070" fill-opacity="1.0"/>
+    <rect class="zone" x="27.62" y="107.50" width="10.00" height="10.00" rx="5.00" fill="#7fb3d3" fill-opacity="1.0"/>
+    <rect class="zone" x="28.52" y="108.40" width="8.20" height="8.20" rx="4.10" fill="#707070" fill-opacity="1.0"/>
+    <rect class="zone" x="40.58" y="108.00" width="9.00" height="9.00" rx="4.50" fill="#7fb3d3" fill-opacity="1.0"/>
+    <rect class="zone" x="40.98" y="108.40" width="8.20" height="8.20" rx="4.10" fill="#707070" fill-opacity="1.0"/>
+    <rect class="zone" x="52.52" y="107.50" width="10.00" height="10.00" rx="5.00" fill="#7fb3d3" fill-opacity="1.0"/>
+    <rect class="zone" x="53.42" y="108.40" width="8.20" height="8.20" rx="4.10" fill="#707070" fill-opacity="1.0"/>
+    <rect class="zone" x="65.47" y="108.00" width="9.00" height="9.00" rx="4.50" fill="#7fb3d3" fill-opacity="1.0"/>
+    <rect class="zone" x="65.88" y="108.40" width="8.20" height="8.20" rx="4.10" fill="#707070" fill-opacity="1.0"/>
+    <rect class="zone" x="77.42" y="107.50" width="10.00" height="10.00" rx="5.00" fill="#d6aa4c" fill-opacity="1.0"/>
+    <rect class="zone" x="78.33" y="108.40" width="8.20" height="8.20" rx="4.10" fill="#707070" fill-opacity="1.0"/>
+    <rect class="zone" x="89.88" y="107.50" width="10.00" height="10.00" rx="5.00" fill="#d6aa4c" fill-opacity="1.0"/>
+    <rect class="zone" x="90.78" y="108.40" width="8.20" height="8.20" rx="4.10" fill="#707070" fill-opacity="1.0"/>
+    <rect class="zone" x="102.33" y="107.50" width="10.00" height="10.00" rx="5.00" fill="#d6aa4c" fill-opacity="1.0"/>
+    <rect class="zone" x="103.22" y="108.40" width="8.20" height="8.20" rx="4.10" fill="#707070" fill-opacity="1.0"/>
+    <rect class="zone" x="114.78" y="107.50" width="10.00" height="10.00" rx="5.00" fill="#d6aa4c" fill-opacity="1.0"/>
+    <rect class="zone" x="115.67" y="108.40" width="8.20" height="8.20" rx="4.10" fill="#707070" fill-opacity="1.0"/>
+    <rect class="zone" x="127.22" y="107.50" width="10.00" height="10.00" rx="5.00" fill="#a9c283" fill-opacity="1.0"/>
+    <rect class="zone" x="128.12" y="108.40" width="8.20" height="8.20" rx="4.10" fill="#707070" fill-opacity="1.0"/>
+    <rect class="zone" x="139.68" y="107.50" width="10.00" height="10.00" rx="5.00" fill="#dd6450" fill-opacity="1.0"/>
+    <rect class="zone" x="140.57" y="108.40" width="8.20" height="8.20" rx="4.10" fill="#707070" fill-opacity="1.0"/>
     <circle cx="7.5" cy="3.0" r="1.6" fill="#333333"/>
     <circle cx="144.9" cy="3.0" r="1.6" fill="#333333"/>
     <circle cx="7.5" cy="125.5" r="1.6" fill="#333333"/>
