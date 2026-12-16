@@ -6,7 +6,7 @@
 // Chick: eight more edit cursors for Mockingbird, each with a
 // Select knob, an Edit knob and CV, and an on/off button. Chicks go to
 // Mockingbird's right, each further one to the last's right (up to eight; a
-// ninth is ignored). Mockingbird
+// ninth is ignored); one Cuckoo among them passes the chain on. Mockingbird
 // reads their controls at its control rate and tells each Chick its place in
 // the chain (MockingbirdChick.cpp has the widget).
 
@@ -80,6 +80,8 @@ inline NVGcolor color(int channel) {
 // value knob points at, and the knob position for typed volts. False when
 // host isn't a Mockingbird.
 // span: the Chick's Edit knob range in +- volts (0: Mockingbird's Range)
+// The module is a Cuckoo (Cuckoo.cpp), which a Chick chain runs through
+bool isCuckoo(Module* m);
 bool mockingbirdEditText(Module* host, double knob, double span, std::string& out);
 bool mockingbirdKnobForVolts(Module* host, float volts, double span, double& knob);
 
@@ -185,13 +187,23 @@ struct MockingbirdChick : Module {
 			if (MockingbirdChick* m = dynamic_cast<MockingbirdChick*>(module))
 				m->rereference[channelOf(paramId)].store(true);
 		}
-		// The Mockingbird this Chick is attached to: past up to kMaxChicks - 1 Chicks to the left
+		// The Mockingbird this Chick is attached to: past up to kMaxChicks - 1
+		// Chicks and one Cuckoo to the left
 		Module* host() {
 			if (!module)
 				return nullptr;
 			Module* m = module->leftExpander.module;
-			for (int i = 1; i < chick::kMaxChicks && dynamic_cast<MockingbirdChick*>(m); i++)
+			int chicks = 1;
+			bool cuckoo = false;
+			while (m) {
+				if (dynamic_cast<MockingbirdChick*>(m) && chicks < chick::kMaxChicks)
+					chicks++;
+				else if (!cuckoo && isCuckoo(m))
+					cuckoo = true;
+				else
+					break;
 				m = m->leftExpander.module;
+			}
 			return m;
 		}
 		double chickSpan() {

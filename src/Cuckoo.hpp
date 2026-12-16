@@ -1,0 +1,287 @@
+#pragma once
+#include "plugin.hpp"
+#include "shapes/ScaleQuantizer.hpp"
+
+#include <atomic>
+
+// Cuckoo: on either side of Mockingbird, or right of its last Chick, a button and trigger that give Mockingbird a
+// new random value on every step, LENGTH left alone. RANGE sets how far the
+// values spread inside Mockingbird's Range; BASE sets the lowest value (both
+// with CV). SCALE and ROOT (with
+// CV) set Mockingbird's output quantizer settings while Cuckoo is attached;
+// they stay once it goes. Attaching fills a sequence of fewer than 16 steps
+// with 0 V steps. Mockingbird does the work (Mockingbird.cpp): it looks for
+// a new request every sample, reads the scale each control block, and tells
+// Cuckoo its Range and when it made a sequence (Cuckoo.cpp has the widget).
+//
+// Beside a Particules (left or right, unless a Mockingbird has it): SCALE
+// and ROOT set Particules' Lock pitch (its own 8 modes over SCALE's travel),
+// and RANDOM picks a chord of that mode for the grains to snap to (the
+// menu picks which of button and trigger clear a chord instead, back to the
+// whole mode), voiced
+// over the window RANGE and BASE set inside the Pitch knob's +-24 semitones
+// (Particules.cpp does the work).
+struct Cuckoo : Module {
+	// In panel order (unreleased: no saved patches to keep)
+	enum ParamId {
+		RANDOM_PARAM,
+		RANGE_PARAM,
+		BASE_PARAM,
+		SCALE_PARAM,
+		ROOT_PARAM,
+		PARAMS_LEN
+	};
+	enum InputId {
+		RANDOM_INPUT,
+		RANGE_INPUT,
+		BASE_INPUT,
+		SCALE_INPUT,
+		ROOT_INPUT,
+		INPUTS_LEN
+	};
+	enum OutputId {
+		OUTPUTS_LEN
+	};
+	enum LightId {
+		RANDOM_LIGHT,
+		LIGHTS_LEN
+	};
+
+	// Particules' Lock pitch modes and the semitones its chord window spans
+	static constexpr int kLockModes = 8;
+	static constexpr float kChordLo = -24.f, kChordHi = 24.f;
+
+	// Cuckoo to Mockingbird: one more on each press or trigger
+	std::atomic<uint32_t> requests{0};
+	// The presses and triggers alone, counted before requests, so Particules
+	// can tell which one a request was for the menu's setting
+	std::atomic<uint32_t> presses{0}, triggers{0};
+	// Menu, shown beside a Particules: which RANDOM sources clear an active
+	// chord instead of picking a new one. Saved as "clearChord".
+	enum ClearChord { CLEAR_BUTTON, CLEAR_TRIGGER, CLEAR_BOTH, CLEAR_NEITHER };
+	std::atomic<int> clearChord{CLEAR_BUTTON};
+	// Mockingbird to Cuckoo, each control block while attached: its Range in volts
+	std::atomic<int> heartbeat{0};
+	// Particules to Cuckoo, the same way (Mockingbird wins if both)
+	std::atomic<int> particulesBeat{0};
+	std::atomic<float> hostLo{-10.f}, hostHi{10.f};
+	// Mockingbird to Cuckoo: one more for each sequence it made
+	std::atomic<uint32_t> made{0};
+	// Cuckoo to Mockingbird and the readout: SCALE and ROOT with their CV
+	// (a shapes::kScales index, 0 Off; a semitone above C)
+	std::atomic<int> scale{0};
+	std::atomic<int> root{0};
+	// The same SCALE travel over Particules' Lock pitch modes (0 Off)
+	std::atomic<int> lockMode{0};
+	// Particules to the readout: its chord's pitch classes (bits 0-11, bit
+	// 0 = C) and lowest one (bits 12-15); 0 = no chord
+	std::atomic<uint32_t> chordShown{0};
+	// Cuckoo to Mockingbird: RANGE and BASE plus CV / 10 (0-10 V the whole
+	// travel), 0..1, written before each request
+	std::atomic<float> rangePos{0.25f}, basePos{0.5f};
+
+	dsp::BooleanTrigger button;
+	dsp::SchmittTrigger trigger;
+	dsp::PulseGenerator flash;
+	uint32_t seenMade = 0;
+	int seenBeat = 0, seenParticules = 0;
+	int staleSamples = 4096, staleParticules = 4096;
+	// Mockingbird attached, for Particules on the other thread
+	std::atomic<bool> mockingbirdLinked{false};
+	int lightCount = 0;
+	int scaleCount = 0;
+
+	// Attached while Mockingbird keeps refreshing the heartbeat
+	bool attached() const {
+		return staleSamples < 1024 || particules();
+	}
+	// Serving a Particules (and no Mockingbird)
+	bool particules() const {
+		return staleParticules < 1024 && staleSamples >= 1024;
+	}
+
+	// RANGE and BASE in volts while attached, else as percent of their travel;
+	// typed values follow the same units
+	struct WindowQuantity : ParamQuantity {
+		Cuckoo* cuckoo() {
+			return static_cast<Cuckoo*>(module);
+		}
+		// The host's window in its units: volts for Mockingbird, semitones
+		// for Particules
+		bool volts(double& lo, double& hi, double& range) {
+			Cuckoo* c = cuckoo();
+			if (!c || !c->attached())
+				return false;
+			lo = c->particules() ? kChordLo : c->hostLo.load(std::memory_order_relaxed);
+			hi = c->particules() ? kChordHi : c->hostHi.load(std::memory_order_relaxed);
+			range = c->params[RANGE_PARAM].getValue() * (hi - lo);
+			return true;
+		}
+		std::string getDisplayValueString() override {
+			double lo, hi, range;
+			if (!volts(lo, hi, range))
+				return string::f("%.0f%%", getValue() * 100.f);
+			if (cuckoo()->particules()) {
+				if (paramId == RANGE_PARAM)
+					return string::f("%.0f st", range);
+				return string::f("%+.0f st", lo + getValue() * (hi - lo - range));
+			}
+			if (paramId == RANGE_PARAM)
+				return string::f("%.2f V", range);
+			return string::f("%+.2f V", lo + getValue() * (hi - lo - range));
+		}
+		void setDisplayValueString(std::string s) override {
+			double lo, hi, range;
+			char* end = nullptr;
+			double v = std::strtod(s.c_str(), &end);
+			if (end == s.c_str())
+				return;
+			if (!volts(lo, hi, range)) {
+				setValue(clamp((float) (v / 100.0), 0.f, 1.f));
+				return;
+			}
+			double room = paramId == RANGE_PARAM ? hi - lo : hi - lo - range;
+			double off = paramId == RANGE_PARAM ? v : v - lo;
+			setValue(room > 0.0 ? clamp((float) (off / room), 0.f, 1.f) : 0.f);
+		}
+	};
+
+	// SCALE's tooltip names Particules' mode while serving one
+	struct ScaleQuantity : SwitchQuantity {
+		std::string getDisplayValueString() override {
+			Cuckoo* c = static_cast<Cuckoo*>(module);
+			if (c && c->particules())
+				return kLockNames[lockModeAt(getValue())];
+			return SwitchQuantity::getDisplayValueString();
+		}
+	};
+	static const char* const kLockNames[kLockModes];
+	// A SCALE position (knob plus CV, in kScales steps) on Particules' modes
+	static int lockModeAt(float s) {
+		int m = (int) std::lround(s * (kLockModes - 1) / (shapes::kNumScales - 1));
+		return clamp(m, 0, kLockModes - 1);
+	}
+	// The SCALE position that picks Lock pitch mode m
+	static float lockModePosition(int m) {
+		return (float) std::lround((float) m * (shapes::kNumScales - 1) / (kLockModes - 1));
+	}
+
+	Cuckoo() {
+		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+		configButton(RANDOM_PARAM, "Random sequence");
+		configParam<WindowQuantity>(RANGE_PARAM, 0.f, 1.f, 0.25f, "Range");
+		configParam<WindowQuantity>(BASE_PARAM, 0.f, 1.f, 0.5f, "Base");
+		std::vector<std::string> scales;
+		for (const shapes::QuantizeScale& sc : shapes::kScales)
+			scales.push_back(sc.name);
+		configSwitch<ScaleQuantity>(SCALE_PARAM, 0.f, shapes::kNumScales - 1, 0.f, "Scale", scales);
+		configSwitch(ROOT_PARAM, 0.f, 11.f, 0.f, "Root", std::vector<std::string>(shapes::kRootNames, shapes::kRootNames + 12));
+		configInput(RANDOM_INPUT, "Random sequence trigger");
+		configInput(RANGE_INPUT, "Range CV");
+		configInput(BASE_INPUT, "Base CV");
+		configInput(SCALE_INPUT, "Scale CV");
+		configInput(ROOT_INPUT, "Root CV");
+		updateScale();
+	}
+
+	// SCALE plus CV, 0-10 V across the whole list; ROOT plus CV at 1 V/octave,
+	// wrapping round the octave
+	void updateScale() {
+		int n = shapes::kNumScales;
+		float sf = params[SCALE_PARAM].getValue();
+		if (inputs[SCALE_INPUT].isConnected())
+			sf += clamp(inputs[SCALE_INPUT].getVoltage(), -10.f, 10.f) * (n - 1) / 10.f;
+		int s = (int) std::lround(params[SCALE_PARAM].getValue());
+		if (inputs[SCALE_INPUT].isConnected())
+			s += (int) std::lround(inputs[SCALE_INPUT].getVoltage() * (n - 1) / 10.f);
+		lockMode.store(lockModeAt(sf), std::memory_order_relaxed);
+		int r = (int) std::lround(params[ROOT_PARAM].getValue());
+		if (inputs[ROOT_INPUT].isConnected()) {
+			float v = clamp(inputs[ROOT_INPUT].getVoltage(), -10.f, 10.f);
+			r += (int) std::lround(v * 12.f);
+		}
+		scale.store(clamp(s, 0, n - 1), std::memory_order_relaxed);
+		root.store(((r % 12) + 12) % 12, std::memory_order_relaxed);
+	}
+
+	// The setting stays through Initialize, like the other modules' menus
+	json_t* dataToJson() override {
+		json_t* rootJ = json_object();
+		json_object_set_new(rootJ, "clearChord", json_integer(clearChord.load()));
+		return rootJ;
+	}
+	void dataFromJson(json_t* rootJ) override {
+		json_t* j = json_object_get(rootJ, "clearChord");
+		clearChord = j ? clamp((int) json_integer_value(j), 0, 3) : (int) CLEAR_BUTTON;
+	}
+
+	// A host taking this Cuckoo on: SCALE and ROOT turn to the host's own
+	// settings (allowing for their CVs), so attaching changes nothing until
+	// they're turned. s: a kScales index, or with lock a Lock pitch mode.
+	// Called on the host's thread; the host then leaves the settings alone
+	// for a couple of control blocks, while this Cuckoo catches up.
+	void adopt(int s, int r, bool lock) {
+		int n = shapes::kNumScales;
+		float cv = inputs[SCALE_INPUT].isConnected()
+			? clamp(inputs[SCALE_INPUT].getVoltage(), -10.f, 10.f) * (n - 1) / 10.f : 0.f;
+		float target = lock ? lockModePosition(s) : (float) s;
+		float knob = lock ? std::round(target - cv) : target - std::round(cv);
+		params[SCALE_PARAM].setValue(clamp(knob, 0.f, (float) (n - 1)));
+		int cvRoot = inputs[ROOT_INPUT].isConnected()
+			? (int) std::lround(clamp(inputs[ROOT_INPUT].getVoltage(), -10.f, 10.f) * 12.f) : 0;
+		params[ROOT_PARAM].setValue((float) ((((r - cvRoot) % 12) + 12) % 12));
+		updateScale();
+	}
+
+	float position(int param, int input) {
+		float v = params[param].getValue();
+		if (inputs[input].isConnected())
+			v += inputs[input].getVoltage() / 10.f;
+		return clamp(v, 0.f, 1.f);
+	}
+
+	void process(const ProcessArgs& args) override {
+		int beat = heartbeat.load(std::memory_order_relaxed);
+		if (beat != seenBeat) {
+			seenBeat = beat;
+			staleSamples = 0;
+		}
+		else if (staleSamples < 4096)
+			staleSamples++;
+		beat = particulesBeat.load(std::memory_order_relaxed);
+		if (beat != seenParticules) {
+			seenParticules = beat;
+			staleParticules = 0;
+		}
+		else if (staleParticules < 4096)
+			staleParticules++;
+		mockingbirdLinked.store(staleSamples < 1024, std::memory_order_relaxed);
+
+		rangePos.store(position(RANGE_PARAM, RANGE_INPUT), std::memory_order_relaxed);
+		basePos.store(position(BASE_PARAM, BASE_INPUT), std::memory_order_relaxed);
+		bool pressed = button.process(params[RANDOM_PARAM].getValue() > 0.5f);
+		bool triggered = trigger.process(inputs[RANDOM_INPUT].getVoltage(), 0.1f, 1.f);
+		if (pressed)
+			presses.fetch_add(1, std::memory_order_relaxed);
+		if (triggered)
+			triggers.fetch_add(1, std::memory_order_relaxed);
+		if (pressed || triggered)
+			requests.fetch_add(1, std::memory_order_release);
+
+		uint32_t m = made.load(std::memory_order_relaxed);
+		if (m != seenMade) {
+			seenMade = m;
+			flash.trigger(0.1f);
+		}
+		bool lit = flash.process(args.sampleTime);
+		if (++lightCount >= 16) {
+			lightCount = 0;
+			lights[RANDOM_LIGHT].setBrightness(lit ? 1.f : 0.f);
+		}
+		// Mockingbird reads it each control block (32 samples)
+		if (++scaleCount >= 32) {
+			scaleCount = 0;
+			updateScale();
+		}
+	}
+};

@@ -57,6 +57,16 @@ void StepPlayer::rewind() {
 	shotStopped = shotOn;
 }
 
+void StepPlayer::restart() {
+	moveTo(0);
+	elapsed = 0.0;
+	bounceDir = 1;
+	resetPending = false;
+	shotStopped = false;
+	shotPlayed = 1;
+	randomPlayed = 1;
+}
+
 void StepPlayer::moveTo(int s) {
 	if (s != cur)
 		elapsed = 0.0;
@@ -149,6 +159,7 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 			bounceDir = 1;
 			shotStopped = false;
 			shotPlayed = 1;
+			randomPlayed = 1;
 			return {cur, true};
 		}
 	}
@@ -180,6 +191,7 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 				bounceDir = 1;
 				shotStopped = false;
 				shotPlayed = 1;
+				randomPlayed = 1;
 				return {cur, true};
 			}
 			break;
@@ -220,15 +232,32 @@ StepPlayer::Out StepPlayer::process(const StepSequence& seq, const PlayerInput& 
 		int pass = in.direction == Direction::PingPong && len > 1 ? 2 * len - 1 : len;
 		if (shotPlayed >= pass) {
 			shotStopped = true;
-			return {cur, false, true};
+			return {cur, false, true, true};
 		}
 		shotPlayed++;
 	}
+	int prev = cur;
 	int n = next(len, in);
 	cur = n;
 	if (!recorded)
 		elapsed = 0.0;
-	return {cur, true};
+	bool eoc = false;
+	if (!shotOn) {
+		switch (in.direction) {
+			case Direction::Random:
+				eoc = randomPlayed >= len;
+				randomPlayed = eoc ? 1 : randomPlayed + 1;
+				break;
+			case Direction::Reverse:
+				eoc = n == len - 1 && (prev == 0 || prev >= len || len == 1);
+				break;
+			default:
+				// Forward wraps to step 1; Ping-pong comes back to it
+				eoc = n == 0 && (prev != 0 || len == 1);
+				break;
+		}
+	}
+	return {cur, true, false, eoc};
 }
 
 }  // namespace shapes

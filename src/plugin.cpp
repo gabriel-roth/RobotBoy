@@ -6,8 +6,8 @@
 // Combined MetaModule build (both the .mmplugin build and the simulator
 // built-in build enter through init_RobotBoy). Loooop/Löp are provided by native
 // SmartCore cores; MF-20/Onbetap/Vespid/Particules/Ondes/Retours/Lucarne, the
-// shape modulators (Skylark, Weaver, Lyrebird, Mockingbird + Chick), Tune and
-// Descartes + Comte by the VCV adapter. This one function registers all seventeen so the same code path
+// shape modulators (Skylark, Weaver, Lyrebird, Mockingbird + Chick + Cuckoo), Tune and
+// Descartes + Comte by the VCV adapter. This one function registers all eighteen so the same code path
 // works whether it is called by metamodule/register.cc's init() (.mmplugin)
 // or by the simulator's generated init_RobotBoy dispatch (built-in). The VCV
 // Model* modelLoooop/modelLop are not compiled into the MM build, so they are
@@ -35,13 +35,14 @@ void init_RobotBoy(Plugin* p) {
 	p->addModel(modelLyrebird);
 	p->addModel(modelMockingbird);
 	p->addModel(modelMockingbirdChick);
+	p->addModel(modelCuckoo);
 	p->addModel(modelTune);
 	p->addModel(modelDescartes);
 	p->addModel(modelComte);
 }
 #else
 #include "Comte.hpp"
-// VCV Rack build: standard single init() registering all seventeen modules.
+// VCV Rack build: standard single init() registering all eighteen modules.
 Plugin* pluginInstance;
 void init(Plugin* p) {
 	pluginInstance = p;
@@ -59,6 +60,7 @@ void init(Plugin* p) {
 	p->addModel(modelLyrebird);
 	p->addModel(modelMockingbird);
 	p->addModel(modelMockingbirdChick);
+	p->addModel(modelCuckoo);
 	p->addModel(modelTune);
 	p->addModel(modelDescartes);
 	p->addModel(modelComte);

@@ -4,7 +4,7 @@
 
 **Mockingbird** is a step recorder for [VCV Rack](https://vcvrack.com) and 4ms MetaModule: record a stepped CV source, such as output from another sequencer or a random voltage generator, and it becomes editable and saveable. Capture something you like, tweak something that’s not quite working, and build a library of found sequences.
 
-**Chick** is an expander that gives you knob or CV control of each step of your sequence.
+**Chick** is an expander that gives you knob or CV control of each step of your sequence. **Cuckoo** is an expander that generates random sequences and gives more control of the output quantizer.
 
 <img src="screenshots/Mockingbird.png" alt="Mockingbird module" height="500">
 
@@ -66,9 +66,10 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 - **TRIGGER:** records one step per trigger and clocks playback.
 - **RECORD:** the button or a gate starts recording a new sequence, up to 256 steps, replacing the current one; press again to stop (see [**Settings**](#settings)).
 - **SEQUENCE:**
-    - **SAVE** (the center button)**:** saves the steps up to LENGTH, with their timing and triggers, to the current folder. Direction, TEMPO, and settings are not saved. (If a file already holds the same steps, nothing is written.)
-    - **‹ ›:** load the previous or next file in the current folder.
-    - **Red button:** two presses delete the saved file that matches the current sequence. The sequence itself stays in the live sequencer. (On MetaModule, which can't delete files, the file is emptied instead: it leaves the list but stays on the card until you delete it from a computer.)
+    - **SAVE** (the tray arrow)**:** saves the steps up to LENGTH, with their timing and triggers, to the current folder. Direction, TEMPO, and settings are not saved. (If a file already holds the same steps, nothing is written.)
+    - **‹ ›:** load the previous or next file in the current folder; it plays from step 1. With **Sequence change waits for clock** on (the default), the change happens on the next clock.
+    - **Jack** (between ‹ and ›)**:** a trigger loads the next file, and a negative trigger loads the previous file. (To generate a negative trigger, run your trigger source through an inverter.)
+    - **Red button** (the cross)**:** two presses delete the saved file that matches the current sequence. The sequence itself stays in the live sequencer. (On MetaModule, which can't delete files, the file is emptied instead: it leaves the list but stays on the card until you delete it from a computer.)
 
 ### PLAY
 
@@ -78,7 +79,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 - **LENGTH:** plays only the first part of the sequence, from one step to all of them. 
 - **SHIFT ‹ ›:** rotates the sequence one step left or right. Use it to set step 1 to the point where you hear the loop begin. By default it rotates only the steps before the LENGTH cutoff (see **Shift only notes up to Length**).
 - **ADD:** duplicates the steps up to LENGTH and discards the steps after. 
-- **TEMPO:** 20-300 BPM, default 120. With **Use internal clock**, the clock rate (see **Steps per bar**). With **Detect steps automatically**, scales the recorded rhythm: a detected recording sets TEMPO to its own tempo, so it first plays at the recorded rate; if the recording has no steady beat, the display shows the speed instead (SPEED 100% is the recorded rate). TEMPO has no effect with TRIGGER patched: the display shows the tempo of the incoming triggers.
+- **TEMPO:** 20-300 BPM, default 120. With **Use internal clock**, the clock rate (see **Steps per bar**). With **Detect steps automatically**, scales the recorded rhythm: a detected recording sets TEMPO to its own tempo, so it first plays at the recorded rate; if the recording has no steady beat, the display shows the speed instead (SPEED 100% is the recorded rate). With TRIGGER patched, TEMPO is set by the incoming triggers, so if they stop or you unpatch TRIGGER, playback continues at the same tempo.
 
 ### EDIT
 
@@ -88,6 +89,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 
 ### OUT
 
+- **EOC:** a trigger at the end of each pass through the sequence. Doesn’t fire on RESET or while STEP CV is patched.
 - **TRIGGER:** outputs a trigger at each step, except steps whose trigger is off (see **STEP TRIG**). With no sequence, and while recording, it follows the TRIGGER input; while recording with nothing in TRIGGER, it fires once for each step recorded.
 - **OUT:** the current step’s value.
 
@@ -121,11 +123,34 @@ Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#s
 Chick's context menu has one setting, **Edit knob range**: the span of its EDIT knobs in Continuous and Chromatic, **Follow Mockingbird** (Mockingbird's **Range**, the default) or ±0.5 V to ±10 V. ±0.5 V covers one octave.
 
 ---
+<a id="cuckoo"> </a>
+## Cuckoo
+
+**Cuckoo** is an expander that writes random values into Mockingbird's sequence and sets its output quantizer. Place it directly to Mockingbird's left or right, or anywhere among the Chicks on its right, to connect.
+
+<img src="screenshots/Cuckoo.png" alt="Cuckoo module" height="500">
+
+When Cuckoo connects to a sequence of fewer than 16 steps, Mockingbird adds steps to make 16 and sets LENGTH so the playing sequence doesn't change.
+
+- **RANDOM:** the button or a trigger gives every step a new random value. Step timing, step triggers and LENGTH stay as they are. Ignored while Mockingbird is recording.
+- **RANGE:** the span of the random values, from 0 V up to the whole of Mockingbird's **Range** setting (default 25%).
+- **BASE:** the lowest random value, from the bottom of Mockingbird's **Range** up to one RANGE below its top (default 50%).
+- **CV** (beside RANGE and BASE)**:** added to the knob; 0-10 V covers its whole travel.
+- **SCALE:** sets Mockingbird's quantizer scale. CV is added to the knob; 0-10 V steps through the whole list.
+- **ROOT:** sets Mockingbird's quantizer root. CV is added to the knob at 1 V/octave (1/12 V per semitone).
+
+The random values follow Mockingbird's **Edit mode**: any voltage in Continuous, semitones in Chromatic, and values already in the sequence in Matching.
+
+While Cuckoo is connected, Mockingbird's **Quantize output** and **Quantizer root** menu items are disabled. When Cuckoo is disconnected, Mockingbird keeps the quantizer settings set by Cuckoo.
+
+---
 <a id="settings"> </a>
 ## Settings
 
 - **Undo:** swaps back to the sequence before the last recording, rebuild or file load; select again to redo.
 - **Save sequence as…:** file dialog.
+- **Rename sequence…:** renames the current sequence and, optionally, moves the file to a different folder.
+- **Duplicate sequence:** saves a second copy of the sequence, which becomes the active sequence.
 - **Undo loop trim:** rebuilds the sequence from the whole recording. Edits since the recording are lost.
 - **Rebuild without grid:** rebuilds the sequence as one step per detected change, without the inferred clock. Edits since the recording are lost.
 
@@ -142,6 +167,7 @@ Chick's context menu has one setting, **Edit knob range**: the span of its EDIT 
 - **When Trigger unpatched:** **Detect steps automatically** (default) or **Use internal clock** (see [**Clocking**](#clocking)).
 - **Steps per bar:** steps per bar of TEMPO with **Use internal clock**, and how the display turns triggers at TRIGGER into a tempo: 1, 2, 3, 4, 6, 8, 12 or 16 (default 16).
 - **STEP CV waits for clock:** on by default. See **STEP CV**.
+- **Sequence change waits for clock:** on by default. See **‹ ›**.
 - **One-shot on Reset:** off by default. When on, RESET plays one pass through the sequence (the LENGTH steps once; in Ping-pong, there and back to step 1), then playback stops until the next RESET. With TRIGGER patched, the pass starts on the first trigger after RESET. Turning it on returns to step 1 and waits for RESET; turning it off restarts playback.
 - **Shift only notes up to Length:** SHIFT rotates only the steps LENGTH plays, leaving the rest in place (default on). Off, it rotates the whole sequence.
 
@@ -155,6 +181,8 @@ Chick's context menu has one setting, **Edit knob range**: the span of its EDIT 
 
 - **Quantize output:** moves OUT to the nearest note of a scale: Chromatic, the seven modes, Harmonic and Melodic minor, three pentatonics, Blues or Whole tone (default Off). A note exactly between two scale notes goes up. The sequence keeps its own values, so the display doesn't change.
 - **Quantizer root:** the scale's root note, C to B (default C).
+
+  While a Cuckoo is connected, its SCALE and ROOT set these two (see [**Cuckoo**](#cuckoo)).
 - **Idle output:** what OUT holds after a one-shot pass: **0 V** (default), **Last value**, or **First value**.
 
 **DISPLAY**

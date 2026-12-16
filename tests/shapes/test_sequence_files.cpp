@@ -46,7 +46,10 @@ static void stepping() {
 	assert(stepIndex(2, 0, 4, 1) == 3);
 	assert(stepIndex(3, 0, 4, 1) == 0);
 	assert(stepIndex(-1, 1, 4, 1) == 2);
-	assert(stepIndex(-1, 0, 4, -1) == 3);
+	// Edited: Previous goes back to the saved one, Next moves on
+	assert(stepIndex(-1, 0, 4, -1) == 0);
+	assert(stepIndex(-1, 2, 4, -1) == 2);
+	assert(stepIndex(-1, 2, 4, 1) == 3);
 	assert(stepIndex(-1, -1, 0, 1) == -1);
 }
 
@@ -130,7 +133,15 @@ static void logs() {
 	assert(logFrom({}, {}, NAN, log, end) && log.count == 0 && end == 0.0);
 }
 
+static void copyNames() {
+	assert(copyName("Bass", {"Bass.json"}) == "Bass copy");
+	assert(copyName("Bass", {"Bass.json", "bass COPY.json"}) == "Bass copy 2");
+	assert(copyName("Bass", {"Bass.json", "Bass copy.json", "Bass copy 2.json"}) == "Bass copy 3");
+	assert(copyName("Bass copy", {"Bass copy.json"}) == "Bass copy copy");
+}
+
 int main() {
+	copyNames();
 	roundTrip();
 	badFields();
 	logs();

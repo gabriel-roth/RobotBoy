@@ -1,6 +1,7 @@
 #include "plugin.hpp"
 #include "FolderAccess.hpp"
 #include "MockingbirdChick.hpp"
+#include "Cuckoo.hpp"
 #include "MockingbirdDisplay.hpp"
 #include "shapes/ScaleQuantizer.hpp"
 #include "shapes/OneShot.hpp"
@@ -39,6 +40,8 @@ bool mockingbirdColorBlind = false;
 static constexpr float kMessageSeconds = 3.f;
 // Samples between control-rate updates (editing, lights)
 static constexpr int kControlBlock = 32;
+// A Cuckoo attaching fills a shorter sequence up to this many steps
+static constexpr int kCuckooSteps = 16;
 // An edit hold ends once EDIT has been still this long
 static constexpr double kHoldSeconds = 0.5;
 // EDIT moves smaller than this are jitter, not turns. MetaModule's knobs and
@@ -152,11 +155,13 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		LENGTH_INPUT,
 		SELECT_INPUT,
 		EDIT_INPUT,
+		SEQ_INPUT,  // added after release: appended so saved patches keep their cables
 		INPUTS_LEN
 	};
 	enum OutputId {
 		TRIG_OUTPUT,
 		MAIN_OUTPUT,
+		EOC_OUTPUT,  // added after release: appended so saved patches keep their cables
 		OUTPUTS_LEN
 	};
 	enum LightId {
@@ -186,6 +191,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	bool oneShot = false;
 	// STEP CV: each clock plays the addressed step (on) or the step follows the CV at once (off)
 	bool stepWaits = true;
+	// A sequence loaded by ‹ › or the SEQUENCE jack waits for the next clock (on) or plays at once (off)
+	bool seqWaits = true;
 	shapes::IdleOutput idleOutput = shapes::IdleOutput::Zero;
 	// Without a TRIGGER cable: change detection (on) or TEMPO's clock (off)
 	bool detectSetting = true;
@@ -211,8 +218,10 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	shapes::Timebase timebase;
 	shapes::ClockTicker ticker;
 	shapes::StepSchmitt trigSchmitt, recGate, resetGate;
+	shapes::BipolarTrigger seqJack;  // SEQUENCE: + next, - previous
 	shapes::TriggerTempo trigTempo;  // the display's tempo with TRIGGER patched
 	shapes::Trigger trigOut;
+	shapes::Trigger eocOut;  // EOC: a pulse as each pass ends
 	dsp::BooleanTrigger dirButton;
 	bool recording = false;
 	// The clock source at the RECORD press, for the whole take
@@ -233,6 +242,12 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	bool handOffPending = false;
 	double handOffEnd = 0.0;
 	bool playerResetPending = false;
+	// A loaded sequence waiting for the clock, and whether a clock is running
+	// to bring it: without one (no TRIGGER cable in TRIG mode, a finished
+	// one-shot, nothing to play) a load plays at once
+	Take queuedLoad;
+	bool loadQueued = false;
+	bool clockRunning = false;
 	// LENGTH: the steps played (0 when empty), and the count it was worked out for
 	int playLength = 0;
 	int lengthCount = -1;
@@ -244,6 +259,22 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	EditCursor mainCursor;
 	EditCursor chickCursors[chick::kCursors];
 	MockingbirdChick* chicks[chick::kMaxChicks] = {};
+	// The attached Cuckoo, and its request count as last seen
+	Cuckoo* cuckoo = nullptr;
+	uint32_t cuckooSeen = 0;
+	// Control blocks left before reading a newly attached Cuckoo's SCALE/ROOT
+	int cuckooAdopting = 0;
+	// For the menu: a Cuckoo is attached
+	std::atomic<bool> cuckooLinked{false};
+	// The modules to the right in order: the Chicks, and one Cuckoo among
+	// or after them, which passes the chain on
+	Module* chain[chick::kMaxChicks + 1] = {};
+	int chainLen = 0;
+	Cuckoo* chainCuckoo = nullptr;
+	// A Chick straight on the right, for the title's ampersand
+	bool chickBeside = false;
+	// The quantizer OUT uses, each control block: Cuckoo's SCALE and ROOT while
+	// one is attached, else the menu settings
 	int chickCount = 0;
 	// Which cursor edits each step: 0 Mockingbird's, 1 + i Chick cursor i, -1 none.
 	// The earlier Chick cursor wins; Mockingbird's own comes last.
@@ -350,12 +381,17 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		return alertSerial.load(std::memory_order_relaxed);
 	}
 
-	void lengthToFull() {
+	// LENGTH turned by the module: the history step restores where it was
+	void setLength(float v) {
 		float before = params[LENGTH_PARAM].getValue();
 		bool expected = false;
 		if (lengthNoted.compare_exchange_strong(expected, true))
 			lengthBefore.store(before);
-		params[LENGTH_PARAM].setValue(1.f);
+		params[LENGTH_PARAM].setValue(v);
+	}
+
+	void lengthToFull() {
+		setLength(1.f);
 	}
 
 	// UI thread: the state of the last history step (its sources shared with
@@ -381,6 +417,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	shapes::SharedPath<255> seqTitle;
 	// SEQUENCE presses, from process()
 	std::atomic<int> seqStepRequest{0}, seqSaveRequest{0}, seqDeleteRequest{0};
+	// Audio to UI: a load is waiting for the clock, so ‹ › go on from the file it named
+	std::atomic<bool> loadWaiting{false};
 	dsp::BooleanTrigger seqPrevTrigger, seqNextTrigger, seqSaveTrigger, seqDeleteTrigger;
 	// The folder may have changed (a patch load, Save as)
 	std::atomic<bool> seqRescan{true};
@@ -399,11 +437,18 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	bool titleStale = true;
 	// A load: the whole take, with no recording
 	Take seqLoadTake;
+	// Menu to file work: Duplicate
+	std::atomic<bool> seqDuplicateRequest{false};
+	// Rename's read of the file it moves
+	shapes::StepSequence renameSeq;
 	// The status serial last turned into a message (the thread doing the file work)
 	uint32_t seenStatus = 0;
 #ifdef METAMODULE
-	// Menu to file thread: open the Save as browser
-	std::atomic<bool> saveAsRequest{false};
+	// Menu to file thread: open the Save as or Rename browser
+	std::atomic<bool> saveAsRequest{false}, renameRequest{false};
+	// File thread: the open browser is Rename's, for this file
+	bool dialogRename = false;
+	std::string renameFrom;
 	// GUI context to file thread: the browser's choice (0 none, 1 being
 	// written, 2 ready)
 	std::atomic<int> dialogState{0};
@@ -521,8 +566,10 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		configInput(LENGTH_INPUT, "Length CV");
 		configInput(SELECT_INPUT, "Select CV");
 		configInput(EDIT_INPUT, "Edit CV");
+		configInput(SEQ_INPUT, "Next/previous sequence");
 		configOutput(TRIG_OUTPUT, "Trigger out");
 		configOutput(MAIN_OUTPUT, "Main");
+		configOutput(EOC_OUTPUT, "End of cycle");
 		// No tooltips for the lights inside buttons: hovering one shows the
 		// button's, which names its setting
 		// A new module starts with eight 0 V steps to edit; a patch's own
@@ -583,6 +630,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		lockSteps = false;
 		oneShot = false;
 		stepWaits = true;
+		seqWaits = true;
 		idleOutput = shapes::IdleOutput::Zero;
 		detectSetting = true;
 		stepsPerBar = 16;
@@ -661,6 +709,11 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		takeAnalysis();
 		takeLive();
 		takeMenuRequests();
+		// The clock stopped, or the option was turned off: a waiting load plays at once
+		if (loadQueued && (!seqWaits || !clockRunning)) {
+			applyQueuedLoad();
+			playerResetPending = true;
+		}
 
 		if (settleTime > 0.0)
 			settleTime -= args.sampleTime;
@@ -671,6 +724,14 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			trigTempo.process(trigHigh, args.sampleTime);
 		else if (trigTempo.seenEdge)
 			trigTempo.reset();
+		// TEMPO follows the triggers' tempo, so the internal clock carries on
+		// at it when they stop or TRIGGER is unpatched (a triggered take's
+		// reference tempo is then the triggers', so it also plays at their rate)
+		if (trigConnected && controlCount == 0) {
+			double followed = trigTempo.bpm(stepsPerBar);
+			if (followed > 0.0)
+				params[TEMPO_PARAM].setValue(clamp((float) followed, shapeui::kMinBpm, shapeui::kMaxBpm));
+		}
 		double bpm = shapeui::bpmOf(params[TEMPO_PARAM].getValue());
 		ClockSource source = clockSource(trigConnected);
 		if (dirButton.process(button(DIR_PARAM)))
@@ -680,6 +741,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			seqStepRequest.fetch_sub(1);
 		if (seqNextTrigger.process(button(SEQ_NEXT_PARAM)))
 			seqStepRequest.fetch_add(1);
+		if (int step = seqJack.process(cv(SEQ_INPUT)))
+			seqStepRequest.fetch_add(step);
 		if (seqSaveTrigger.process(button(SEQ_SAVE_PARAM)))
 			seqSaveRequest.fetch_add(1);
 		if (seqDeleteTrigger.process(button(SEQ_DELETE_PARAM)))
@@ -709,6 +772,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		bool tick = ticker.process(timebase, bpm, stepsPerBar, args.sampleTime);
 
 		if (recStart) {
+			// The recording replaces the sequence: a waiting load is dropped
+			dropQueuedLoad();
 			recSource = source;
 			configureDetector();
 			detector.start(log, in, recSource != ClockSource::Detect);
@@ -740,6 +805,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		}
 		handOff();
 		handOffLive();
+		// Before playback, so a Cuckoo trigger that comes with a clock plays the new step
+		takeCuckoo();
 
 		if (cur.seq.count != lengthCount)
 			updateLength();
@@ -782,6 +849,17 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 					break;
 			}
 			shapes::StepPlayer::Out po = player.process(seq, pin);
+			if (loadQueued && po.advanced) {
+				// The clock that brings a waiting load plays its step 1 (with STEP CV, the addressed step)
+				applyQueuedLoad();
+				if (pin.address < 0)
+					player.restart();
+				po.step = player.step();
+				po.stopped = false;
+			}
+			clockRunning = !seq.empty() && !po.stopped
+				&& !(pin.clock == shapes::ClockMode::Trigger && !trigConnected)
+				&& !(pin.address >= 0 && !pin.addressWaits);
 			if (!seq.empty()) {
 				int step = clamp(po.step, 0, seq.count - 1);
 				// A finished one-shot holds the pass's first (step 1) or last value, or 0 V
@@ -804,9 +882,12 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 				// A step with its trigger off still moves OUT
 				if (po.advanced && !seq.trigOff[step])
 					trigOut.fire();
+				if (po.endOfCycle)
+					eocOut.fire();
 			}
 		}
 		outputs[MAIN_OUTPUT].setVoltage(out);
+		outputs[EOC_OUTPUT].setVoltage(eocOut.process(args.sampleTime));
 		float trigOutV = trigOut.process(args.sampleTime);
 		// With no sequence and while recording, TRIGGER out follows TRIGGER in, as OUT follows IN
 		if ((busy || seq.empty()) && trigConnected)
@@ -816,6 +897,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		if (++controlCount >= kControlBlock) {
 			controlCount = 0;
 			linkChicks();
+			linkCuckoo();
 			updateLength();
 			// ADD does nothing while recording: the recording replaces the sequence
 			if (doubleButton.process(button(DOUBLE_PARAM)) && !busy)
@@ -888,6 +970,97 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		endHolds();
 		lengthToFull();
 		sequenceReplaced(false);
+	}
+
+	// The Cuckoo on the left, else the one on the right among or after the
+	// Chicks, told the Range each control block so it knows it's attached. Its SCALE and ROOT are written into the quantize
+	// settings, which keep them once it goes (a new one first turns SCALE and
+	// ROOT to match them). A new Cuckoo's earlier requests
+	// don't count, and it fills a short sequence up to kCuckooSteps.
+	void linkCuckoo() {
+		Cuckoo* c = dynamic_cast<Cuckoo*>(leftExpander.module);
+		if (!c)
+			c = chainCuckoo;
+		cuckooLinked.store(c != nullptr, std::memory_order_relaxed);
+		if (c != cuckoo) {
+			cuckoo = c;
+			if (c) {
+				cuckooSeen = c->requests.load(std::memory_order_relaxed);
+				padForCuckoo();
+				// It takes on our quantize settings rather than overwriting them
+				c->adopt(quantizeScale, quantizeRoot, false);
+				cuckooAdopting = 2;
+			}
+		}
+		if (!c)
+			return;
+		if (cuckooAdopting > 0)
+			cuckooAdopting--;
+		else {
+			quantizeScale = c->scale.load(std::memory_order_relaxed);
+			quantizeRoot = c->root.load(std::memory_order_relaxed);
+		}
+		c->hostLo.store((float) editLo(), std::memory_order_relaxed);
+		c->hostHi.store((float) editHi(), std::memory_order_relaxed);
+		c->heartbeat.fetch_add(1, std::memory_order_relaxed);
+	}
+
+	// A Cuckoo attaching to fewer than kCuckooSteps steps: 0 V steps fill up to
+	// it, and LENGTH turns to keep playing the steps it played (all of them,
+	// when there were none). Not while recording: the recording replaces them.
+	void padForCuckoo() {
+		if (recording || analysing)
+			return;
+		int n = cur.seq.count, played = playLength;
+		if (!shapes::padSteps(cur.seq, kCuckooSteps))
+			return;
+		endHolds();
+		float v = 1.f;
+		if (n > 0)
+			v = clamp((float) (played - 1) / (float) (cur.seq.count - 1) - cv(LENGTH_INPUT) / 10.f, 0.f, 1.f);
+		setLength(v);
+		sequenceReplaced(false);
+	}
+
+	// The linked Cuckoo is still where it was found. Only compares pointers,
+	// following a Chick only once a live expander link shows it's still there:
+	// Rack clears links to a removed module, but chicks[] waits for the next
+	// control block.
+	bool cuckooInPlace() {
+		if (leftExpander.module == cuckoo)
+			return true;
+		Module* m = rightExpander.module;
+		for (int i = 0; i < chainLen; i++) {
+			if (m != chain[i])
+				return false;
+			if (m == cuckoo)
+				return true;
+			m = chain[i]->rightExpander.module;
+		}
+		return false;
+	}
+
+	// Each sample: a press or trigger on Cuckoo since the last look. Only while
+	// that Cuckoo is still in place (a removed Cuckoo has already gone from the
+	// expander links).
+	void takeCuckoo() {
+		if (!cuckoo || !cuckooInPlace())
+			return;
+		uint32_t r = cuckoo->requests.load(std::memory_order_acquire);
+		if (r == cuckooSeen)
+			return;
+		cuckooSeen = r;
+		// Recording replaces the sequence anyway
+		if (recording || analysing || cur.seq.empty())
+			return;
+		double lo, hi;
+		shapes::cuckooWindow(cuckoo->rangePos.load(std::memory_order_relaxed), cuckoo->basePos.load(std::memory_order_relaxed),
+			editLo(), editHi(), lo, hi);
+		// Every step gets a new value; LENGTH stays where it is
+		endHolds();
+		shapes::randomizeSteps(cur.seq, 0, lo, hi, editMode(), random::u64());
+		sequenceReplaced(false);
+		cuckoo->made.fetch_add(1, std::memory_order_relaxed);
 	}
 
 	void postStatus(StatusCode code, int loop = 0, int swingPct = 50) {
@@ -1064,10 +1237,25 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		if (pendingState.load(std::memory_order_acquire) != 2 || !pendingState.compare_exchange_strong(ready, 3, std::memory_order_acq_rel))
 			return;
 		bool whole = pendingHasTake;
+		if (whole && pendingSavesUndo && seqWaits && clockRunning) {
+			// A sequence from a file, kept for the next clock
+			queuedLoad = pending;
+			loadQueued = true;
+			loadWaiting.store(true, std::memory_order_release);
+			pendingState.store(0, std::memory_order_release);
+			bump();
+			return;
+		}
 		if (whole) {
+			// Anything else that replaces the whole take drops a waiting load
+			dropQueuedLoad();
 			// A loaded sequence: the menu Undo brings back what it replaced
-			if (pendingSavesUndo)
+			if (pendingSavesUndo) {
 				saveUndo();
+				lengthToFull();
+				// A sequence from a file plays from step 1, as after RESET
+				playerResetPending = true;
+			}
 			cur = pending;
 			if (pendingClearsUndo)
 				haveUndo = false;
@@ -1078,12 +1266,28 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		sequenceReplaced(whole);
 	}
 
+	void dropQueuedLoad() {
+		loadQueued = false;
+		loadWaiting.store(false, std::memory_order_release);
+	}
+
+	// The waiting load replaces the sequence; the menu Undo brings back the old one
+	void applyQueuedLoad() {
+		saveUndo();
+		lengthToFull();
+		cur = queuedLoad;
+		dropQueuedLoad();
+		sequenceReplaced(true);
+	}
+
 	// Ignored while a recording is under way: its result replaces the sequence
 	void takeMenuRequests() {
 		bool undo = undoRequest.exchange(false);
 		int r = rebuildRequest.exchange(0);
 		if (recording || analysing)
 			return;
+		if ((undo && haveUndo) || (r != 0 && cur.src.have))
+			dropQueuedLoad();
 		if (undo && haveUndo) {
 			swapTemp = cur;
 			cur = undoSlot;
@@ -1273,19 +1477,31 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 #endif
 	}
 
-	// The Chicks to the right, each told its place and the sequence's length.
-	// Every control block, recording or not, so they know they're attached.
+	// The Chicks to the right, each told its place and the sequence's length,
+	// and one Cuckoo among or after them, which the chain runs through. Every
+	// control block, recording or not, so they know they're attached.
 	void linkChicks() {
 		chickCount = 0;
+		chainLen = 0;
+		chainCuckoo = nullptr;
+		for (int k = 0; k < chick::kMaxChicks; k++)
+			chicks[k] = nullptr;
 		Module* m = rightExpander.module;
-		for (int k = 0; k < chick::kMaxChicks; k++) {
-			MockingbirdChick* c = dynamic_cast<MockingbirdChick*>(m);
-			chicks[k] = c;
-			if (!c) {
-				for (int k2 = k + 1; k2 < chick::kMaxChicks; k2++)
-					chicks[k2] = nullptr;
-				break;
+		while (m) {
+			if (!chainCuckoo) {
+				if (Cuckoo* ck = dynamic_cast<Cuckoo*>(m)) {
+					chainCuckoo = ck;
+					chain[chainLen++] = m;
+					m = m->rightExpander.module;
+					continue;
+				}
 			}
+			MockingbirdChick* c = chickCount < chick::kMaxChicks ? dynamic_cast<MockingbirdChick*>(m) : nullptr;
+			if (!c)
+				break;
+			int k = chickCount;
+			chicks[k] = c;
+			chain[chainLen++] = m;
 			c->place.store(k, std::memory_order_relaxed);
 			c->hostCount.store(cur.seq.count, std::memory_order_relaxed);
 			// As the display's playhead: none while recording
@@ -1294,6 +1510,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			chickCount = k + 1;
 			m = c->rightExpander.module;
 		}
+		chickBeside = chickCount > 0 && chain[0] == chicks[0];
 	}
 
 	// A Chick channel's EDIT plus CV / 10; a patch or unpatch, or a set
@@ -1611,6 +1828,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		json_object_set_new(rootJ, "quantizeRoot", json_integer(quantizeRoot));
 		json_object_set_new(rootJ, "lockSteps", json_boolean(lockSteps));
 		json_object_set_new(rootJ, "oneShot", json_boolean(oneShot));
+		json_object_set_new(rootJ, "seqWaits", json_boolean(seqWaits));
 		json_object_set_new(rootJ, "stepWaits", json_boolean(stepWaits));
 		json_object_set_new(rootJ, "idleOutput", json_integer((int) idleOutput));
 		json_object_set_new(rootJ, "detect", json_boolean(detectSetting));
@@ -1711,6 +1929,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		oneShot = shotJ && json_is_true(shotJ);
 		json_t* waitsJ = json_object_get(rootJ, "stepWaits");
 		stepWaits = !waitsJ || json_is_true(waitsJ);
+		json_t* seqWaitsJ = json_object_get(rootJ, "seqWaits");
+		seqWaits = !seqWaitsJ || json_is_true(seqWaitsJ);
 		idleOutput = (shapes::IdleOutput) intOf(rootJ, "idleOutput", 0, 2, (int) shapes::IdleOutput::Zero);
 		json_t* detectJ = json_object_get(rootJ, "detect");
 		detectSetting = !detectJ || json_is_true(detectJ);
@@ -1929,12 +2149,19 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			showMessage("NO SAVED SEQUENCES");
 			return;
 		}
-		int i = shapes::stepIndex(matchingSequence(uiSaved), currentIndex(), (int) seqEntries.size(), delta);
+		int n = (int) seqEntries.size();
+		int i;
+		int c = currentIndex();
+		if (loadWaiting.load(std::memory_order_acquire) && c >= 0)
+			// A load is waiting: go on from it, not from the sequence still playing
+			i = ((c + delta) % n + n) % n;
+		else
+			i = shapes::stepIndex(matchingSequence(uiSaved), c, n, delta);
 		const SeqEntry& e = seqEntries[i];
-		// A whole take with no recording; every saved step plays
+		// A whole take with no recording; every saved step plays (the audio
+		// thread turns LENGTH up full when it plays it)
 		seqLoadTake = Take();
 		seqLoadTake.seq = e.seq;
-		lengthToFull();
 		if (!tryPost(nullptr, &seqLoadTake, false, true)) {
 			// Busy: the press waits for the next pass
 			seqStepRequest.fetch_add(delta);
@@ -2004,6 +2231,72 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		saveTo(chosen, true);
 	}
 
+	// The listed file Rename and Duplicate act on: the one the display names
+	// (a load waiting for the clock, else the file holding these steps); -1,
+	// with a message, for none
+	int namedEntry() {
+		bool busy;
+		if (!savedForm(uiSaved, busy)) {
+			if (busy)
+				showMessage("RECORDING");
+			return -1;
+		}
+		scanSequences();
+		int i;
+		if (loadWaiting.load(std::memory_order_acquire))
+			i = currentIndex();
+		else
+			i = uiSaved.count > 0 ? matchingSequence(uiSaved) : -1;
+		if (i < 0)
+			showMessage("NOT SAVED");
+		return i;
+	}
+
+	// A second file with the same steps, "<name> copy"; the copy becomes the current one
+	void duplicateSequence() {
+		int i = namedEntry();
+		if (i < 0)
+			return;
+		std::string stem = shapes::copyName(seqEntries[i].name, fileNames(seqDir));
+		if (!writeSequenceFile(system::join(seqDir, stem + ".json"), seqEntries[i].seq)) {
+			showMessage("DUPLICATE FAILED");
+			return;
+		}
+		currentSeq.set(stem);
+		showMessage("SAVED " + stem);
+		scanSequences();
+	}
+
+	// Rename's choice: the file moves to that name, and to that folder,
+	// which is the one to use from now on (as after Save as)
+	void renameChosen(const std::string& oldPath, std::string path) {
+		if (string::lowercase(system::getExtension(path)) != ".json")
+			path += ".json";
+		if (!readSequenceFile(oldPath, renameSeq)) {
+			showMessage("RENAME FAILED");
+			return;
+		}
+		bool ok;
+		if (string::lowercase(path) == string::lowercase(oldPath))
+			// The same file, or only the case changes: writing then removing would lose it
+			ok = path == oldPath || system::rename(oldPath, path);
+		else {
+			ok = writeSequenceFile(path, renameSeq);
+			if (ok)
+				removeSequenceFile(oldPath);
+		}
+		if (!ok) {
+			showMessage("RENAME FAILED");
+			return;
+		}
+		std::string folder = system::getDirectory(path);
+		seqFolder.set(folder == defaultSeqFolder() ? "" : folder);
+		std::string stem = system::getStem(path);
+		currentSeq.set(stem);
+		showMessage("RENAMED " + stem);
+		scanSequences();
+	}
+
 #ifdef METAMODULE
 	// File thread: opens the firmware's browser; its choice comes back
 	// through postDialogPath, and the file thread saves it
@@ -2014,6 +2307,26 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			return;
 		}
 		std::string name = shapes::nextSequenceName(fileNames(dir));
+		dialogRename = false;
+		openDialog(dir, name);
+	}
+
+	// File thread: the browser for Rename, at the named file
+	void renameSequence() {
+		int i = namedEntry();
+		if (i < 0)
+			return;
+		std::string dir = dialogFolder(seqDir);
+		if (dir.empty()) {
+			showMessage("NO CARD OR DRIVE");
+			return;
+		}
+		renameFrom = system::join(seqDir, seqEntries[i].file);
+		dialogRename = true;
+		openDialog(dir, seqEntries[i].file);
+	}
+
+	void openDialog(const std::string& dir, const std::string& name) {
 		osdialog_filters* filters = osdialog_filters_parse("Mockingbird sequence:json");
 		async_osdialog_file(OSDIALOG_SAVE, dir.c_str(), name.c_str(), filters, [this](char* path) {
 			if (!path)
@@ -2046,6 +2359,21 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		std::string chosen = path;
 		std::free(path);
 		saveChosen(chosen);
+	}
+
+	void renameSequence() {
+		int i = namedEntry();
+		if (i < 0)
+			return;
+		std::string oldPath = system::join(seqDir, seqEntries[i].file);
+		osdialog_filters* filters = osdialog_filters_parse("Mockingbird sequence:json");
+		char* path = osdialog_file(OSDIALOG_SAVE, dialogFolder(seqDir).c_str(), seqEntries[i].file.c_str(), filters);
+		osdialog_filters_free(filters);
+		if (!path)
+			return;
+		std::string chosen = path;
+		std::free(path);
+		renameChosen(oldPath, chosen);
 	}
 #endif
 
@@ -2113,11 +2441,18 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		if (dialogState.load(std::memory_order_acquire) == 2) {
 			std::string chosen = dialogPath;
 			dialogState.store(0, std::memory_order_release);
-			saveChosen(chosen);
+			if (dialogRename)
+				renameChosen(renameFrom, chosen);
+			else
+				saveChosen(chosen);
 		}
 		if (saveAsRequest.exchange(false))
 			saveAs();
+		if (renameRequest.exchange(false))
+			renameSequence();
 #endif
+		if (seqDuplicateRequest.exchange(false))
+			duplicateSequence();
 		if (seqRescan.exchange(false))
 			scanSequences();
 		if (seqSaveRequest.exchange(0) > 0)
@@ -2142,6 +2477,11 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		titleSerial = fileSnapshot.serial;
 		titleLength = fileSnapshot.length;
 		titleStale = false;
+		// A load waiting for the clock shows its name at once
+		if (loadWaiting.load(std::memory_order_acquire)) {
+			seqTitle.set(currentSeq.get());
+			return;
+		}
 		int i = uiSaved.count > 0 ? matchingSequence(uiSaved) : -1;
 		seqTitle.set(i >= 0 ? seqEntries[i].name : "");
 	}
@@ -2232,31 +2572,35 @@ struct MockingbirdWidget : ModuleWidget {
 		addChild(display);
 		// Positions match panel-specs/mockingbird-mm.yaml
 		// SEQUENCE beside the display (read in process(), the files handled off the audio thread)
-		addParam(createParamCentered<TL1105>(mm2px(Vec(90.82, 29.0)), module, M::SEQ_PREV_PARAM));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(98.42, 29.0)), module, M::SEQ_SAVE_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(106.02, 29.0)), module, M::SEQ_NEXT_PARAM));
-		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(98.42, 48.5)), module, M::SEQ_DELETE_PARAM));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(89.805, 29.0)), module, M::SEQ_PREV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(98.42, 29.0)), module, M::SEQ_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(107.035, 29.0)), module, M::SEQ_NEXT_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(94.345, 48.5)), module, M::SEQ_SAVE_PARAM));
+		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(102.495, 48.5)), module, M::SEQ_DELETE_PARAM));
 		// RECORD row
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(21.181, rRec)), module, M::CV_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(44.877, rRec)), module, M::TRIG_INPUT));
 		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(68.158, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(76.658, rRec)), module, M::RECORD_INPUT));
+		// TEMPO: the PLAY plate's tab beside the RECORD row
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(106.84, rRec)), module, M::TEMPO_PARAM));
 #else
 		display->box.size = mm2px(Vec(113.84, 39.0));
 		addChild(display);
 		// Positions match panel-specs/mockingbird.yaml
 		// RECORD row, SEQUENCE at its right (read in process(), the files handled off the audio thread)
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.395, rRec)), module, M::CV_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.306, rRec)), module, M::TRIG_INPUT));
-		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(38.802, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(47.302, rRec)), module, M::RECORD_INPUT));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(62.378, rRec)), module, M::SEQ_PREV_PARAM));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(69.978, rRec)), module, M::SEQ_SAVE_PARAM));
-		addParam(createParamCentered<TL1105>(mm2px(Vec(77.578, rRec)), module, M::SEQ_NEXT_PARAM));
-		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(87.858, rRec)), module, M::SEQ_DELETE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(8.51, rRec)), module, M::CV_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(21.295, rRec)), module, M::TRIG_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<RedLight>>(mm2px(Vec(33.665, rRec)), module, M::RECORD_PARAM, M::RECORD_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(42.165, rRec)), module, M::RECORD_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(56.115, rRec)), module, M::SEQ_PREV_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(64.73, rRec)), module, M::SEQ_INPUT));
+		addParam(createParamCentered<TL1105>(mm2px(Vec(73.345, rRec)), module, M::SEQ_NEXT_PARAM));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(84.075, rRec)), module, M::SEQ_SAVE_PARAM));
+		addParam(createParamCentered<SequenceDeleteButton>(mm2px(Vec(92.225, rRec)), module, M::SEQ_DELETE_PARAM));
+		// TEMPO: the PLAY plate's tab beside the RECORD row (15.52 mm wide on VCV, 17 on MetaModule)
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(107.58, rRec)), module, M::TEMPO_PARAM));
 #endif
-		// TEMPO: the PLAY plate's tab beside the RECORD row (both panels)
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(106.84, rRec)), module, M::TEMPO_PARAM));
 
 		// PLAY row
 
@@ -2271,15 +2615,16 @@ struct MockingbirdWidget : ModuleWidget {
 		addParam(createParamCentered<TL1105>(mm2px(Vec(89.086, rPlay)), module, M::SHIFT_LEFT_PARAM));
 		addParam(createParamCentered<TL1105>(mm2px(Vec(95.886, rPlay)), module, M::SHIFT_RIGHT_PARAM));
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(108.002, rPlay)), module, M::DOUBLE_PARAM));
-		// Bottom row: SELECT, EDIT, STEP TRIG, then TRIGGER and OUT
+		// Bottom row: SELECT, EDIT, STEP TRIG, then EOC, TRIGGER and OUT
 		const float rBot = 115.059f;
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.725, rBot)), module, M::SELECT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(22.225, rBot)), module, M::SELECT_INPUT));
-		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(36.465, rBot)), module, M::EDIT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(46.965, rBot)), module, M::EDIT_INPUT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(63.755, rBot)), module, M::STEP_TRIG_PARAM));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(88.572, rBot)), module, M::TRIG_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(103.963, rBot)), module, M::MAIN_OUTPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(9.861, rBot)), module, M::SELECT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(19.661, rBot)), module, M::SELECT_INPUT));
+		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(33.693, rBot)), module, M::EDIT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.493, rBot)), module, M::EDIT_INPUT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(57.06, rBot)), module, M::STEP_TRIG_PARAM));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(77.249, rBot)), module, M::EOC_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(91.171, rBot)), module, M::TRIG_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(106.429, rBot)), module, M::MAIN_OUTPUT));
 	}
 
 #ifndef METAMODULE
@@ -2292,7 +2637,7 @@ struct MockingbirdWidget : ModuleWidget {
 		Mockingbird* m = getModule<Mockingbird>();
 		if (!m)
 			return;
-		ampersand->setVisible(m->chickCount > 0);
+		ampersand->setVisible(m->chickBeside);
 		double now = system::getTime();
 		m->serviceStatus(now);
 		m->serviceSequences();
@@ -2362,6 +2707,14 @@ struct MockingbirdWidget : ModuleWidget {
 #else
 		menu->addChild(createMenuItem("Save sequence as...", "", [=]() { module->saveAs(); }, !(idle && snap.seq.count > 0)));
 #endif
+		// The saved file the display names
+		bool named = idle && !module->seqTitle.get().empty();
+#ifdef METAMODULE
+		menu->addChild(createMenuItem("Rename sequence...", "", [=]() { module->renameRequest.store(true); }, !named));
+#else
+		menu->addChild(createMenuItem("Rename sequence...", "", [=]() { module->renameSequence(); }, !named));
+#endif
+		menu->addChild(createMenuItem("Duplicate sequence", "", [=]() { module->seqDuplicateRequest.store(true); }, !named));
 		// The sequence changes as history steps of their own (see the widget's step())
 		menu->addChild(createMenuItem("Undo loop trim", "", [=]() { module->rebuildRequest.store(1); },
 			!(idle && snap.haveSources)));
@@ -2421,6 +2774,11 @@ struct MockingbirdWidget : ModuleWidget {
 			[=](bool on) {
 				withMenuUndo(module, "set STEP CV waits for clock", [=]() { module->stepWaits = on; });
 			}));
+		menu->addChild(createBoolMenuItem("Sequence change waits for clock", "",
+			[=]() { return module->seqWaits; },
+			[=](bool on) {
+				withMenuUndo(module, "set sequence change waits for clock", [=]() { module->seqWaits = on; });
+			}));
 		menu->addChild(createBoolMenuItem("One-shot on Reset", "",
 			[=]() { return module->oneShot; },
 			[=](bool on) {
@@ -2460,16 +2818,25 @@ struct MockingbirdWidget : ModuleWidget {
 		std::vector<std::string> scaleNames;
 		for (const shapes::QuantizeScale& sc : shapes::kScales)
 			scaleNames.push_back(sc.name);
-		menu->addChild(createIndexSubmenuItem("Quantize output", scaleNames,
-			[=]() { return module->quantizeScale; },
-			[=](int i) {
-				withMenuUndo(module, "set quantize output", [=]() { module->quantizeScale = i; });
-			}));
-		menu->addChild(createIndexSubmenuItem("Quantizer root", std::vector<std::string>(shapes::kRootNames, shapes::kRootNames + 12),
-			[=]() { return module->quantizeRoot; },
-			[=](int i) {
-				withMenuUndo(module, "set quantizer root", [=]() { module->quantizeRoot = i; });
-			}));
+		// An attached Cuckoo's SCALE and ROOT set these, and they stay when it goes
+		if (module->cuckooLinked.load(std::memory_order_relaxed)) {
+			int sc = clamp(module->quantizeScale, 0, shapes::kNumScales - 1);
+			std::string q = sc == 0 ? std::string(shapes::kScales[0].name)
+				: std::string(shapes::kRootNames[clamp(module->quantizeRoot, 0, 11)]) + " " + shapes::kScales[sc].name;
+			menu->addChild(createMenuLabel("Quantize output: " + q + ", set by Cuckoo"));
+		}
+		else {
+			menu->addChild(createIndexSubmenuItem("Quantize output", scaleNames,
+				[=]() { return module->quantizeScale; },
+				[=](int i) {
+					withMenuUndo(module, "set quantize output", [=]() { module->quantizeScale = i; });
+				}));
+			menu->addChild(createIndexSubmenuItem("Quantizer root", std::vector<std::string>(shapes::kRootNames, shapes::kRootNames + 12),
+				[=]() { return module->quantizeRoot; },
+				[=](int i) {
+					withMenuUndo(module, "set quantizer root", [=]() { module->quantizeRoot = i; });
+				}));
+		}
 		menu->addChild(createIndexSubmenuItem("Idle output", {"Last value", "First value", "0 V"},
 			[=]() { return (int) module->idleOutput; },
 			[=](int i) {

@@ -29,6 +29,22 @@ struct StepSchmitt {
 	}
 };
 
+// A trigger input read both ways (Mockingbird's SEQUENCE jack): +1 on a rising
+// edge past +1 V, -1 on a falling edge past -1 V, else 0. Each side has
+// StepSchmitt's hysteresis.
+struct BipolarTrigger {
+	StepSchmitt up, down;
+	int process(float v) {
+		bool wasUp = up.state, wasDown = down.state;
+		bool isUp = up.process(v), isDown = down.process(-v);
+		if (isUp && !wasUp)
+			return 1;
+		if (isDown && !wasDown)
+			return -1;
+		return 0;
+	}
+};
+
 // Turns the input into a log of events while recording, one sample at a time.
 //
 // With a trigger cable, each rising edge is an event stamped at the edge. Its

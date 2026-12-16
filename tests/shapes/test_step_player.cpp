@@ -5,6 +5,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <set>
+#include <string>
 #include <vector>
 
 using namespace shapes;
@@ -108,6 +109,76 @@ static void rewindMovesAtOnce() {
 	assert(o.step == 0 && o.advanced);
 	in.triggerHigh = false;
 	p.process(s, in);
+	assert(pulse(p, s, in) == 1);
+}
+
+static StepPlayer::Out pulseOut(StepPlayer& p, const StepSequence& s, PlayerInput in) {
+	in.triggerHigh = true;
+	auto o = p.process(s, in);
+	in.triggerHigh = false;
+	p.process(s, in);
+	return o;
+}
+
+// The steps begun by n clocks, with the clocks that ended a cycle marked by '|' before the step
+static std::string eocRun(Direction d, int n, int length = 0, bool oneShot = false) {
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	in.direction = d;
+	in.length = length;
+	in.oneShot = oneShot;
+	std::string r;
+	if (oneShot) {
+		p.process(s, in);
+		in.resetEvent = true;
+		p.process(s, in);
+		in.resetEvent = false;
+	}
+	for (int i = 0; i < n; i++) {
+		auto o = pulseOut(p, s, in);
+		if (o.endOfCycle)
+			r += '|';
+		r += o.stopped ? '.' : (char) ('1' + o.step);
+	}
+	return r;
+}
+
+static void endOfCycle() {
+	// A fresh player starts on step 1, so the first trigger plays step 2; each pass ends as step 1 comes round
+	assert(eocRun(Direction::Forward, 9) == "234|1234|12");
+	assert(eocRun(Direction::Forward, 5, 3) == "23|123");
+	assert(eocRun(Direction::Reverse, 6) == "|4321|43");
+	assert(eocRun(Direction::PingPong, 8) == "23432|123");
+	assert(eocRun(Direction::Forward, 3, 1) == "|1|1|1");
+	// One-shot: the clock that ends the pass, once
+	assert(eocRun(Direction::Forward, 6, 0, true) == "1234|..");
+	// Random: every LENGTH steps
+	std::string r = eocRun(Direction::Random, 13);
+	int bars = 0;
+	for (char c : r)
+		bars += c == '|';
+	assert(bars == 3);
+}
+
+static void restartBeginsStepZero() {
+	// A load that came in on a clock: step 0 begins at once, with no trigger
+	// waiting, and one-shot plays a fresh pass
+	StepPlayer p;
+	StepSequence s = makeSeq(4);
+	PlayerInput in = base(ClockMode::Trigger);
+	in.triggerConnected = true;
+	pulse(p, s, in);
+	pulse(p, s, in);
+	p.restart();
+	assert(p.step() == 0);
+	assert(pulse(p, s, in) == 1);
+	in.oneShot = true;
+	p.process(s, in);  // one-shot on: stopped on step 0
+	p.restart();
+	auto o = p.process(s, in);
+	assert(!o.stopped);
 	assert(pulse(p, s, in) == 1);
 }
 
@@ -749,6 +820,8 @@ static void addressFollows() {
 }
 
 int main() {
+	endOfCycle();
+	restartBeginsStepZero();
 	addressMapping();
 	addressedTriggerPlaysAddress();
 	addressedIgnoresReset();

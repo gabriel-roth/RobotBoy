@@ -21,6 +21,7 @@ extern Model* modelWeaver;
 extern Model* modelLyrebird;
 extern Model* modelMockingbird;
 extern Model* modelMockingbirdChick;
+extern Model* modelCuckoo;
 extern Model* modelTune;
 extern Model* modelDescartes;
 extern Model* modelComte;
