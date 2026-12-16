@@ -51,7 +51,7 @@ If you like a bar that comes up, press **FREEZE** to lock it in.
 
 ## Fills
 
-Fills aren’t stored patterns. {OK WHAT ARE THEY?} When one is due, Descartes takes the bar that’s playing, including anything CHAOS and VARY have done to it, and reworks the end of it. So the same type of fill comes out differently over different grooves.
+A fill in Descartes is not a stored pattern but a set of instructions for changing a pattern. When a fill is due, Descartes takes the bar that’s playing and applies those instructions. So the same type of fill comes out differently over different grooves.
 
 The types work in a few ways:
 

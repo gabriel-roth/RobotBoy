@@ -42,7 +42,7 @@ Every knob has a CV input that is added to the knob; 10 V spans the knob’s ran
 
 ### Fills
 
-A fill replaces the end of a bar. It can be triggered with FILL or set to trigger periodically with EVERY. Parts with their density at 0% stay silent in fills.
+A fill replaces the last one to four beats of a bar. It can be triggered with FILL or set to trigger periodically with EVERY. Parts with their density at 0% stay silent in fills.
 
 - **FILL:** the button or a trigger plays a fill at the end of the current bar, or of the next bar if it’s too late for this one. Pressing the button again cancels a waiting fill.
 - **EVERY:** plays a fill automatically every 2, 4, 8, 16 or 32 bars. Off by default.
