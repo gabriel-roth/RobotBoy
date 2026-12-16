@@ -195,10 +195,11 @@ def effective_fill(density, floor, ratio):
 
 
 def perc_amount(ratio, densities=None):
-    """0..255, set by Ratio alone (squared, for a gentle start); the K/S/H
+    """0..255, set by Ratio alone (two straight lines, through a quarter at
+    noon: squared, as it first was, left the bottom third silent); the K/S/H
     fills no longer enter. `densities` is accepted and ignored, for callers
     of the old room rule."""
-    return ratio * ratio // 255
+    return ratio // 2 if ratio < 128 else 64 + (ratio - 128) * 191 // 127
 
 
 def interp_index(v, points, vmax=255):

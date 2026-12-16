@@ -130,7 +130,7 @@ uint8_t effectiveFill(uint8_t fill, uint8_t floor, uint8_t ratio) {
 }
 
 uint8_t percAmount(uint8_t ratio) {
-	return ratio * ratio / 255;
+	return ratio < 128 ? ratio / 2 : 64 + (ratio - 128) * 191 / 127;
 }
 
 int interplayPenalty(int p, int strict, int interplay) {

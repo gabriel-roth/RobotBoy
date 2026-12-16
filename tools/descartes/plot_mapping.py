@@ -3,7 +3,7 @@
 Density here is all three fills at the same value. Each cell is the mean
 over a 17 x 17 grid of map positions. Two candidate amount curves:
   linear:  amount = r * (1 - D (1 - r))
-  squared: amount = r * (1 - D (1 - r))^2      (the engine's)
+  engine:  engine.perc_amount
 Usage: python plot_mapping.py <data dir> <tables.npz> <out.png>
 """
 import sys
@@ -52,9 +52,9 @@ def main():
     panels = [
         (ksh_hits.sum(2), 'K+S+H hits / bar'),
         (perc_lin.sum(2), 'Percussion hits / bar (linear amount)'),
-        (perc_sq.sum(2), 'Percussion hits / bar (squared amount: chosen)'),
+        (perc_sq.sum(2), 'Percussion hits / bar (engine)'),
         (ksh_hits[:, :, 0], 'Kick hits / bar'),
-        (ksh_hits.sum(2) + perc_sq.sum(2), 'All six parts (squared amount)'),
+        (ksh_hits.sum(2) + perc_sq.sum(2), 'All six parts (engine)'),
         (perc_sq[:, :, 2] / np.maximum(perc_sq.sum(2), 1e-9), 'Slot 3 share of percussion'),
     ]
     for ax, (img, title) in zip(axes.ravel(), panels):

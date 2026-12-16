@@ -258,8 +258,10 @@ static void tuning() {
 		check(scaledAmount(a, 100) == a, "scaledAmount(a, 100) == a", a);
 	check(scaledAmount(200, 200) == 400, "scaledAmount past 255");
 	check(scaledAmount(255, 200) == 510, "scaledAmount reaches 510");
-	for (int r = 0; r < 256; r++)
-		check(percAmount(r) == r * r / 255, "percAmount exact", r);
+	check(percAmount(0) == 0 && percAmount(127) == 63 && percAmount(128) == 64 && percAmount(255) == 255,
+	      "percAmount ends and noon");
+	for (int r = 1; r < 256; r++)
+		check(percAmount(r) >= percAmount(r - 1) && percAmount(r) - percAmount(r - 1) <= 2, "percAmount even", r);
 }
 
 // The module's density knobs: 0, noon and full CW hit 0, the default, 200
