@@ -4,6 +4,7 @@
 
 * [Mutable Instruments Beads](#beads), split into three modules plus a visualizer.
 * Three [complex modulators](#modulators).
+* A [drum sequencer](#descartes) based on Mutable Instruments Grids, with added percussion and fills.
 * A [step recorder](#mockingbird) that turns stepped CV into an editable sequence.
 * A [stereo looper](#loopers) with four independent playheads, and its smaller sibling.
 * Three characterful [filter emulations](#filters).
@@ -32,6 +33,12 @@ Three tempo-synced modulation sources.
 - **[Skylark](Skylark.md):** Structured gestures — a bouncing ball, a ratchet, a heartbeat, a chirp — looped and tweaked.
 - **[Weaver](Weaver.md):** Three simple operators combined into one shape.
 - **[Lyrebird](Lyrebird.md):** A gesture and CV recorder.
+
+<a id="descartes"></a>
+## Descartes & Comte
+
+- **[Descartes](Descartes.md):** A drum sequencer based on Mutable Instruments Grids, with four added percussion parts and drum fills.
+- **[Comte](Descartes.md#comte):** An expander for Descartes that displays the pattern and freezes individual parts.
 
 <a id="mockingbird"></a>
 ## Mockingbird & Chick
