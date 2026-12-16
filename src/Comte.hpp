@@ -16,6 +16,7 @@ struct ComteSnapshot {
 	int8_t playStep = -1;   // the step most recently evaluated; -1 none
 	bool euclidean = false;
 	bool frozen = false;    // FREEZE on (pending unfreezes included)
+	bool frozenLit = false; // FREEZE's button light: blinks during a pending unfreeze
 	uint8_t channelsHeld = 0;  // FREEZE per channel, a bit per row
 	uint8_t channelsMuted = 0;
 	// What actually played this bar (Engine::played): bit k of playedMask set

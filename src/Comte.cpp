@@ -259,10 +259,14 @@ struct ComteDisplay : widget::Widget {
 			// then FROZEN (in the HAND HI color)
 			const float fs = headerH * 0.45f;
 			float right = w - pad;
-			auto tag = [&](const char* text, int len, Rgb color) {
+			// (unlit: only its space)
+			auto tag = [&](const char* text, int len, Rgb color, bool lit = true) {
 				nvgFontSize(vg, fs);
 				const float tw = fs * 0.55f * len + fs * 0.8f, th = fs * 1.3f;
 				const float tx = right - tw, ty = headerH * 0.5f - th * 0.5f;
+				right = tx - fs * 0.6f;
+				if (!lit)
+					return;
 				nvgBeginPath(vg);
 				nvgRoundedRect(vg, tx, ty, tw, th, th * 0.5f);
 				nvgStrokeColor(vg, ink(color, 0.7f));
@@ -271,12 +275,11 @@ struct ComteDisplay : widget::Widget {
 				nvgFillColor(vg, textInk(color));
 				nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
 				nvgText(vg, tx + tw * 0.5f, headerH * 0.5f, text, nullptr);
-				right = tx - fs * 0.6f;
 			};
 			if (snap.euclidean)
 				tag("EUCLID", 6, colors.text);
 			if (snap.frozen)
-				tag("FROZEN", 6, colors.row[3]);
+				tag("FROZEN", 6, colors.row[3], snap.frozenLit);  // flashes with FREEZE
 			if (snap.fill.kind >= 0) {
 				const std::string name = string::uppercase(descartes::kFillNames[snap.fill.kind]);
 				tag(name.c_str(), name.size(), colors.row[1]);

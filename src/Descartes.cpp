@@ -679,6 +679,7 @@ struct Descartes : Module, ComteSource, MenuUndoFilter {
 		const descartes::Engine& e = transport.engine();
 		p.euclidean = e.frozen() ? e.frozenState().settings.euclidean : liveSettings.euclidean;
 		p.frozen = e.frozen();
+		p.frozenLit = e.frozen() && !(e.unfreezePending() && freezeBlink >= 0.125f);
 		p.channelsHeld = e.heldChannels();
 		p.channelsMuted = mutes;
 		p.played = e.played();
