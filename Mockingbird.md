@@ -133,7 +133,7 @@ Chick's context menu has one setting, **Edit knob range**: the span of its EDIT 
 When Cuckoo connects to a sequence of fewer than 16 steps, Mockingbird adds steps to make 16 and sets LENGTH so the playing sequence doesn't change.
 
 - **RANDOM:** the button or a trigger gives every step a new random value. Step timing, step triggers and LENGTH stay as they are. Ignored while Mockingbird is recording.
-- **RANGE:** the span of the random values, from 0 to 3 octaves (default one octave).
+- **RANGE:** the span of the random values, from 0 to 6 octaves (default one octave), up to C8 at most.
 - **BASE:** the lowest random value, from C1 to C5 (-3 V to +1 V, default C3).
 - **CV** (beside RANGE and BASE)**:** added to the knob; 0-10 V covers its whole travel.
 - **SCALE:** sets Mockingbird's quantizer scale. CV is added to the knob; 0-10 V steps through the whole list.

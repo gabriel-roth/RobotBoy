@@ -8,7 +8,7 @@
 // Cuckoo: on either side of Mockingbird, or right of its last Chick, a button and trigger that give Mockingbird a
 // new random value on every step, LENGTH left alone. RANGE sets how far the
 // values spread inside Mockingbird's Range; BASE sets the lowest value (both
-// with CV). "Limit to pitch range" (menu, on by default) keeps them to 0-3
+// with CV). "Limit to pitch range" (menu, on by default) keeps them to 0-6
 // octaves from C1-C5, in semitones. SCALE and ROOT (with
 // CV) set Mockingbird's output quantizer settings while Cuckoo is attached;
 // they stay once it goes. Attaching fills a sequence of fewer than 16 steps
@@ -83,7 +83,7 @@ struct Cuckoo : Module {
 	std::atomic<uint32_t> chordShown{0};
 	// Cuckoo to Mockingbird: RANGE and BASE plus CV / 10 (0-10 V the whole
 	// travel), 0..1, written before each request
-	std::atomic<float> rangePos{1.f / 3.f}, basePos{0.5f};
+	std::atomic<float> rangePos{1.f / 6.f}, basePos{0.5f};
 
 	dsp::BooleanTrigger button;
 	dsp::SchmittTrigger trigger;
@@ -168,8 +168,9 @@ struct Cuckoo : Module {
 		}
 		std::string getDisplayValueString() override {
 			if (pitch()) {
+				// RANGE reads what the knobs reach, so less where C8 stops it
 				int bottom, top;
-				semitones(getValue(), getValue(), bottom, top);
+				semitones(cuckoo()->params[RANGE_PARAM].getValue(), cuckoo()->params[BASE_PARAM].getValue(), bottom, top);
 				if (paramId == RANGE_PARAM)
 					return string::f("%d semitone%s", top - bottom, top - bottom == 1 ? "" : "s");
 				int octave = (bottom + 120) / 12 - 6;
@@ -197,7 +198,7 @@ struct Cuckoo : Module {
 					char* numberEnd = nullptr;
 					double v = std::strtod(s.c_str(), &numberEnd);
 					if (numberEnd != s.c_str())
-						setValue(clamp((float) (v / (top - b1)), 0.f, 1.f));
+						setValue(clamp((float) (v / shapes::kCuckooPitchSpan), 0.f, 1.f));
 				}
 				else if (parseNote(s, wanted) && b1 > b0)
 					setValue(clamp((float) (wanted - b0) / (b1 - b0), 0.f, 1.f));
@@ -241,7 +242,7 @@ struct Cuckoo : Module {
 	Cuckoo() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		configButton(RANDOM_PARAM, "Random sequence");
-		configParam<WindowQuantity>(RANGE_PARAM, 0.f, 1.f, 1.f / 3.f, "Range");
+		configParam<WindowQuantity>(RANGE_PARAM, 0.f, 1.f, 1.f / 6.f, "Range");
 		configParam<WindowQuantity>(BASE_PARAM, 0.f, 1.f, 0.5f, "Base");
 		std::vector<std::string> scales;
 		for (const shapes::QuantizeScale& sc : shapes::kScales)
