@@ -1,8 +1,10 @@
 # Descartes
 
-**Descartes** is a drum sequencer for [VCV Rack](https://vcvrack.com) and the [4ms MetaModule](https://4mscompany.com/metamodule), based on Mutable Instruments Grids. Like Grids, it plays kick, snare and hat patterns from a two-dimensional map of rhythms. It adds four percussion parts that play around the kick, snare and hat, and drum fills made from the pattern that’s playing. An expander, [Comte](#comte), displays the pattern and freezes or mutes individual parts.
+**Descartes** is a drum sequencer for [VCV Rack](https://vcvrack.com) and the [4ms MetaModule](https://4mscompany.com/metamodule), based on Mutable Instruments Grids. Like Grids, it plays kick, snare and hat patterns from a two-dimensional map of rhythms. It adds triggers for four percussion parts that play around the kick, snare and hat, and drum fills made from the pattern that’s playing. An expander, [Comte](#comte), displays the pattern and freezes or mutes individual parts.
 
 For an explanation of where the rhythms come from, see [**How Descartes makes its patterns**](Descartes-patterns.md).
+
+Descartes should work well as a source of rhythms for drum and percussion modules, but it’s available whenever you need eight interlocking, fluid trigger streams in a patch. 
 
 <img src="screenshots/Descartes.png" alt="Descartes module" height="500">
 

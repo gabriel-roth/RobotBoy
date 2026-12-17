@@ -3,10 +3,10 @@
 **Robot Boy** is a plugin for [VCV Rack](https://vcvrack.com) and the [4ms MetaModule](https://4mscompany.com/metamodule). It contains:
 
 * [Mutable Instruments Beads](#beads), split into three modules plus a visualizer.
-* Three [complex modulators](#modulators).
-* A [drum sequencer](#descartes) based on Mutable Instruments Grids, with added percussion and fills.
+* A [drum sequencer](#descartes) based on Mutable Instruments Grids, with added percussion and fills and a visualizer.
 * A [step recorder](#mockingbird) that turns stepped CV into an editable sequence.
 * A [stereo looper](#loopers) with four independent playheads, and its smaller sibling.
+* Three [complex modulators](#modulators).
 * Three characterful [filter emulations](#filters).
 * And a [tuner](#tune).
 
@@ -23,6 +23,30 @@ These modules split the Mutable Instruments Beads [source code](https://github.c
 - **[Ondes](Ondes.md):** Beads’s secret wavetable oscillator. 
 - **[Lucarne](Lucarne.md):** A visualizer for Particules and Retours.
 
+<a id="descartes"></a>
+## Descartes & Comte
+
+<img src="screenshots/Descartes.png" alt="Descartes module" height="300"> <img src="screenshots/Comte.png" alt="Comte module" height="300">
+
+- **[Descartes](Descartes.md):** A drum sequencer based on Mutable Instruments Grids, with four added percussion parts and drum fills.
+- **[Comte](Descartes.md#comte):** An expander for Descartes that displays the pattern and freezes or mutes individual parts.
+
+<a id="mockingbird"></a>
+## Mockingbird, Cuckoo, and Chick
+
+<img src="screenshots/Mockingbird.png" alt="Mockingbird module" height="300"> <img src="screenshots/Cuckoo.png" alt="Cuckoo module" height="300"> <img src="screenshots/MockingbirdChick.png" alt="Chick module" height="300">
+
+- **[Mockingbird](Mockingbird.md):** A step recorder: records stepped CV and plays it back as an editable step sequencer.
+- **[Cuckoo](Mockingbird.md#cuckoo):** An expander for Mockingbird that generates random sequences and sets the quantizer.
+- **[Chick](Mockingbird.md#chick):** An expander for Mockingbird with eight more edit cursors.
+
+<a id="loopers"></a>
+## Loooop + Löp
+
+<img src="screenshots/Loooop.png" alt="Loooop module" height="300"> <img src="screenshots/Lop.png" alt="Löp module" height="300">
+
+Capture a loop and play it back with four independent playheads, each with its own speed, position, length, and jitter. Löp is the single-playhead version. [**[Manual]**](Loooop.md)
+
 <a id="modulators"></a>
 ## Complex modulators
 
@@ -33,30 +57,6 @@ Three tempo-synced modulation sources.
 - **[Skylark](Skylark.md):** Structured gestures — a bouncing ball, a ratchet, a heartbeat, a chirp — looped and tweaked.
 - **[Weaver](Weaver.md):** Three simple operators combined into one shape.
 - **[Lyrebird](Lyrebird.md):** A gesture and CV recorder.
-
-<a id="descartes"></a>
-## Descartes & Comte
-
-<img src="screenshots/Descartes.png" alt="Descartes module" height="300"> <img src="screenshots/Comte.png" alt="Comte module" height="300">
-
-- **[Descartes](Descartes.md):** A drum sequencer based on Mutable Instruments Grids, with four added percussion parts and drum fills.
-- **[Comte](Descartes.md#comte):** An expander for Descartes that displays the pattern and freezes or mutes individual parts.
-
-<a id="mockingbird"></a>
-## Mockingbird & Chick
-
-<img src="screenshots/Mockingbird.png" alt="Mockingbird module" height="300"> <img src="screenshots/MockingbirdChick.png" alt="Chick module" height="300">
-
-- **[Mockingbird](Mockingbird.md):** A step recorder: records stepped CV and plays it back as an editable step sequencer.
-- **[Chick](Mockingbird.md#chick):** An expander for Mockingbird with eight more edit cursors.
-- **[Cuckoo](Mockingbird.md#cuckoo):** An expander for Mockingbird that generates random sequences and sets the quantizer.
-
-<a id="loopers"></a>
-## Loooop + Löp
-
-<img src="screenshots/Loooop.png" alt="Loooop module" height="300"> <img src="screenshots/Lop.png" alt="Löp module" height="300">
-
-Capture a loop and play it back with four independent playheads, each with its own speed, position, length, and jitter. Löp is the single-playhead version. [**[Manual]**](Loooop.md)
 
 <a id="filters"></a>
 ## Filters
