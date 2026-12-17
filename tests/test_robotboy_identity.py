@@ -32,6 +32,20 @@ class RobotBoyIdentityTest(unittest.TestCase):
             [module["slug"] for module in mm["MetaModuleIncludedModules"]],
         )
 
+    def test_metamodule_grouped_names_are_capitalized(self):
+        # The firmware drops the group's words from each member's name, so
+        # "Kick density" in group "Kick" shows as "density" unless "names"
+        # gives it a menu name.
+        mm = json.loads((ROOT / "metamodule/plugin-mm.json").read_text())
+        for module in mm["MetaModuleIncludedModules"]:
+            names = module.get("names", {})
+            for group, members in module.get("groups", {}).items():
+                for member in members:
+                    words = [w for w in member.split() if w not in group.split()]
+                    shown = names.get(member) or " ".join(words) or member
+                    with self.subTest(module=module["slug"], member=member):
+                        self.assertFalse(shown[0].islower(), shown)
+
     def test_build_and_registration_identity(self):
         brand = (ROOT / "metamodule/loooop/brand.hh").read_text()
         cmake = (ROOT / "metamodule/CMakeLists.txt").read_text()
