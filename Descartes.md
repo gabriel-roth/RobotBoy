@@ -4,7 +4,7 @@
 
 For an explanation of where the rhythms come from, see [**How Descartes makes its patterns**](Descartes-patterns.md).
 
-Descartes should work well as a source of rhythms for drum and percussion modules, but it’s available whenever you need eight interlocking, fluid trigger streams in a patch. 
+Descartes should work well as a source of rhythms for drum and percussion modules, but it’s available whenever you need seven interlocking, fluid trigger streams in a patch. 
 
 <img src="screenshots/Descartes.png" alt="Descartes module" height="500">
 
