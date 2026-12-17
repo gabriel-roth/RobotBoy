@@ -1054,7 +1054,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		if (recording || analysing || cur.seq.empty())
 			return;
 		double lo, hi;
-		shapes::cuckooWindow(cuckoo->rangePos.load(std::memory_order_relaxed), cuckoo->basePos.load(std::memory_order_relaxed),
+		cuckoo->window(cuckoo->rangePos.load(std::memory_order_relaxed), cuckoo->basePos.load(std::memory_order_relaxed),
 			editLo(), editHi(), lo, hi);
 		// Every step gets a new value; LENGTH stays where it is
 		endHolds();

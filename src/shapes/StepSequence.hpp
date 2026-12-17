@@ -71,6 +71,10 @@ bool doubleSteps(StepSequence& s, int length);
 // Cuckoo's window: range and base are its knobs (0..1) inside lo..hi volts.
 // RANGE spans 0 to hi - lo; BASE puts the window's bottom from lo to hi - RANGE.
 void cuckooWindow(double range, double base, double lo, double hi, double& wLo, double& wHi);
+// Cuckoo's window with "Limit to pitch range" on, in whole semitones: RANGE
+// spans 0 to 3 octaves; BASE puts the bottom note from C1 to C5 (-3 to +1 V)
+// and doesn't move with RANGE. Both stay inside lo..hi.
+void cuckooPitchWindow(double range, double base, double lo, double hi, double& wLo, double& wHi);
 // Cuckoo: keeps the first length steps (all when length is 0 or more than
 // there are) with their durations and trigger flags, and gives them random
 // values in wLo..wHi. Continuous: uniform volts; Chromatic: uniform over the

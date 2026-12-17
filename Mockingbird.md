@@ -133,13 +133,15 @@ Chick's context menu has one setting, **Edit knob range**: the span of its EDIT 
 When Cuckoo connects to a sequence of fewer than 16 steps, Mockingbird adds steps to make 16 and sets LENGTH so the playing sequence doesn't change.
 
 - **RANDOM:** the button or a trigger gives every step a new random value. Step timing, step triggers and LENGTH stay as they are. Ignored while Mockingbird is recording.
-- **RANGE:** the span of the random values, from 0 V up to the whole of Mockingbird's **Range** setting (default 25%).
-- **BASE:** the lowest random value, from the bottom of Mockingbird's **Range** up to one RANGE below its top (default 50%).
+- **RANGE:** the span of the random values, from 0 to 3 octaves (default one octave).
+- **BASE:** the lowest random value, from C1 to C5 (-3 V to +1 V, default C3).
 - **CV** (beside RANGE and BASE)**:** added to the knob; 0-10 V covers its whole travel.
 - **SCALE:** sets Mockingbird's quantizer scale. CV is added to the knob; 0-10 V steps through the whole list.
 - **ROOT:** sets Mockingbird's quantizer root. CV is added to the knob at 1 V/octave (1/12 V per semitone).
 
 The random values follow Mockingbird's **Edit mode**: any voltage in Continuous, semitones in Chromatic, and values already in the sequence in Matching.
+
+Cuckoo's context menu has one setting, **Limit to pitch range** (on by default), which keeps RANGE and BASE to values that suit 1 V/octave pitch, in semitone steps. Turned off, RANGE goes up to the whole of Mockingbird's **Range** setting, and BASE runs from the bottom of it up to one RANGE below its top.
 
 While Cuckoo is connected, Mockingbird's **Quantize output** and **Quantizer root** menu items are disabled. When Cuckoo is disconnected, Mockingbird keeps the quantizer settings set by Cuckoo.
 

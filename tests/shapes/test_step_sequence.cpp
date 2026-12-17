@@ -322,6 +322,34 @@ static void cuckooWindows() {
 	assert(near(a, 0) && near(b, 5));
 }
 
+// With the pitch limits: 0-3 octaves from C1-C5, in semitones
+static void cuckooPitchWindows() {
+	double a, b;
+	cuckooPitchWindow(0.0, 0.0, -5, 5, a, b);
+	assert(near(a, -3) && near(b, -3));
+	cuckooPitchWindow(1.0, 1.0, -5, 5, a, b);
+	assert(near(a, 1) && near(b, 4));
+	// The defaults: one octave from C3
+	cuckooPitchWindow(1.0 / 3.0, 0.5, -5, 5, a, b);
+	assert(near(a, -1) && near(b, 0));
+	// BASE stays put as RANGE turns
+	cuckooPitchWindow(1.0, 0.5, -10, 10, a, b);
+	assert(near(a, -1) && near(b, 2));
+	// Whole semitones anywhere on the travel
+	for (int i = 0; i <= 100; i++) {
+		cuckooPitchWindow(i / 100.0, 1.0 - i / 100.0, -5, 5, a, b);
+		assert(near(a * 12, std::round(a * 12)) && near(b * 12, std::round(b * 12)));
+	}
+	// Mockingbird's 0-5 V Range: BASE runs from C4
+	cuckooPitchWindow(0.0, 0.0, 0, 5, a, b);
+	assert(near(a, 0) && near(b, 0));
+	cuckooPitchWindow(1.0, 1.0, 0, 5, a, b);
+	assert(near(a, 1) && near(b, 4));
+	// Out-of-travel knobs clamp
+	cuckooPitchWindow(2.0, -1.0, -5, 5, a, b);
+	assert(near(a, -3) && near(b, 0));
+}
+
 static StepSequence rhythmic(int n) {
 	StepSequence s;
 	s.count = n;
@@ -432,6 +460,7 @@ static void cuckooMatching() {
 
 int main() {
 	cuckooWindows();
+	cuckooPitchWindows();
 	cuckooKeepsRhythmAndLength();
 	cuckooContinuousSpreads();
 	cuckooChromatic();

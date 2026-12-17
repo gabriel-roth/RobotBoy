@@ -1,13 +1,15 @@
 #pragma once
 #include "plugin.hpp"
 #include "shapes/ScaleQuantizer.hpp"
+#include "shapes/StepSequence.hpp"
 
 #include <atomic>
 
 // Cuckoo: on either side of Mockingbird, or right of its last Chick, a button and trigger that give Mockingbird a
 // new random value on every step, LENGTH left alone. RANGE sets how far the
 // values spread inside Mockingbird's Range; BASE sets the lowest value (both
-// with CV). SCALE and ROOT (with
+// with CV). "Limit to pitch range" (menu, on by default) keeps them to 0-3
+// octaves from C1-C5, in semitones. SCALE and ROOT (with
 // CV) set Mockingbird's output quantizer settings while Cuckoo is attached;
 // they stay once it goes. Attaching fills a sequence of fewer than 16 steps
 // with 0 V steps. Mockingbird does the work (Mockingbird.cpp): it looks for
@@ -60,6 +62,9 @@ struct Cuckoo : Module {
 	// chord instead of picking a new one. Saved as "clearChord".
 	enum ClearChord { CLEAR_BUTTON, CLEAR_TRIGGER, CLEAR_BOTH, CLEAR_NEITHER };
 	std::atomic<int> clearChord{CLEAR_BUTTON};
+	// Menu: RANGE and BASE keep to a useful span of 1 V/octave pitch, for
+	// Mockingbird (shapes::cuckooPitchWindow). Saved as "pitchLimits".
+	std::atomic<bool> pitchLimits{true};
 	// Mockingbird to Cuckoo, each control block while attached: its Range in volts
 	std::atomic<int> heartbeat{0};
 	// Particules to Cuckoo, the same way (Mockingbird wins if both)
@@ -78,7 +83,7 @@ struct Cuckoo : Module {
 	std::atomic<uint32_t> chordShown{0};
 	// Cuckoo to Mockingbird: RANGE and BASE plus CV / 10 (0-10 V the whole
 	// travel), 0..1, written before each request
-	std::atomic<float> rangePos{0.25f}, basePos{0.5f};
+	std::atomic<float> rangePos{1.f / 3.f}, basePos{0.5f};
 
 	dsp::BooleanTrigger button;
 	dsp::SchmittTrigger trigger;
@@ -100,8 +105,17 @@ struct Cuckoo : Module {
 		return staleParticules < 1024 && staleSamples >= 1024;
 	}
 
-	// RANGE and BASE in volts while attached, else as percent of their travel;
-	// typed values follow the same units
+	// The values RANDOM picks from, in volts, with Mockingbird's Range lo..hi
+	void window(double range, double base, double lo, double hi, double& wLo, double& wHi) const {
+		if (pitchLimits.load(std::memory_order_relaxed))
+			shapes::cuckooPitchWindow(range, base, lo, hi, wLo, wHi);
+		else
+			shapes::cuckooWindow(range, base, lo, hi, wLo, wHi);
+	}
+
+	// RANGE and BASE in semitones and as a note with the pitch limits on.
+	// Otherwise in volts (semitones for Particules) while attached, else as
+	// percent of their travel. Typed values follow the same units
 	struct WindowQuantity : ParamQuantity {
 		Cuckoo* cuckoo() {
 			return static_cast<Cuckoo*>(module);
@@ -117,7 +131,50 @@ struct Cuckoo : Module {
 			range = c->params[RANGE_PARAM].getValue() * (hi - lo);
 			return true;
 		}
+		bool pitch() {
+			Cuckoo* c = cuckoo();
+			return c && c->pitchLimits.load(std::memory_order_relaxed) && !c->particules();
+		}
+		// With the pitch limits, the window's bottom and top in semitones from C4
+		void semitones(double range, double base, int& bottom, int& top) {
+			double wLo, wHi;
+			cuckoo()->window(range, base, cuckoo()->hostLo.load(std::memory_order_relaxed),
+				cuckoo()->hostHi.load(std::memory_order_relaxed), wLo, wHi);
+			bottom = (int) std::lround(wLo * 12.0);
+			top = (int) std::lround(wHi * 12.0);
+		}
+		// "C#3" or "Db3" to semitones from C4
+		static bool parseNote(const std::string& s, int& semitone) {
+			static const int kLetters[7] = {9, 11, 0, 2, 4, 5, 7};   // A to G
+			size_t i = s.find_first_not_of(' ');
+			if (i == std::string::npos)
+				return false;
+			int letter = std::toupper((unsigned char) s[i++]) - 'A';
+			if (letter < 0 || letter > 6)
+				return false;
+			int n = kLetters[letter];
+			if (i < s.size() && (s[i] == '#' || s[i] == 'b'))
+				n += s[i++] == '#' ? 1 : -1;
+			char* end = nullptr;
+			long octave = std::strtol(s.c_str() + i, &end, 10);
+			if (end == s.c_str() + i || octave < -10 || octave > 20)
+				return false;
+			semitone = n + 12 * ((int) octave - 4);
+			return true;
+		}
+		// The knobs reset to one octave from C3, or a quarter of the full range
+		float getDefaultValue() override {
+			return paramId == RANGE_PARAM && !pitch() ? 0.25f : ParamQuantity::getDefaultValue();
+		}
 		std::string getDisplayValueString() override {
+			if (pitch()) {
+				int bottom, top;
+				semitones(getValue(), getValue(), bottom, top);
+				if (paramId == RANGE_PARAM)
+					return string::f("%d semitone%s", top - bottom, top - bottom == 1 ? "" : "s");
+				int octave = (bottom + 120) / 12 - 6;
+				return std::string(shapes::kRootNames[(bottom + 120) % 12]) + std::to_string(octave);
+			}
 			double lo, hi, range;
 			if (!volts(lo, hi, range))
 				return string::f("%.0f%%", getValue() * 100.f);
@@ -131,6 +188,21 @@ struct Cuckoo : Module {
 			return string::f("%+.2f V", lo + getValue() * (hi - lo - range));
 		}
 		void setDisplayValueString(std::string s) override {
+			if (pitch()) {
+				// RANGE in semitones, BASE as a note, on the knob's travel
+				int b0, b1, top, wanted;
+				semitones(0.0, 0.0, b0, top);
+				semitones(1.0, 1.0, b1, top);
+				if (paramId == RANGE_PARAM) {
+					char* numberEnd = nullptr;
+					double v = std::strtod(s.c_str(), &numberEnd);
+					if (numberEnd != s.c_str())
+						setValue(clamp((float) (v / (top - b1)), 0.f, 1.f));
+				}
+				else if (parseNote(s, wanted) && b1 > b0)
+					setValue(clamp((float) (wanted - b0) / (b1 - b0), 0.f, 1.f));
+				return;
+			}
 			double lo, hi, range;
 			char* end = nullptr;
 			double v = std::strtod(s.c_str(), &end);
@@ -169,7 +241,7 @@ struct Cuckoo : Module {
 	Cuckoo() {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		configButton(RANDOM_PARAM, "Random sequence");
-		configParam<WindowQuantity>(RANGE_PARAM, 0.f, 1.f, 0.25f, "Range");
+		configParam<WindowQuantity>(RANGE_PARAM, 0.f, 1.f, 1.f / 3.f, "Range");
 		configParam<WindowQuantity>(BASE_PARAM, 0.f, 1.f, 0.5f, "Base");
 		std::vector<std::string> scales;
 		for (const shapes::QuantizeScale& sc : shapes::kScales)
@@ -204,15 +276,18 @@ struct Cuckoo : Module {
 		root.store(((r % 12) + 12) % 12, std::memory_order_relaxed);
 	}
 
-	// The setting stays through Initialize, like the other modules' menus
+	// The settings stay through Initialize, like the other modules' menus
 	json_t* dataToJson() override {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "clearChord", json_integer(clearChord.load()));
+		json_object_set_new(rootJ, "pitchLimits", json_boolean(pitchLimits.load()));
 		return rootJ;
 	}
 	void dataFromJson(json_t* rootJ) override {
 		json_t* j = json_object_get(rootJ, "clearChord");
 		clearChord = j ? clamp((int) json_integer_value(j), 0, 3) : (int) CLEAR_BUTTON;
+		j = json_object_get(rootJ, "pitchLimits");
+		pitchLimits = !j || json_is_true(j);
 	}
 
 	// A host taking this Cuckoo on: SCALE and ROOT turn to the host's own

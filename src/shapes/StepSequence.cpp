@@ -205,6 +205,16 @@ void cuckooWindow(double range, double base, double lo, double hi, double& wLo, 
 	wHi = wLo + r;
 }
 
+void cuckooPitchWindow(double range, double base, double lo, double hi, double& wLo, double& wHi) {
+	// In semitones from 0 V
+	double floor = std::ceil(lo * 12.0 - 1e-6), top = std::floor(hi * 12.0 + 1e-6);
+	double b0 = std::max(-36.0, floor), b1 = std::max(b0, std::min(12.0, top));
+	double bottom = std::round(b0 + std::clamp(base, 0.0, 1.0) * (b1 - b0));
+	double r = std::round(std::clamp(range, 0.0, 1.0) * 36.0);
+	wLo = bottom / 12.0;
+	wHi = std::max(bottom, std::min(bottom + r, top)) / 12.0;
+}
+
 namespace {
 
 // splitmix64: small, seedable and the same on every platform

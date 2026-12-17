@@ -166,12 +166,21 @@ struct CuckooWidget : ModuleWidget {
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 107.511)), module, C::ROOT_INPUT));
 	}
 
-	// Only beside a Particules, the one place it means anything
+	// Each setting only where it means anything: the chord one beside a
+	// Particules, the pitch limits everywhere else
 	void appendContextMenu(Menu* menu) override {
 		Cuckoo* module = getModule<Cuckoo>();
-		if (!module || !module->particules())
+		if (!module)
 			return;
 		menu->addChild(new MenuSeparator);
+		if (!module->particules()) {
+			menu->addChild(createBoolMenuItem("Limit to pitch range", "",
+				[=]() { return module->pitchLimits.load(); },
+				[=](bool b) {
+					withMenuUndo(module, "set pitch limits", [=]() { module->pitchLimits = b; });
+				}));
+			return;
+		}
 		menu->addChild(createIndexSubmenuItem("Second Random clears chord", {"Button", "Trigger", "Both", "Neither"},
 			[=]() { return module->clearChord.load(); },
 			[=](int i) {
