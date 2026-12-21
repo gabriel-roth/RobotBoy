@@ -2,7 +2,9 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
-## Unreleased
+## [2.7.1] — 2026-12-21
+
+MetaModule only.
 
 - Fixed an issue where MetaModule could crash when Mockingbird, Lyrebird or Weaver was removed while reading its files.
 
