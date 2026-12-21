@@ -15,7 +15,7 @@
 #include <osdialog.h>
 #ifdef METAMODULE
 #include "filesystem/async_filebrowser.hh"
-#include "threads/async_thread.hh"
+#include "shared/ModuleThread.hpp"
 #endif
 
 #include <atomic>
@@ -383,7 +383,7 @@ struct Weaver : Module {
 	std::atomic<int> dialogState{0};
 	std::string dialogPath;
 	// Runs the file service whether or not the module is on screen
-	MetaModule::AsyncThread fileThread{this, [this]() { serviceFiles(); }};
+	ModuleThread fileThread{this, [this]() { serviceFiles(); }};
 #endif
 
 	static int param(int op, int first) {

@@ -22,7 +22,7 @@
 #include <osdialog.h>
 #ifdef METAMODULE
 #include "filesystem/async_filebrowser.hh"
-#include "threads/async_thread.hh"
+#include "shared/ModuleThread.hpp"
 #else
 #include <chrono>
 #include <thread>
@@ -318,7 +318,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// MetaModule has no std::thread: an AsyncThread does the analysis and the
 	// file work (the widget's step() does the files on VCV). It runs in an
 	// interrupt, so it never waits on another thread.
-	MetaModule::AsyncThread worker{this, [this]() {
+	ModuleThread worker{this, [this]() {
 		workOnce();
 		serviceSequences();
 	}};

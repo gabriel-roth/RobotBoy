@@ -2,6 +2,10 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
+## Unreleased
+
+- Fixed an issue where MetaModule could crash when Mockingbird, Lyrebird or Weaver was removed while reading its files.
+
 ## [2.7.0] — 2026-12-17
 
 On MetaModule, firmware 2.4.2 or later is recommended.
