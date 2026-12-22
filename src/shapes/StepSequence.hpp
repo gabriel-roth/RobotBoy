@@ -68,6 +68,10 @@ void truncateAfter(StepSequence& s, int i);
 // are), played twice; the steps past them go. False, and s untouched, when
 // that would pass kMaxSteps or there are no steps.
 bool doubleSteps(StepSequence& s, int length);
+// EDIT's window (the Edit range setting): width volts centred between the
+// lowest and highest step, or exactly lowest to highest when they're further
+// apart, kept inside lo..hi (shifted, then cut). Width 0, or no steps: lo..hi.
+void editWindow(const StepSequence& s, double width, double lo, double hi, double& wLo, double& wHi);
 // Cuckoo's window: range and base are its knobs (0..1) inside lo..hi volts.
 // RANGE spans 0 to hi - lo; BASE puts the window's bottom from lo to hi - RANGE.
 void cuckooWindow(double range, double base, double lo, double hi, double& wLo, double& wHi);

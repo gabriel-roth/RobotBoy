@@ -177,6 +177,7 @@ While Cuckoo is connected, Mockingbird's **Quantize output** and **Quantizer roo
 
 - **Edit mode:** **Continuous** (any value), **Chromatic** (semitones, default) or **Matching** (only values already in the sequence).
 - **Range:** the span of the EDIT knob, and of the Edit knobs of any Chick set to **Follow Mockingbird**, in Continuous and Chromatic: ±5 V, ±10 V (default), 0-5 V or 0-10 V.
+- **Edit range:** narrows that span to a window centred between the sequence's lowest and highest steps: 1 V to 5 V (default 2 V), or **None** for the whole Range. When the steps span more than the window, it runs from the lowest to the highest. It stays inside Range, and doesn't move while a knob is being turned.
 - **Lock steps once triggered:** OUT holds each step at the value it had when the step began, even while an EDIT knob or CV changes it (default off). The change takes effect the next time the step plays.
 
 **OUT**

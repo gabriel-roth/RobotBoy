@@ -197,6 +197,25 @@ void truncateAfter(StepSequence& s, int i) {
 	s.count = i + 1;
 }
 
+void editWindow(const StepSequence& s, double width, double lo, double hi, double& wLo, double& wHi) {
+	wLo = lo;
+	wHi = hi;
+	if (width <= 0.0 || s.count <= 0 || hi <= lo)
+		return;
+	double sLo = s.values[0], sHi = s.values[0];
+	for (int i = 1; i < s.count; i++) {
+		sLo = std::min(sLo, (double) s.values[i]);
+		sHi = std::max(sHi, (double) s.values[i]);
+	}
+	double w = std::max(width, sHi - sLo);
+	if (w >= hi - lo)
+		return;
+	double a = 0.5 * (sLo + sHi) - 0.5 * w;
+	a = std::clamp(a, lo, hi - w);
+	wLo = a;
+	wHi = a + w;
+}
+
 void cuckooWindow(double range, double base, double lo, double hi, double& wLo, double& wHi) {
 	double span = std::max(hi - lo, 0.0);
 	double r = std::clamp(range, 0.0, 1.0) * span;

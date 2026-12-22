@@ -102,7 +102,7 @@ struct EditCursor {
 	int armedStep = -1;
 	float armedValue = 0.f;
 	shapes::EditMode armedMode = shapes::EditMode::Chromatic;
-	shapes::Range armedRange = shapes::Range::Bipolar10;
+	double armedLo = -10.0, armedHi = 10.0;  // EDIT's travel
 	double lastPos = 0.5;  // where the knob last wrote
 	bool holding = false;  // has written since the last hold ended
 	shapes::EditMode holdMode = shapes::EditMode::Chromatic;
@@ -208,6 +208,14 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// EDIT's travel in Continuous and Chromatic (Matching spans the set), for
 	// Mockingbird's EDIT and every Chick's. +-10 V by default, as before the setting returned.
 	shapes::Range editRange = shapes::Range::Bipolar10;
+	// Edit range: EDIT's travel (and Chick EDIT knobs that follow Mockingbird)
+	// is a window this many volts wide around the steps, inside Range; 0 none.
+	// New modules 2 V; patches from before it, none.
+	double editWidth = 2.0;
+	// The window, recentred at control rate while no cursor is holding, and as
+	// the UI thread reads it
+	double winLo = -10.0, winHi = 10.0;
+	std::atomic<float> uiWinLo{-10.f}, uiWinHi{10.f};
 
 	// Audio thread: the sequence, its sources, and the menu Undo slot
 	Take cur, undoSlot, swapTemp;
@@ -645,6 +653,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		dirIndex = 0;
 		rescaleDisplay = true;
 		editRange = shapes::Range::Bipolar10;
+		editWidth = 2.0;
 	}
 
 	float cv(int input) {
@@ -665,6 +674,19 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	}
 	double editHi() {
 		return shapes::centreVolts(editRange) + shapes::halfSpan(editRange);
+	}
+
+	// Audio thread: the Edit range window around the steps, frozen while any
+	// cursor holds so the knob's travel doesn't move under a turn
+	void updateWindow() {
+		if (mainCursor.holding)
+			return;
+		for (const EditCursor& c : chickCursors)
+			if (c.holding)
+				return;
+		shapes::editWindow(cur.seq, editWidth, editLo(), editHi(), winLo, winHi);
+		uiWinLo.store((float) winLo, std::memory_order_relaxed);
+		uiWinHi.store((float) winHi, std::memory_order_relaxed);
 	}
 
 	// UI thread: the sequence as last published, for Matching's set
@@ -1355,10 +1377,10 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// A value typed into a cursor's EDIT: the step takes it as the knob would
 	// (in the Range setting, on a semitone in Chromatic, the nearest set value in
 	// Matching). The knob was moved there too, so it picks up from here.
-	// A cursor's EDIT travel: the Range setting, or a Chick's own Edit knob range
+	// A cursor's EDIT travel: the Edit range window, or a Chick's own Edit knob range
 	void cursorRange(const EditCursor& c, double& lo, double& hi) {
-		lo = editLo();
-		hi = editHi();
+		lo = winLo;
+		hi = winHi;
 		if (&c < chickCursors || &c >= chickCursors + chick::kCursors)
 			return;
 		if (MockingbirdChick* ch = chicks[(&c - chickCursors) / chick::kChannels]) {
@@ -1388,14 +1410,14 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	bool turnCursor(EditCursor& c, int step, shapes::EditMode mode, double dt) {
 		shapes::StepSequence& s = cur.seq;
 		float value = s.values[step];
-		double lo = editLo(), hi = editHi();
-		shapes::Range range = editRange;
-		if (step != c.armedStep || mode != c.armedMode || range != c.armedRange || value != c.armedValue) {
+		double lo = winLo, hi = winHi;
+		if (step != c.armedStep || mode != c.armedMode || lo != c.armedLo || hi != c.armedHi || value != c.armedValue) {
 			endHold(c, c.armedStep, c.pos);
 			c.pickup.disarm();
 			c.armedStep = step;
 			c.armedMode = mode;
-			c.armedRange = range;
+			c.armedLo = lo;
+			c.armedHi = hi;
 			c.armedValue = value;
 		}
 		if (!c.pickup.caught) {
@@ -1622,6 +1644,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		shapes::StepSequence& s = cur.seq;
 		double editKnobPos = editPosition();
 		mainCursor.pos = editKnobPos;
+		updateWindow();
 		// Patching or unpatching EDIT CV jumps the position: not an edit
 		bool cvConnected = inputs[EDIT_INPUT].isConnected();
 		bool cvChanged = cvConnected != mainCursor.cvConnected;
@@ -1843,6 +1866,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		json_object_set_new(rootJ, "detectLoops", json_boolean(detectLoops));
 		json_object_set_new(rootJ, "rescaleDisplay", json_boolean(rescaleDisplay));
 		json_object_set_new(rootJ, "editRange", json_integer((int) editRange));
+		json_object_set_new(rootJ, "editWidth", json_real(editWidth));
 		json_object_set_new(rootJ, "stopAtLoop", json_boolean(stopAtLoop));
 		json_object_set_new(rootJ, "shiftWithinLength", json_boolean(shiftWithinLength));
 		json_object_set_new(rootJ, "quantizeScale", json_integer(quantizeScale));
@@ -1951,6 +1975,9 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		json_t* rescaleJ = json_object_get(rootJ, "rescaleDisplay");
 		rescaleDisplay = !rescaleJ || json_is_true(rescaleJ);
 		editRange = (shapes::Range) intOf(rootJ, "editRange", 0, (int) shapes::Range::kNumRanges - 1, (int) shapes::Range::Bipolar10);
+		// Patches from before Edit range: none
+		json_t* widthJ = json_object_get(rootJ, "editWidth");
+		editWidth = widthJ && json_is_number(widthJ) ? std::clamp((double) json_number_value(widthJ), 0.0, 20.0) : 0.0;
 		json_t* stopJ = json_object_get(rootJ, "stopAtLoop");
 		stopAtLoop = stopJ && json_is_true(stopJ);
 		json_t* shiftJ = json_object_get(rootJ, "shiftWithinLength");
@@ -2843,6 +2870,18 @@ struct MockingbirdWidget : ModuleWidget {
 			[=](int i) {
 				withMenuUndo(module, "set range", [=]() { module->editRange = kEditRanges[i]; });
 			}));
+		// A window around the steps, inside Range
+		static const double kEditWidths[] = {1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 0.0};
+		menu->addChild(createIndexSubmenuItem("Edit range", {"1 V", "1.5 V", "2 V", "2.5 V", "3 V", "4 V", "5 V", "None"},
+			[=]() {
+				for (int i = 0; i < (int) LENGTHOF(kEditWidths); i++)
+					if (module->editWidth == kEditWidths[i])
+						return i;
+				return (int) LENGTHOF(kEditWidths) - 1;
+			},
+			[=](int i) {
+				withMenuUndo(module, "set edit range", [=]() { module->editWidth = kEditWidths[i]; });
+			}));
 		menu->addChild(createBoolMenuItem("Lock steps once triggered", "",
 			[=]() { return module->lockSteps; },
 			[=](bool b) {
@@ -2899,8 +2938,8 @@ struct MockingbirdWidget : ModuleWidget {
 
 // A Chick's Edit travel: its own range, else Mockingbird's
 static void chickRange(Mockingbird* m, double span, double& lo, double& hi) {
-	lo = span > 0.0 ? -span : m->editLo();
-	hi = span > 0.0 ? span : m->editHi();
+	lo = span > 0.0 ? -span : m->uiWinLo.load(std::memory_order_relaxed);
+	hi = span > 0.0 ? span : m->uiWinHi.load(std::memory_order_relaxed);
 }
 
 bool mockingbirdEditText(Module* host, double knob, double span, std::string& out) {

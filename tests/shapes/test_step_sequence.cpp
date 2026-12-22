@@ -461,6 +461,37 @@ static void cuckooMatching() {
 		assert(u.values[i] >= 1.f && u.values[i] <= 2.f);
 }
 
+static void editWindowFollowsSteps() {
+	StepSequence s;
+	double lo, hi;
+	// No steps or no width: the whole range
+	editWindow(s, 2.0, -10.0, 10.0, lo, hi);
+	assert(near(lo, -10) && near(hi, 10));
+	s.count = 3;
+	s.values[0] = 1.f;
+	s.values[1] = 2.f;
+	s.values[2] = 1.5f;
+	editWindow(s, 0.0, -10.0, 10.0, lo, hi);
+	assert(near(lo, -10) && near(hi, 10));
+	// Centred on the steps' span
+	editWindow(s, 2.0, -10.0, 10.0, lo, hi);
+	assert(near(lo, 0.5) && near(hi, 2.5));
+	// Steps wider than the width: lowest to highest
+	editWindow(s, 0.5, -10.0, 10.0, lo, hi);
+	assert(near(lo, 1.0) && near(hi, 2.0));
+	// Shifted inside the range
+	editWindow(s, 4.0, 0.0, 10.0, lo, hi);
+	assert(near(lo, 0.0) && near(hi, 4.0));
+	s.values[0] = 9.f;
+	s.values[1] = 9.5f;
+	s.values[2] = 9.f;
+	editWindow(s, 3.0, -10.0, 10.0, lo, hi);
+	assert(near(lo, 7.0) && near(hi, 10.0));
+	// Wider than the range: the range
+	editWindow(s, 5.0, 0.0, 4.0, lo, hi);
+	assert(near(lo, 0.0) && near(hi, 4.0));
+}
+
 int main() {
 	cuckooWindows();
 	cuckooPitchWindows();
@@ -485,6 +516,7 @@ int main() {
 	rotateWithinSpan();
 	truncate();
 	noteNames();
+	editWindowFollowsSteps();
 	printf("test_step_sequence: ok\n");
 	return 0;
 }
