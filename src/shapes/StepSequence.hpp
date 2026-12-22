@@ -96,6 +96,7 @@ int noteName(float v, char* out, size_t n);
 // Pickup: a knob takes over a step only once it passes through the step's
 // place on its travel, so a step never jumps to wherever the knob happens to be
 struct Pickup {
+	static constexpr double kPickupTolerance = 0.005;
 	int side = 0;  // which side of the target the knob was first seen on, 0 not yet
 	bool caught = false;
 

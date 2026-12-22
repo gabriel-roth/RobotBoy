@@ -235,6 +235,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// mapped knob just after the saved values, hence a window, not one sample.
 	// The SEQUENCE jack is ignored in it too. Chick EDIT knobs don't count as turned in it either.
 	double settleTime = 0.25;
+	// The sequence came from a patch, so a Cuckoo opening with it doesn't pad it
+	std::atomic<bool> patchLoaded{false};
 	bool recFull = false;
 	double recTime = 0.0;  // seconds since recording started
 	// Recording has stopped and its analysis isn't back yet
@@ -992,7 +994,10 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			cuckoo = c;
 			if (c) {
 				cuckooSeen = c->requests.load(std::memory_order_relaxed);
-				padForCuckoo();
+				// Opened with the patch, not attached by hand: the saved
+				// sequence stays as it is
+				if (!(patchLoaded.load() && settleTime > 0.0))
+					padForCuckoo();
 				// It takes on our quantize settings rather than overwriting them
 				c->adopt(quantizeScale, quantizeRoot, false);
 				cuckooAdopting = 2;
@@ -1394,11 +1399,16 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			c.armedValue = value;
 		}
 		if (!c.pickup.caught) {
-			if (!c.pickup.update(c.pos, shapes::knobForValue(s, value, mode, lo, hi)))
+			double target = shapes::knobForValue(s, value, mode, lo, hi);
+			if (!c.pickup.update(c.pos, target))
 				return false;
 			// Caught: the knob owns the step from here
 			c.lastPos = c.pos;
 			c.holdMode = mode;
+			// Close to the value without a turn (a patch opening, SELECT): the
+			// step changes only once the knob moves
+			if (std::fabs(c.pos - target) <= shapes::Pickup::kPickupTolerance)
+				return false;
 			float v = shapes::valueForKnob(s, c.pos, mode, lo, hi);
 			if (v == value)
 				return false;
@@ -1994,6 +2004,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		// Loads aren't history steps of ours (Rack makes its own where they are)
 		committed = t.seq;
 		committedSources = std::make_shared<Sources>(t.src);
+		patchLoaded.store(true);
 		loadPlaysAll.store(json_is_true(json_object_get(rootJ, "playsAll")));
 		post(nullptr, &t, true);
 		rereference.store(true);

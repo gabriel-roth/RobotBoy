@@ -9,7 +9,6 @@ namespace shapes {
 namespace {
 
 constexpr float kSetGap = 0.005f;
-constexpr double kPickupTolerance = 0.005;
 
 float clampV(double v) {
 	return (float) std::clamp(v, -10.0, 10.0);
