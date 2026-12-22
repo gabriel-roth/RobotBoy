@@ -2860,7 +2860,7 @@ struct MockingbirdWidget : ModuleWidget {
 			}));
 		// EDIT's travel, Chick's EDIT knobs included; in the other birds' order
 		static const shapes::Range kEditRanges[] = {shapes::Range::Bipolar5, shapes::Range::Bipolar10, shapes::Range::Unipolar5, shapes::Range::Unipolar10};
-		menu->addChild(createIndexSubmenuItem("Range", {"+-5 V", "+-10 V", "0-5 V", "0-10 V"},
+		menu->addChild(createIndexSubmenuItem("Output range", {"+-5 V", "+-10 V", "0-5 V", "0-10 V"},
 			[=]() {
 				for (int i = 0; i < 4; i++)
 					if (module->editRange == kEditRanges[i])
@@ -2868,11 +2868,11 @@ struct MockingbirdWidget : ModuleWidget {
 				return 1;
 			},
 			[=](int i) {
-				withMenuUndo(module, "set range", [=]() { module->editRange = kEditRanges[i]; });
+				withMenuUndo(module, "set output range", [=]() { module->editRange = kEditRanges[i]; });
 			}));
 		// A window around the steps, inside Range
 		static const double kEditWidths[] = {1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 0.0};
-		menu->addChild(createIndexSubmenuItem("Edit range", {"1 V", "1.5 V", "2 V", "2.5 V", "3 V", "4 V", "5 V", "None"},
+		menu->addChild(createIndexSubmenuItem("Edit knob range", {"1 V", "1.5 V", "2 V", "2.5 V", "3 V", "4 V", "5 V", "None"},
 			[=]() {
 				for (int i = 0; i < (int) LENGTHOF(kEditWidths); i++)
 					if (module->editWidth == kEditWidths[i])
@@ -2880,7 +2880,7 @@ struct MockingbirdWidget : ModuleWidget {
 				return (int) LENGTHOF(kEditWidths) - 1;
 			},
 			[=](int i) {
-				withMenuUndo(module, "set edit range", [=]() { module->editWidth = kEditWidths[i]; });
+				withMenuUndo(module, "set edit knob range", [=]() { module->editWidth = kEditWidths[i]; });
 			}));
 		menu->addChild(createBoolMenuItem("Lock steps once triggered", "",
 			[=]() { return module->lockSteps; },

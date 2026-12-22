@@ -120,7 +120,7 @@ Only one Chick channel can edit a step. If two or more channels have the same st
 
 Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#settings)), which adds the Chick channel number, or “E” for Mockingbird’s EDIT knob, next to the selected step’s column.
 
-Chick's context menu has one setting, **Edit knob range**: the span of its EDIT knobs in Continuous and Chromatic, **Follow Mockingbird** (Mockingbird's **Range**, the default) or ±0.5 V to ±10 V. ±0.5 V covers one octave.
+Chick's context menu has one setting, **Edit knob range**: the span of its EDIT knobs in Continuous and Chromatic, **Follow Mockingbird** (Mockingbird's **Edit knob range**, the default) or ±0.5 V to ±10 V. ±0.5 V covers one octave.
 
 ---
 <a id="cuckoo"> </a>
@@ -141,7 +141,7 @@ When Cuckoo connects to a sequence of fewer than 16 steps, Mockingbird adds step
 
 The random values follow Mockingbird's **Edit mode**: any voltage in Continuous, semitones in Chromatic, and values already in the sequence in Matching.
 
-Cuckoo's context menu has one setting, **Limit to pitch range** (on by default), which keeps RANGE and BASE to values that suit 1 V/octave pitch, in semitone steps. Turned off, RANGE goes up to the whole of Mockingbird's **Range** setting, and BASE runs from the bottom of it up to one RANGE below its top.
+Cuckoo's context menu has one setting, **Limit to pitch range** (on by default), which keeps RANGE and BASE to values that suit 1 V/octave pitch, in semitone steps. Turned off, RANGE goes up to the whole of Mockingbird's **Output range** setting, and BASE runs from the bottom of it up to one RANGE below its top.
 
 While Cuckoo is connected, Mockingbird's **Quantize output** and **Quantizer root** menu items are disabled. When Cuckoo is disconnected, Mockingbird keeps the quantizer settings set by Cuckoo.
 
@@ -176,8 +176,8 @@ While Cuckoo is connected, Mockingbird's **Quantize output** and **Quantizer roo
 **EDIT**
 
 - **Edit mode:** **Continuous** (any value), **Chromatic** (semitones, default) or **Matching** (only values already in the sequence).
-- **Range:** the span of the EDIT knob, and of the Edit knobs of any Chick set to **Follow Mockingbird**, in Continuous and Chromatic: ±5 V, ±10 V (default), 0-5 V or 0-10 V.
-- **Edit range:** narrows that span to a window centred between the sequence's lowest and highest steps: 1 V to 5 V (default 2 V), or **None** for the whole Range. When the steps span more than the window, it runs from the lowest to the highest. It stays inside Range, and doesn't move while a knob is being turned.
+- **Output range:** the span of the EDIT knob, and of the Edit knobs of any Chick set to **Follow Mockingbird**, in Continuous and Chromatic: ±5 V, ±10 V (default), 0-5 V or 0-10 V.
+- **Edit knob range:** narrows that span to a window centred between the sequence's lowest and highest steps: 1 V to 5 V (default 2 V), or **None** for the whole Output range. When the steps span more than the window, it runs from the lowest to the highest. It stays inside Output range, and doesn't move while a knob is being turned.
 - **Lock steps once triggered:** OUT holds each step at the value it had when the step began, even while an EDIT knob or CV changes it (default off). The change takes effect the next time the step plays.
 
 **OUT**
@@ -190,5 +190,5 @@ While Cuckoo is connected, Mockingbird's **Quantize output** and **Quantizer roo
 
 **DISPLAY**
 
-- **Rescale display on note changes:** on (default), the display’s scale follows the sequence’s values, changing only when an edit leaves it or the values shrink well inside it. Off, the scale is fixed to the Range setting.
+- **Rescale display on note changes:** on (default), the display’s scale follows the sequence’s values, changing only when an edit leaves it or the values shrink well inside it. Off, the scale is fixed to the Output range setting.
 - **Color-blind mode:** labels the edited columns on the display: E for the step selected on Mockingbird, the channel number for a step selected by a Chick. A Chick number by a column is then underlined, to tell it from the channel number. Applies to every Mockingbird and is saved between patches (default off).
