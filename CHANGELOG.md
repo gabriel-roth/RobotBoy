@@ -2,7 +2,7 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
-## Unreleased
+## [2.7.2] — 2026-12-22
 
 - New option for Mockingbird: limit the EDIT knob and CV to a range around the sequence's notes.
 - Mockingbird's Range option is now called Voltage range, and Chick's Edit knob range is now Edit knob/CV range.
