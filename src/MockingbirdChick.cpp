@@ -151,7 +151,7 @@ struct MockingbirdChickWidget : ModuleWidget {
 		std::vector<std::string> labels = {"Follow Mockingbird"};
 		for (int i = 1; i < chick::kNumEditSpans; i++)
 			labels.push_back(string::f("+-%g V", chick::kEditSpans[i]));
-		menu->addChild(createIndexSubmenuItem("Edit knob range", labels,
+		menu->addChild(createIndexSubmenuItem("Edit knob/CV range", labels,
 			[=]() { return module->editSpanIndex.load(); },
 			[=](int i) { module->editSpanIndex.store(i); }));
 	}

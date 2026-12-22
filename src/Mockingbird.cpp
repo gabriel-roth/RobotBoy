@@ -1377,7 +1377,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// A value typed into a cursor's EDIT: the step takes it as the knob would
 	// (in the Range setting, on a semitone in Chromatic, the nearest set value in
 	// Matching). The knob was moved there too, so it picks up from here.
-	// A cursor's EDIT travel: the Edit knob/CV range window, or a Chick's own Edit knob range
+	// A cursor's EDIT travel: the Edit knob/CV range window, or a Chick's own Edit knob/CV range
 	void cursorRange(const EditCursor& c, double& lo, double& hi) {
 		lo = winLo;
 		hi = winHi;

@@ -111,7 +111,7 @@ Each of Chick's eight rows is one channel:
 - **ON:** turns the channel's edit cursor on or off.
 - **Readout:** the selected step.
 - **SELECT:** pick a step for editing. Each Chick's range starts 8 steps after the one before it: the first Chick picks steps 1 to 64, the second 9 to 72, and so on. By default, they pick 1-8, 9-16 and so on, so with enough Chicks you can ignore the SELECT knobs and edit every step.
-- **EDIT:** sets the channel’s step to wherever the knob points, using Mockingbird’s **Edit mode** and Chick's **Edit knob range**. With CV patched, the CV is added to the knob’s position.
+- **EDIT:** sets the channel’s step to wherever the knob points, using Mockingbird’s **Edit mode** and Chick's **Edit knob/CV range**. With CV patched, the CV is added to the knob’s position.
 - **CV:** Edit CV, as on Mockingbird, scaled by the trimpot beside the jack (0-100%, default 100%).
 
 Each channel has a color, and each channel’s selected step shows on Mockingbird’s display in that color. With more than one Chick, the display also shows which Chick edits each step (see [**The display**](#the-display)).
@@ -120,7 +120,7 @@ Only one Chick channel can edit a step. If two or more channels have the same st
 
 Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#settings)), which adds the Chick channel number, or “E” for Mockingbird’s EDIT knob, next to the selected step’s column.
 
-Chick's context menu has one setting, **Edit knob range**: the span of its EDIT knobs in Continuous and Chromatic, **Follow Mockingbird** (Mockingbird's **Edit knob/CV range**, the default) or ±0.5 V to ±10 V. ±0.5 V covers one octave.
+Chick's context menu has one setting, **Edit knob/CV range**: the span of its EDIT knobs and their CV in Continuous and Chromatic, **Follow Mockingbird** (Mockingbird's **Edit knob/CV range**, the default) or ±0.5 V to ±10 V. ±0.5 V covers one octave.
 
 ---
 <a id="cuckoo"> </a>
