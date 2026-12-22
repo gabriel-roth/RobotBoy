@@ -2,6 +2,14 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
+## Unreleased
+
+- New option for Mockingbird: limit the EDIT knob and CV to a range around the sequence's notes.
+- Mockingbird's Range option is now called Voltage range, and Chick's Edit knob range is now Edit knob/CV range.
+- Fixed an issue where a voltage already on a Mockingbird or Cuckoo jack when a patch opened could change the sequence.
+- Fixed an issue where a sequence waiting for the clock wasn't saved with the patch.
+- Fixed an issue where opening a patch could add steps to Mockingbird's sequence when Cuckoo was attached, or change a step.
+
 ## [2.7.1] — 2026-12-21
 
 MetaModule only.
