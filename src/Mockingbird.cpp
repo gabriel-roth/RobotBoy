@@ -247,6 +247,10 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// one-shot, nothing to play) a load plays at once
 	Take queuedLoad;
 	bool loadQueued = false;
+	// queuedLoad's sequence, for a patch saved while it waits
+	Published<shapes::StepSequence> waitingSeq;
+	// A patch saved that way opens with every step of its sequence playing
+	std::atomic<bool> loadPlaysAll{false};
 	bool clockRunning = false;
 	// LENGTH: the steps played (0 when empty), and the count it was worked out for
 	int playLength = 0;
@@ -1243,6 +1247,9 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			// A sequence from a file, kept for the next clock
 			queuedLoad = pending;
 			loadQueued = true;
+			waitingSeq.begin();
+			waitingSeq.data = pending.seq;
+			waitingSeq.end();
 			loadWaiting.store(true, std::memory_order_release);
 			pendingState.store(0, std::memory_order_release);
 			bump();
@@ -1258,6 +1265,8 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 				// A sequence from a file plays from step 1, as after RESET
 				playerResetPending = true;
 			}
+			if (loadPlaysAll.exchange(false))
+				lengthToFull();
 			cur = pending;
 			if (pendingClearsUndo)
 				haveUndo = false;
@@ -1784,7 +1793,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		json_t* dataJ = json_object_get(moduleJ, "data");
 		if (!dataJ)
 			return;
-		for (const char* key : {"values", "durations", "set", "tempoBpm", "refBpm", "swing", "grid", "trigOff", "trigRow", "logTimes", "logValues", "logEnd"})
+		for (const char* key : {"values", "durations", "set", "tempoBpm", "refBpm", "swing", "grid", "trigOff", "trigRow", "playsAll", "logTimes", "logValues", "logEnd"})
 			json_object_del(dataJ, key);
 		json_object_set_new(dataJ, "keepSequence", json_true());
 	}
@@ -1847,21 +1856,33 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		shapes::StepSequence& s = jsonSeq;
 		s = shapes::StepSequence();
 		const Sources* k = nullptr;
+		bool playsAll = false;
 		// Claimed while copied, so another thread's post can't land mid-copy
 		int ready = 2;
 		if (pendingState.compare_exchange_strong(ready, 1, std::memory_order_acq_rel)) {
 			s = pending.seq;
+			// A file's sequence, or a patch's that has yet to turn LENGTH up
+			playsAll = pendingHasTake && (pendingSavesUndo || loadPlaysAll.load());
 			if (pendingHasTake) {
 				uiSources = pending.src;
 				k = &uiSources;
 			}
 			pendingState.store(2, std::memory_order_release);
 		}
+		// A sequence waiting for the clock is the one chosen, and the one
+		// "sequence" names. It has no recording.
+		else if (loadWaiting.load(std::memory_order_acquire) && waitingSeq.read(s)) {
+			playsAll = true;
+			uiSources = Sources();
+			k = &uiSources;
+		}
 		else if (snapshot.read(uiSnapshot))
 			s = uiSnapshot.seq;
 		if (!k && sources.read(uiSources))
 			k = &uiSources;
 		sequenceToJson(rootJ, s);
+		if (playsAll)
+			json_object_set_new(rootJ, "playsAll", json_true());
 		json_object_set_new(rootJ, "sequenceFolder", json_string(seqFolder.get().c_str()));
 		json_object_set_new(rootJ, "sequence", json_string(currentSeq.get().c_str()));
 		if (k && k->have) {
@@ -1973,6 +1994,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		// Loads aren't history steps of ours (Rack makes its own where they are)
 		committed = t.seq;
 		committedSources = std::make_shared<Sources>(t.src);
+		loadPlaysAll.store(json_is_true(json_object_get(rootJ, "playsAll")));
 		post(nullptr, &t, true);
 		rereference.store(true);
 	}
