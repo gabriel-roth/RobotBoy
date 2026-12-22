@@ -120,7 +120,7 @@ Only one Chick channel can edit a step. If two or more channels have the same st
 
 Color-impaired users may wish to try **Color-blind mode** (see [**Settings**](#settings)), which adds the Chick channel number, or “E” for Mockingbird’s EDIT knob, next to the selected step’s column.
 
-Chick's context menu has one setting, **Edit knob range**: the span of its EDIT knobs in Continuous and Chromatic, **Follow Mockingbird** (Mockingbird's **Edit knob range**, the default) or ±0.5 V to ±10 V. ±0.5 V covers one octave.
+Chick's context menu has one setting, **Edit knob range**: the span of its EDIT knobs in Continuous and Chromatic, **Follow Mockingbird** (Mockingbird's **Edit knob/CV range**, the default) or ±0.5 V to ±10 V. ±0.5 V covers one octave.
 
 ---
 <a id="cuckoo"> </a>
@@ -177,7 +177,7 @@ While Cuckoo is connected, Mockingbird's **Quantize output** and **Quantizer roo
 
 - **Edit mode:** **Continuous** (any value), **Chromatic** (semitones, default) or **Matching** (only values already in the sequence).
 - **Voltage range:** the span of the EDIT knob, and of the Edit knobs of any Chick set to **Follow Mockingbird**, in Continuous and Chromatic: ±5 V, ±10 V (default), 0-5 V or 0-10 V.
-- **Edit knob range:** narrows that span to a window centred between the sequence's lowest and highest steps: 1 V to 5 V (default 2 V), or **None** for the whole Voltage range. When the steps span more than the window, it runs from the lowest to the highest. It stays inside Voltage range, and doesn't move while a knob is being turned.
+- **Edit knob/CV range:** narrows that span, for the knob and its CV, to a window centred between the sequence's lowest and highest steps: 1 V to 5 V (default 2 V), or **None** for the whole Voltage range. When the steps span more than the window, it runs from the lowest to the highest. It stays inside Voltage range, and doesn't move while a knob is being turned.
 - **Lock steps once triggered:** OUT holds each step at the value it had when the step began, even while an EDIT knob or CV changes it (default off). The change takes effect the next time the step plays.
 
 **OUT**

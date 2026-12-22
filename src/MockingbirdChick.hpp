@@ -50,7 +50,7 @@ constexpr int kSelectSteps = 64;
 // "No typed value" for the typedVolts slots. Not NaN: under -ffast-math
 // (the MetaModule simulator) std::isfinite(NaN) is true.
 constexpr float kNoTyped = 1e9f;
-// Edit knob range: +- volts, 0 following Mockingbird's Range
+// Edit knob range: +- volts, 0 following Mockingbird's Edit knob/CV range
 constexpr double kEditSpans[] = {0.0, 0.5, 1.0, 2.0, 3.0, 5.0, 7.0, 10.0};
 constexpr int kNumEditSpans = sizeof(kEditSpans) / sizeof(kEditSpans[0]);
 inline bool isTyped(float v) {
@@ -79,7 +79,7 @@ inline NVGcolor color(int channel) {
 // EDIT's tooltip in volts, from the Mockingbird host (Mockingbird.cpp): the
 // value knob points at, and the knob position for typed volts. False when
 // host isn't a Mockingbird.
-// span: the Chick's Edit knob range in +- volts (0: Mockingbird's Range)
+// span: the Chick's Edit knob range in +- volts (0: Mockingbird's Edit knob/CV range)
 // The module is a Cuckoo (Cuckoo.cpp), which a Chick chain runs through
 bool isCuckoo(Module* m);
 bool mockingbirdEditText(Module* host, double knob, double span, std::string& out);

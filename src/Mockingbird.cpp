@@ -1377,7 +1377,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// A value typed into a cursor's EDIT: the step takes it as the knob would
 	// (in the Range setting, on a semitone in Chromatic, the nearest set value in
 	// Matching). The knob was moved there too, so it picks up from here.
-	// A cursor's EDIT travel: the Edit range window, or a Chick's own Edit knob range
+	// A cursor's EDIT travel: the Edit knob/CV range window, or a Chick's own Edit knob range
 	void cursorRange(const EditCursor& c, double& lo, double& hi) {
 		lo = winLo;
 		hi = winHi;
@@ -2872,7 +2872,7 @@ struct MockingbirdWidget : ModuleWidget {
 			}));
 		// A window around the steps, inside Range
 		static const double kEditWidths[] = {1.0, 1.5, 2.0, 2.5, 3.0, 4.0, 5.0, 0.0};
-		menu->addChild(createIndexSubmenuItem("Edit knob range", {"1 V", "1.5 V", "2 V", "2.5 V", "3 V", "4 V", "5 V", "None"},
+		menu->addChild(createIndexSubmenuItem("Edit knob/CV range", {"1 V", "1.5 V", "2 V", "2.5 V", "3 V", "4 V", "5 V", "None"},
 			[=]() {
 				for (int i = 0; i < (int) LENGTHOF(kEditWidths); i++)
 					if (module->editWidth == kEditWidths[i])
@@ -2880,7 +2880,7 @@ struct MockingbirdWidget : ModuleWidget {
 				return (int) LENGTHOF(kEditWidths) - 1;
 			},
 			[=](int i) {
-				withMenuUndo(module, "set edit knob range", [=]() { module->editWidth = kEditWidths[i]; });
+				withMenuUndo(module, "set edit knob/CV range", [=]() { module->editWidth = kEditWidths[i]; });
 			}));
 		menu->addChild(createBoolMenuItem("Lock steps once triggered", "",
 			[=]() { return module->lockSteps; },
