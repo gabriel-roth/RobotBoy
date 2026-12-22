@@ -233,7 +233,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// as a patch loads then can't start a recording or delete a sequence: a
 	// press counts only once its level has been low. MetaModule applies a
 	// mapped knob just after the saved values, hence a window, not one sample.
-	// Chick EDIT knobs don't count as turned in it either.
+	// The SEQUENCE jack is ignored in it too. Chick EDIT knobs don't count as turned in it either.
 	double settleTime = 0.25;
 	bool recFull = false;
 	double recTime = 0.0;  // seconds since recording started
@@ -741,7 +741,9 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			seqStepRequest.fetch_sub(1);
 		if (seqNextTrigger.process(button(SEQ_NEXT_PARAM)))
 			seqStepRequest.fetch_add(1);
-		if (int step = seqJack.process(cv(SEQ_INPUT)))
+		// A voltage already there as the patch loads would replace its sequence
+		int step = seqJack.process(cv(SEQ_INPUT));
+		if (step && settleTime <= 0.0)
 			seqStepRequest.fetch_add(step);
 		if (seqSaveTrigger.process(button(SEQ_SAVE_PARAM)))
 			seqSaveRequest.fetch_add(1);

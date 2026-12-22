@@ -87,6 +87,10 @@ struct Cuckoo : Module {
 
 	dsp::BooleanTrigger button;
 	dsp::SchmittTrigger trigger;
+	// Seconds after the module starts during which RANDOM reads as held, so a
+	// level already high as a patch loads doesn't replace its sequence (as
+	// Mockingbird's settleTime)
+	double settleTime = 0.25;
 	dsp::PulseGenerator flash;
 	uint32_t seenMade = 0;
 	int seenBeat = 0, seenParticules = 0;
@@ -335,8 +339,11 @@ struct Cuckoo : Module {
 
 		rangePos.store(position(RANGE_PARAM, RANGE_INPUT), std::memory_order_relaxed);
 		basePos.store(position(BASE_PARAM, BASE_INPUT), std::memory_order_relaxed);
-		bool pressed = button.process(params[RANDOM_PARAM].getValue() > 0.5f);
-		bool triggered = trigger.process(inputs[RANDOM_INPUT].getVoltage(), 0.1f, 1.f);
+		bool settling = settleTime > 0.0;
+		if (settling)
+			settleTime -= args.sampleTime;
+		bool pressed = button.process(settling || params[RANDOM_PARAM].getValue() > 0.5f);
+		bool triggered = trigger.process(inputs[RANDOM_INPUT].getVoltage(), 0.1f, 1.f) && !settling;
 		if (pressed)
 			presses.fetch_add(1, std::memory_order_relaxed);
 		if (triggered)
