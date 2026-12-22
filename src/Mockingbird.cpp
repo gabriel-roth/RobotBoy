@@ -5,6 +5,7 @@
 #include "MockingbirdDisplay.hpp"
 #include "shapes/ScaleQuantizer.hpp"
 #include "shapes/OneShot.hpp"
+#include "shapes/ButtonLatch.hpp"
 #include "ShapeGenerator.hpp"
 #include "shapes/LyrebirdPaths.hpp"
 #include "shapes/OutputStage.hpp"
@@ -660,8 +661,13 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		return (float) shapes::sanitize(inputs[input].getVoltage(), 0.0);
 	}
 
+	// Every button is read through a latch with a narrow hysteresis band, so a
+	// knob mapped to a button doesn't press it when resting near halfway.
+	shapes::ButtonLatch buttonLatches[PARAMS_LEN];
+
 	bool button(int param) {
-		return settleTime > 0.0 || params[param].getValue() > 0.5f;
+		bool held = buttonLatches[param].process(params[param].getValue());
+		return settleTime > 0.0 || held;
 	}
 
 	shapes::EditMode editMode() {
