@@ -295,29 +295,29 @@ struct CuckooWidget : ModuleWidget {
 
 		// Positions match panel-specs/cuckoo.yaml
 		using C = Cuckoo;
-		addParam(createLightParamCentered<VCVLightBezel<WhiteLight>>(mm2px(Vec(7.89, 25.105)), module, C::RANDOM_PARAM, C::RANDOM_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 25.105)), module, C::RANDOM_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(7.89, 48.41)), module, C::RANGE_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 48.41)), module, C::RANGE_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(33.29, 48.41)), module, C::NOTES_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.695, 48.41)), module, C::NOTES_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(7.89, 67.27)), module, C::BASE_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 67.27)), module, C::BASE_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(33.29, 67.27)), module, C::BIAS_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.695, 67.27)), module, C::BIAS_INPUT));
+		addParam(createLightParamCentered<VCVLightBezel<WhiteLight>>(mm2px(Vec(7.7, 24.7)), module, C::RANDOM_PARAM, C::RANDOM_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(17.615, 24.7)), module, C::RANDOM_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(7.7, 49.786)), module, C::RANGE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(17.615, 49.786)), module, C::RANGE_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(28.89, 49.786)), module, C::NOTES_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(38.805, 49.786)), module, C::NOTES_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(7.7, 69.283)), module, C::BASE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(17.615, 69.283)), module, C::BASE_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(28.89, 69.283)), module, C::BIAS_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(38.805, 69.283)), module, C::BIAS_INPUT));
 
-		ScaleReadout* readout = createWidget<ScaleReadout>(mm2px(Vec(3.09, 83.67)));
-		readout->box.size = mm2px(Vec(44.62, 6));
+		ScaleReadout* readout = createWidget<ScaleReadout>(mm2px(Vec(2.9, 83.583)));
+		readout->box.size = mm2px(Vec(39.92, 6));
 		readout->module = module;
 		addChild(readout);
-		addParam(createParamCentered<ScaleKnob>(mm2px(Vec(7.89, 103.73)), module, C::SCALE_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.295, 103.73)), module, C::SCALE_INPUT));
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(33.29, 103.73)), module, C::ROOT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.695, 103.73)), module, C::ROOT_INPUT));
+		addParam(createParamCentered<ScaleKnob>(mm2px(Vec(7.7, 104.28)), module, C::SCALE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(17.615, 104.28)), module, C::SCALE_INPUT));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(28.89, 104.28)), module, C::ROOT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(38.805, 104.28)), module, C::ROOT_INPUT));
 
 		// After the readout, which MetaModule knows as Display 0
-		NotesDisplay* notes = createWidget<NotesDisplay>(mm2px(Vec(28.49, 11.4)));
-		notes->box.size = mm2px(Vec(19.22, 22.95));
+		NotesDisplay* notes = createWidget<NotesDisplay>(mm2px(Vec(24.09, 9.85)));
+		notes->box.size = mm2px(Vec(18.73, 25.239));
 		notes->module = module;
 		addChild(notes);
 	}

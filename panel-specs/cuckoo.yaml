@@ -1,51 +1,54 @@
-# Cuckoo (expander for Mockingbird, either side or after its Chicks: a random sequence, and Mockingbird's output quantizer). 10 HP.
+# Cuckoo (expander for Mockingbird, either side or after its Chicks: a random sequence, and Mockingbird's output quantizer). 9 HP.
 # Widened from 5 HP on 2026-12-24 for NOTES, BIAS and the notes display.
-#  - Two columns of the 5 HP panel's knob (or bezel) and jack pairs: knobs at 7.89 and 33.29, jacks at
-#    18.295 and 43.695 (25.4 apart), so 1.59 clear at the plates' edges. Labels centered on each pair's
-#    column (12.7, 38.1), 7.0 above their row's center. Knobs all RoundBlackKnob.
-#  - Plates from 6.6 (level with Mockingbird's title ink top) to 113.33, 2.0 apart. Rows and displays
-#    4.8 apart and from the plates' ends, a row being 14.06 tall (label cap top to knob bottom).
+#  - Two columns of knob (or bezel) and jack pairs: knobs at 7.7 and 28.89, jacks at 17.615 and
+#    38.805. Clear gaps: 1.4 at the plates' edges, 1.1 from a knob to its jack, 2.46 between the
+#    columns. Labels centered on each pair's column (12.265, 33.455), 7.0 above their row's center.
+#    Knobs all RoundBlackKnob.
+#  - Plates from 6.6 (level with Mockingbird's title ink top) to 113.33. The split between them
+#    (78.333, 80.333) is level with Mockingbird's plum and blue plates.
+#  - Rows and displays 5.44 apart everywhere, a row being 14.06 tall (label cap top to knob bottom).
+#    Controls stop 4.25 above their plate's bottom; displays, which need less, start 3.25 below its top.
 #  - Plum plate (Mockingbird's RECORD color, #713957 at 65%): RANDOM beside the notes display, centered
-#    on it; RANGE and NOTES; BASE and BIAS. The display takes the height the rows leave (22.95).
+#    on it; RANGE and NOTES; BASE and BIAS. The display takes the height the rows leave (25.239).
 #  - Blue plate (Mockingbird's PLAY blue, #61737e): the scale readout across both columns, 6.0 tall, wide
 #    enough for the scales' full names; SCALE and ROOT. Both displays black with square corners (inside a plate).
 #  - Title: Mockingbird's size (9.5: ink 6.65 tall), at the bottom so it stays clear of MOCKINGBIRD & CHICK
-#    along the top. Tracking 1.82 spreads the ink to the plates' width, 1.5..49.3; ink 116.35..123.0, 3.02
+#    along the top. Tracking 0.804 spreads the ink to the plates' width, 1.5..44.22; ink 116.35..123.0, 3.02
 #    below the blue plate, its bottom level with Mockingbird's EDIT plate and clear of the bottom screws (from 123.42).
 #  - Four screws (the widget places them).
 # Regenerate: ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/cuckoo.yaml --out res/Cuckoo.svg
 # Widget positions live in src/Cuckoo.cpp and must match.
 slug: Cuckoo
 name: CUCKOO
-hp: 10
+hp: 9
 theme: {title_color: "#e8e8e8"}
-title: {size: 9.5, tracking: 1.82, y: 123.0, x: 26.3}
+title: {size: 9.5, tracking: 0.804, y: 123.0, x: 23.26}
 zones:
-  - {x: 1.5, y: 6.6, w: 47.8, h: 70.27, rx: 2, fill: '#713957', opacity: 0.65}
-  - {x: 1.5, y: 78.87, w: 47.8, h: 34.46, rx: 2, fill: '#61737e', opacity: 1.0}
-  - {x: 28.49, y: 11.4, w: 19.22, h: 22.95, rx: 0, fill: '#0c0e10', opacity: 1.0}
-  - {x: 3.09, y: 83.67, w: 44.62, h: 6.0, rx: 0, fill: '#0c0e10', opacity: 1.0}
+  - {x: 1.5, y: 6.6, w: 42.72, h: 71.733, rx: 2, fill: '#713957', opacity: 0.65}
+  - {x: 1.5, y: 80.333, w: 42.72, h: 32.997, rx: 2, fill: '#61737e', opacity: 1.0}
+  - {x: 24.09, y: 9.85, w: 18.73, h: 25.239, rx: 0, fill: '#0c0e10', opacity: 1.0}
+  - {x: 2.9, y: 83.583, w: 39.92, h: 6, rx: 0, fill: '#0c0e10', opacity: 1.0}
 elements:
-  - {text: RANDOM, x: 12.7, y: 18.105}
-  - {name: RANDOM_PARAM, widget: VCVBezel, x: 7.89, y: 25.105}
-  - {name: RANDOM_INPUT, x: 18.295, y: 25.105}
-  - {name: NOTES_DISPLAY, kind: widget, rect: {x: 28.49, y: 11.4, w: 19.22, h: 22.95}}
-  - {text: RANGE, x: 12.7, y: 41.41}
-  - {name: RANGE_PARAM, x: 7.89, y: 48.41}
-  - {name: RANGE_INPUT, x: 18.295, y: 48.41}
-  - {text: NOTES, x: 38.1, y: 41.41}
-  - {name: NOTES_PARAM, x: 33.29, y: 48.41}
-  - {name: NOTES_INPUT, x: 43.695, y: 48.41}
-  - {text: BASE, x: 12.7, y: 60.27}
-  - {name: BASE_PARAM, x: 7.89, y: 67.27}
-  - {name: BASE_INPUT, x: 18.295, y: 67.27}
-  - {text: BIAS, x: 38.1, y: 60.27}
-  - {name: BIAS_PARAM, x: 33.29, y: 67.27}
-  - {name: BIAS_INPUT, x: 43.695, y: 67.27}
-  - {name: SCALE_DISPLAY, kind: widget, rect: {x: 3.09, y: 83.67, w: 44.62, h: 6.0}}
-  - {text: SCALE, x: 12.7, y: 96.73}
-  - {name: SCALE_PARAM, x: 7.89, y: 103.73}
-  - {name: SCALE_INPUT, x: 18.295, y: 103.73}
-  - {text: ROOT, x: 38.1, y: 96.73}
-  - {name: ROOT_PARAM, x: 33.29, y: 103.73}
-  - {name: ROOT_INPUT, x: 43.695, y: 103.73}
+  - {text: RANDOM, x: 12.265, y: 17.7}
+  - {name: RANDOM_PARAM, widget: VCVBezel, x: 7.7, y: 24.7}
+  - {name: RANDOM_INPUT, x: 17.615, y: 24.7}
+  - {name: NOTES_DISPLAY, kind: widget, rect: {x: 24.09, y: 9.85, w: 18.73, h: 25.239}}
+  - {text: RANGE, x: 12.265, y: 42.786}
+  - {name: RANGE_PARAM, x: 7.7, y: 49.786}
+  - {name: RANGE_INPUT, x: 17.615, y: 49.786}
+  - {text: NOTES, x: 33.455, y: 42.786}
+  - {name: NOTES_PARAM, x: 28.89, y: 49.786}
+  - {name: NOTES_INPUT, x: 38.805, y: 49.786}
+  - {text: BASE, x: 12.265, y: 62.283}
+  - {name: BASE_PARAM, x: 7.7, y: 69.283}
+  - {name: BASE_INPUT, x: 17.615, y: 69.283}
+  - {text: BIAS, x: 33.455, y: 62.283}
+  - {name: BIAS_PARAM, x: 28.89, y: 69.283}
+  - {name: BIAS_INPUT, x: 38.805, y: 69.283}
+  - {name: SCALE_DISPLAY, kind: widget, rect: {x: 2.9, y: 83.583, w: 39.92, h: 6}}
+  - {text: SCALE, x: 12.265, y: 97.28}
+  - {name: SCALE_PARAM, x: 7.7, y: 104.28}
+  - {name: SCALE_INPUT, x: 17.615, y: 104.28}
+  - {text: ROOT, x: 33.455, y: 97.28}
+  - {name: ROOT_PARAM, x: 28.89, y: 104.28}
+  - {name: ROOT_INPUT, x: 38.805, y: 104.28}
