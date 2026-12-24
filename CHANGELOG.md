@@ -2,6 +2,11 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
+## Unreleased
+
+- New features for Cuckoo: a NOTES control that limits how many different notes a random sequence uses, a BIAS control that favors low or high notes, and a display that shows both.
+- Cuckoo is wider, and shows scale names in full.
+
 ## [2.7.2] — 2026-12-22
 
 - New option for Mockingbird: limit the EDIT knob and CV to a range around the sequence's notes.

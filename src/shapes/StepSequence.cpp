@@ -292,6 +292,172 @@ bool randomizeSteps(StepSequence& s, int length, double wLo, double wHi, EditMod
 	return true;
 }
 
+namespace {
+
+// At full BIAS the fifth of the window nearest the end gets about 80% of the steps
+constexpr double kBiasDepth = 8.0;
+constexpr double kSemitoneSlack = 1e-6;
+
+bool inScale(int semitone, const PoolOptions& o) {
+	int degree = ((semitone - o.root) % 12 + 12) % 12;
+	return !o.scale || (o.scale >> degree & 1);
+}
+
+// Entries of the matching set inside the window: first to last - 1
+void setInside(const float* set, int setCount, double wLo, double wHi, int& first, int& last) {
+	first = 0;
+	while (first < setCount && set[first] < wLo - kSemitoneSlack)
+		first++;
+	last = first;
+	while (last < setCount && set[last] <= wHi + kSemitoneSlack)
+		last++;
+}
+
+bool anyVoltage(int setCount, EditMode mode, const PoolOptions& o) {
+	if (mode == EditMode::Matching)
+		return setCount <= 0;
+	return mode == EditMode::Continuous && !o.scale;
+}
+
+}  // namespace
+
+int poolSize(const float* set, int setCount, double wLo, double wHi, EditMode mode, const PoolOptions& o) {
+	if (anyVoltage(setCount, mode, o))
+		return std::clamp((int) std::lround((wHi - wLo) * 12.0) + 1, 1, kMaxPool);
+	int n = 0;
+	if (mode == EditMode::Matching) {
+		int first, last;
+		setInside(set, setCount, wLo, wHi, first, last);
+		n = last - first;
+	}
+	else {
+		int k1 = (int) std::floor(wHi * 12.0 + kSemitoneSlack);
+		for (int k = (int) std::ceil(wLo * 12.0 - kSemitoneSlack); k <= k1; k++)
+			n += inScale(k, o);
+	}
+	return std::clamp(n, 1, kMaxPool);
+}
+
+int poolPicks(double notes, int size) {
+	return 1 + (int) std::lround(std::clamp(notes, 0.0, 1.0) * (std::max(size, 1) - 1));
+}
+
+double biasWeight(double bias, double x) {
+	bias = std::clamp(bias, -1.0, 1.0);
+	x = std::clamp(x, 0.0, 1.0);
+	return std::exp(-kBiasDepth * std::fabs(bias) * (bias < 0.0 ? x : 1.0 - x));
+}
+
+void makePool(NotePool& p, const float* set, int setCount, double wLo, double wHi, EditMode mode, const PoolOptions& o, uint32_t seed) {
+	if (wHi < wLo)
+		std::swap(wLo, wHi);
+	Rng rng{seed};
+	p.lo = wLo;
+	p.hi = wHi;
+	p.continuous = anyVoltage(setCount, mode, o);
+	p.count = poolSize(set, setCount, wLo, wHi, mode, o);
+	p.picked = mode == EditMode::Matching && !p.continuous ? p.count : poolPicks(o.notes, p.count);
+	if (p.continuous) {
+		int n = p.listed();
+		for (int i = 0; i < n; i++) {
+			double x = o.spread ? (i + rng.unit()) / n : rng.unit();
+			p.values[i] = clampV(wLo + x * (wHi - wLo));
+			p.use[i] = true;
+		}
+		std::sort(p.values, p.values + n);
+		return;
+	}
+	double mid = 0.5 * (wLo + wHi);
+	int n = 0;
+	if (mode == EditMode::Matching) {
+		int first, last;
+		setInside(set, setCount, wLo, wHi, first, last);
+		for (int i = first; i < last && n < kMaxPool; i++)
+			p.values[n++] = set[i];
+		if (n == 0) {
+			p.values[n++] = *std::min_element(set, set + setCount, [mid](float a, float b) {
+				return std::fabs(a - mid) < std::fabs(b - mid);
+			});
+		}
+	}
+	else {
+		int k1 = (int) std::floor(wHi * 12.0 + kSemitoneSlack);
+		for (int k = (int) std::ceil(wLo * 12.0 - kSemitoneSlack); k <= k1 && n < kMaxPool; k++)
+			if (inScale(k, o))
+				p.values[n++] = clampV(k / 12.0);
+		if (n == 0) {
+			// Every scale has a note within an octave
+			int m = (int) std::lround(mid * 12.0), best = m;
+			for (int d = 0; d < 12; d++) {
+				if (inScale(m + d, o) || inScale(m - d, o)) {
+					best = inScale(m + d, o) ? m + d : m - d;
+					break;
+				}
+			}
+			p.values[n++] = clampV(best / 12.0);
+		}
+	}
+	std::fill(p.use, p.use + n, false);
+	if (o.spread) {
+		// One from each of picked runs of neighbors, as near equal as they go
+		for (int i = 0; i < p.picked; i++) {
+			int from = i * n / p.picked, to = (i + 1) * n / p.picked;
+			p.use[from + rng.below(to - from)] = true;
+		}
+	}
+	else {
+		// Every set of picked values equally likely
+		int left = p.picked;
+		for (int i = 0; i < n && left > 0; i++) {
+			if (rng.unit() * (n - i) < left) {
+				p.use[i] = true;
+				left--;
+			}
+		}
+	}
+}
+
+bool randomizeFromPool(StepSequence& s, double wLo, double wHi, EditMode mode, const PoolOptions& o, uint32_t poolSeed, uint64_t seed) {
+	if (o.plain() || (mode == EditMode::Matching && o.bias == 0.0))
+		return randomizeSteps(s, 0, wLo, wHi, mode, seed);
+	if (s.count <= 0)
+		return false;
+	NotePool p;
+	makePool(p, s.set, s.setCount, wLo, wHi, mode, o, poolSeed);
+	Rng rng{seed};
+	double width = p.hi - p.lo;
+	if (p.listed() == 0) {
+		// Any voltage, spread as biasWeight says: its running total, turned round
+		double q = kBiasDepth * std::clamp(o.bias, -1.0, 1.0);
+		for (int i = 0; i < s.count; i++) {
+			double u = rng.unit();
+			double x = std::fabs(q) < 1e-6 ? u : std::log1p(u * std::expm1(q)) / q;
+			s.values[i] = clampV(p.lo + std::clamp(x, 0.0, 1.0) * width);
+		}
+	}
+	else {
+		// The picked values, moved to the front, with the running total of
+		// their weights
+		float totals[kMaxPool], total = 0.f;
+		int n = 0;
+		for (int i = 0; i < p.listed(); i++) {
+			if (!p.use[i])
+				continue;
+			total += (float) biasWeight(o.bias, width > 0.0 ? (p.values[i] - p.lo) / width : 0.0);
+			p.values[n] = p.values[i];
+			totals[n++] = total;
+		}
+		for (int i = 0; i < s.count; i++) {
+			int at = (int) (std::upper_bound(totals, totals + n, (float) (rng.unit() * total)) - totals);
+			s.values[i] = p.values[std::min(at, n - 1)];
+		}
+	}
+	// Matching keeps its set
+	if (mode != EditMode::Matching || p.continuous)
+		resetMatchingSet(s);
+	return true;
+}
+
 bool doubleSteps(StepSequence& s, int length) {
 	int n = s.count;
 	if (length > 0 && length < n)

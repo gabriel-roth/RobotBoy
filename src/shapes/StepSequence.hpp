@@ -89,6 +89,51 @@ void cuckooPitchWindow(double range, double base, double lo, double hi, double& 
 // from the new values. The same seed gives the same values. False, and s
 // untouched, when there are no steps.
 bool randomizeSteps(StepSequence& s, int length, double wLo, double wHi, EditMode mode, uint64_t seed);
+
+// Cuckoo's NOTES and BIAS, and the scale the notes come from
+struct PoolOptions {
+	double notes = 1.0;     // 0..1: from one note to every one there is
+	double bias = 0.0;      // -1..1: low notes likelier, even, high notes likelier
+	bool spread = true;     // the notes come from equal parts of the window, not from anywhere in it
+	uint16_t scale = 0;     // semitones above root (bit n: n semitones); 0: none
+	int root = 0;           // 0 (C) to 11 (B)
+	bool plain() const {
+		return notes >= 1.0 && bias == 0.0;
+	}
+};
+
+// -10 to +10 V in semitones, or a full matching set
+constexpr int kMaxPool = kMaxSet;
+
+// The values there are to pick from, lowest first, and the ones RANDOM uses
+struct NotePool {
+	int count = 0;                  // values there are
+	int picked = 0;                 // how many of them RANDOM uses
+	float values[kMaxPool] = {};
+	bool use[kMaxPool] = {};
+	// Continuous with no scale: any voltage will do. With every one in use
+	// there's no list (count 0); otherwise values holds just the picked ones
+	// and count is as many as the window has semitones.
+	bool continuous = false;
+	double lo = 0.0, hi = 0.0;      // the window
+	int listed() const {
+		return continuous ? (picked < count ? picked : 0) : count;
+	}
+};
+
+// How many values there are in wLo..wHi. set and setCount: the matching set.
+int poolSize(const float* set, int setCount, double wLo, double wHi, EditMode mode, const PoolOptions& o);
+// How many of size values NOTES picks: 1 to all of them
+int poolPicks(double notes, int size);
+// The pool the same seed always gives. Matching uses its whole set, whatever
+// NOTES says. When the window holds no value, the one nearest its middle.
+void makePool(NotePool& p, const float* set, int setCount, double wLo, double wHi, EditMode mode, const PoolOptions& o, uint32_t seed);
+// How likely BIAS makes a value at x (0 the window's bottom, 1 its top), 1 the likeliest
+double biasWeight(double bias, double x);
+// randomizeSteps for every step, with values from the pool poolSeed gives.
+// With plain options it's randomizeSteps itself, so SCALE is left to the
+// quantizer as before.
+bool randomizeFromPool(StepSequence& s, double wLo, double wHi, EditMode mode, const PoolOptions& o, uint32_t poolSeed, uint64_t seed);
 // Cuckoo attaching: 0 V steps appended until there are count, each as long
 // as the median step (a sixteenth at tempoBpm when there are none), trigger
 // on. The set is left alone. False, and s untouched, when there are already

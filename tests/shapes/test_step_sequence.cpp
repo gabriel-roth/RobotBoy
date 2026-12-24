@@ -492,6 +492,191 @@ static void editWindowFollowsSteps() {
 	assert(near(lo, 0.0) && near(hi, 4.0));
 }
 
+// NOTES: how many values, from one to all of them
+static void poolCounts() {
+	PoolOptions o;
+	const uint16_t minPent = 1 | 1 << 3 | 1 << 5 | 1 << 7 | 1 << 10;
+	assert(poolSize(nullptr, 0, -1, 0, EditMode::Chromatic, o) == 13);
+	assert(poolSize(nullptr, 0, -3, 3, EditMode::Chromatic, o) == 73);
+	o.scale = minPent;
+	assert(poolSize(nullptr, 0, -1, 0, EditMode::Chromatic, o) == 6);
+	// A scale leaves only its notes in Continuous too
+	assert(poolSize(nullptr, 0, -1, 0, EditMode::Continuous, o) == 6);
+	assert(poolPicks(0.0, 73) == 1 && poolPicks(1.0, 73) == 73 && poolPicks(0.5, 73) == 37);
+	assert(poolPicks(0.4, 1) == 1 && poolPicks(-1.0, 6) == 1 && poolPicks(2.0, 6) == 6);
+}
+
+static void poolsHoldScaleNotes() {
+	static NotePool p, q;
+	PoolOptions o;
+	o.scale = 1 | 1 << 3 | 1 << 5 | 1 << 7 | 1 << 10;
+	for (int root = 0; root < 12; root++) {
+		o.root = root;
+		for (int notes = 0; notes <= 10; notes++) {
+			o.notes = notes / 10.0;
+			for (int spread = 0; spread < 2; spread++) {
+				o.spread = spread;
+				for (uint32_t seed = 0; seed < 20; seed++) {
+					makePool(p, nullptr, 0, -2, 1, EditMode::Chromatic, o, seed);
+					int used = 0;
+					for (int i = 0; i < p.count; i++) {
+						int k = (int) std::lround(p.values[i] * 12);
+						assert(near(p.values[i], k / 12.0));
+						assert(k >= -24 && k <= 12);
+						assert(o.scale >> (((k - root) % 12 + 12) % 12) & 1);
+						assert(i == 0 || p.values[i] > p.values[i - 1]);
+						used += p.use[i];
+					}
+					assert(used == p.picked && used == poolPicks(o.notes, p.count));
+					// The same seed gives the same pool
+					makePool(q, nullptr, 0, -2, 1, EditMode::Chromatic, o, seed);
+					assert(std::memcmp(p.use, q.use, p.count * sizeof(bool)) == 0);
+				}
+			}
+		}
+	}
+	// A window with no scale note: one that's near
+	o.root = 0;
+	makePool(p, nullptr, 0, 1 / 12.0, 1 / 12.0, EditMode::Chromatic, o, 1);
+	assert(p.count == 1 && p.picked == 1 && p.use[0] && near(p.values[0], 0));
+}
+
+// Spread: one note from each equal part, so the notes span the window. Off:
+// they can bunch up, and every note gets its turn.
+static void poolSpread() {
+	static NotePool p;
+	PoolOptions o;
+	o.notes = 2 / 72.0;   // 3 of 73
+	bool bunched = false;
+	int times[73] = {};
+	for (uint32_t seed = 0; seed < 3000; seed++) {
+		o.spread = true;
+		makePool(p, nullptr, 0, -3, 3, EditMode::Chromatic, o, seed);
+		int parts[3] = {};
+		assert(p.picked == 3);
+		for (int i = 0; i < p.count; i++)
+			if (p.use[i])
+				parts[i < 24 ? 0 : i < 48 ? 1 : 2]++;
+		assert(parts[0] == 1 && parts[1] == 1 && parts[2] == 1);
+		o.spread = false;
+		makePool(p, nullptr, 0, -3, 3, EditMode::Chromatic, o, seed);
+		int low = 0, used = 0;
+		for (int i = 0; i < p.count; i++) {
+			used += p.use[i];
+			low += p.use[i] && i < 24;
+			times[i] += p.use[i];
+		}
+		assert(used == 3);
+		bunched |= low == 3;
+	}
+	assert(bunched);
+	// 3000 pools of 3 from 73: about 123 each
+	for (int i = 0; i < 73; i++)
+		assert(times[i] > 70 && times[i] < 190);
+}
+
+static void poolSequences() {
+	static NotePool p;
+	PoolOptions o;
+	o.scale = 1 | 1 << 2 | 1 << 4 | 1 << 5 | 1 << 7 | 1 << 9 | 1 << 11;
+	o.notes = 4 / 21.0;   // 5 of 22
+	StepSequence s = rhythmic(256);
+	assert(randomizeFromPool(s, -2, 1, EditMode::Chromatic, o, 11, 5));
+	makePool(p, s.set, s.setCount, -2, 1, EditMode::Chromatic, o, 11);
+	assert(p.count == 22 && p.picked == 5);
+	// 256 steps use every note of the pool and no other; the rhythm stays
+	assert(s.setCount == 5 && s.count == 256);
+	for (int i = 0, k = 0; i < p.count; i++)
+		if (p.use[i])
+			assert(near(s.set[k++], p.values[i]));
+	assert(near(s.durations[7], 0.8) && s.trigOff[3] && s.trigRow);
+	StepSequence e;
+	assert(!randomizeFromPool(e, 0, 1, EditMode::Chromatic, o, 1, 1));
+	// NOTES up and BIAS in the middle: exactly what RANDOM did before them
+	for (EditMode mode : {EditMode::Continuous, EditMode::Chromatic, EditMode::Matching}) {
+		PoolOptions plain;
+		plain.scale = o.scale;
+		StepSequence a = rhythmic(64), b = rhythmic(64);
+		randomizeFromPool(a, -1, 2, mode, plain, 3, 77);
+		randomizeSteps(b, 0, -1, 2, mode, 77);
+		assert(sameSequence(a, b));
+	}
+}
+
+static void poolBias() {
+	assert(near(biasWeight(0, 0.2), 1) && near(biasWeight(-1, 0), 1) && near(biasWeight(1, 1), 1));
+	assert(near(biasWeight(-0.5, 0.3), biasWeight(0.5, 0.7)));
+	// Chromatic, then any voltage: low, even and high
+	for (EditMode mode : {EditMode::Chromatic, EditMode::Continuous}) {
+		double fifth[3] = {}, mean[3] = {};
+		for (int b = 0; b < 3; b++) {
+			PoolOptions o;
+			o.bias = b - 1 + (b == 1 ? 1e-9 : 0.0);
+			for (uint64_t seed = 0; seed < 40; seed++) {
+				StepSequence s = rhythmic(256);
+				randomizeFromPool(s, 0, 5, mode, o, 1, seed);
+				for (int i = 0; i < 256; i++) {
+					assert(s.values[i] >= 0.f && s.values[i] <= 5.f);
+					mean[b] += s.values[i] / (40 * 256.0);
+					fifth[b] += (b == 2 ? s.values[i] > 4.f : s.values[i] < 1.f) / (40 * 256.0);
+				}
+			}
+		}
+		assert(fifth[0] > 0.74 && fifth[0] < 0.86 && fifth[2] > 0.74 && fifth[2] < 0.86);
+		assert(std::fabs(mean[1] - 2.5) < 0.08);
+		assert(std::fabs(mean[0] + mean[2] - 5.0) < 0.08);
+	}
+}
+
+static void poolContinuousAndMatching() {
+	static NotePool p;
+	PoolOptions o;
+	o.notes = 0.25;
+	// Continuous: NOTES voltages, in order, one from each quarter
+	makePool(p, nullptr, 0, 0, 1, EditMode::Continuous, o, 9);
+	assert(p.continuous && p.count == 13 && p.picked == 4 && p.listed() == 4);
+	for (int i = 0; i < 4; i++)
+		assert(p.values[i] >= i / 4.f && p.values[i] <= (i + 1) / 4.f);
+	StepSequence s = rhythmic(256);
+	randomizeFromPool(s, 0, 1, EditMode::Continuous, o, 9, 2);
+	assert(s.setCount == 4);
+	o.notes = 1.0;
+	makePool(p, nullptr, 0, 0, 1, EditMode::Continuous, o, 9);
+	assert(p.listed() == 0);
+	// Matching: the whole set whatever NOTES says, but BIAS counts
+	StepSequence m = rhythmic(256);
+	m.setCount = 3;
+	m.set[0] = 0.f;
+	m.set[1] = 0.52f;
+	m.set[2] = 1.f;
+	o.notes = 0.0;
+	o.bias = -0.5;
+	o.scale = 1;
+	makePool(p, m.set, m.setCount, 0, 1, EditMode::Matching, o, 1);
+	assert(p.count == 3 && p.picked == 3);
+	randomizeFromPool(m, 0, 1, EditMode::Matching, o, 1, 4);
+	int n[3] = {};
+	for (int i = 0; i < 256; i++)
+		for (int k = 0; k < 3; k++)
+			n[k] += m.values[i] == m.set[k];
+	assert(n[0] + n[1] + n[2] == 256 && n[0] > n[1] && n[1] > n[2]);
+	assert(m.setCount == 3);
+	// None of the set inside: the nearest to the middle
+	makePool(p, m.set, m.setCount, 1.5, 2.0, EditMode::Matching, o, 1);
+	assert(p.count == 1 && p.values[0] == 1.f);
+	// The widest window, and a zero-width one
+	PoolOptions w;
+	w.bias = 1.0;
+	makePool(p, nullptr, 0, -10, 10, EditMode::Chromatic, w, 1);
+	assert(p.count == 241);
+	StepSequence z = rhythmic(8);
+	for (EditMode mode : {EditMode::Chromatic, EditMode::Continuous}) {
+		randomizeFromPool(z, 1, 1, mode, w, 1, 1);
+		for (int i = 0; i < 8; i++)
+			assert(near(z.values[i], 1));
+	}
+}
+
 int main() {
 	cuckooWindows();
 	cuckooPitchWindows();
@@ -499,6 +684,12 @@ int main() {
 	cuckooContinuousSpreads();
 	cuckooChromatic();
 	cuckooMatching();
+	poolCounts();
+	poolsHoldScaleNotes();
+	poolSpread();
+	poolSequences();
+	poolBias();
+	poolContinuousAndMatching();
 	historySeesTrigToggle();
 	trigFlags();
 	startingSequence();

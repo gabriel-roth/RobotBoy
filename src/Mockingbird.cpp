@@ -276,6 +276,9 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// The attached Cuckoo, and its request count as last seen
 	Cuckoo* cuckoo = nullptr;
 	uint32_t cuckooSeen = 0;
+	// The change last seen when Cuckoo got the matching set, and whether it has it
+	uint32_t cuckooSetSerial = 0;
+	bool cuckooHasSet = false;
 	// Control blocks left before reading a newly attached Cuckoo's SCALE/ROOT
 	int cuckooAdopting = 0;
 	// For the menu: a Cuckoo is attached
@@ -1014,6 +1017,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		cuckooLinked.store(c != nullptr, std::memory_order_relaxed);
 		if (c != cuckoo) {
 			cuckoo = c;
+			cuckooHasSet = false;
 			if (c) {
 				cuckooSeen = c->requests.load(std::memory_order_relaxed);
 				// Opened with the patch, not attached by hand: the saved
@@ -1035,6 +1039,19 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		}
 		c->hostLo.store((float) editLo(), std::memory_order_relaxed);
 		c->hostHi.store((float) editHi(), std::memory_order_relaxed);
+		c->hostMode.store((int) editMode(), std::memory_order_relaxed);
+		// Its display needs the set in Matching only
+		uint32_t serial = changeSerial.load(std::memory_order_relaxed);
+		if (editMode() != shapes::EditMode::Matching)
+			cuckooHasSet = false;
+		else if (!cuckooHasSet || serial != cuckooSetSerial) {
+			cuckooHasSet = true;
+			cuckooSetSerial = serial;
+			c->hostSet.begin();
+			c->hostSet.data.count = cur.seq.setCount;
+			std::copy(cur.seq.set, cur.seq.set + cur.seq.setCount, c->hostSet.data.values);
+			c->hostSet.end();
+		}
 		c->heartbeat.fetch_add(1, std::memory_order_relaxed);
 	}
 
@@ -1091,7 +1108,10 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			editLo(), editHi(), lo, hi);
 		// Every step gets a new value; LENGTH stays where it is
 		endHolds();
-		shapes::randomizeSteps(cur.seq, 0, lo, hi, editMode(), random::u64());
+		uint32_t notesSeed = random::u32();
+		shapes::randomizeFromPool(cur.seq, lo, hi, editMode(),
+			cuckoo->poolOptions(cuckoo->notesPos.load(std::memory_order_relaxed)), notesSeed, random::u64());
+		cuckoo->notesSeed.store(notesSeed, std::memory_order_relaxed);
 		sequenceReplaced(false);
 		cuckoo->made.fetch_add(1, std::memory_order_relaxed);
 	}
