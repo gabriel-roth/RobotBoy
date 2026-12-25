@@ -2,6 +2,11 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
+## Unreleased
+
+- New for Mockingbird: a CLOCK output, which copies the CLOCK input or, with nothing patched, sends the internal clock.
+- Mockingbird's TRIGGER input is now labeled CLOCK, its TRIGGER output TRIG, and its STEP TRIG button SET TRIG.
+
 ## [2.7.3] — 2026-12-26
 
 VCV Rack only.

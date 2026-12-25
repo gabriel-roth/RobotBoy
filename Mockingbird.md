@@ -14,22 +14,22 @@
 
 1. Patch a stepped CV source, such as a stepped random signal from a sample and hold module, to **IN**. 
 2. Press **RECORD**, let the source play for a while, and press **RECORD** again. If the source repeated itself, Mockingbird keeps one cycle of the loop; otherwise it keeps everything, up to 256 steps.
-3. Patch **OUT** to a VCO’s pitch input and **TRIGGER** out to an envelope. The sequence plays continuously.
+3. Patch **OUT** to a VCO’s pitch input and **TRIG** to an envelope. The sequence plays continuously.
 4. You can adjust the sequence in various ways:
 	* Use **DIRECTION** to change the playback order. 
 	* To change a note, pick it with **SELECT**, then turn **EDIT**. 
 	* **SHIFT** moves the pattern left or right.
 	* **LENGTH** shortens the sequence.
-	* **STEP TRIG** turns the trigger on the selected step off or on.
+	* **SET TRIG** turns the trigger on the selected step off or on.
 5. If you don’t like what you’ve got, record something else. When you’ve got something you like, press **SAVE**. 
 
 ---
 <a id="clocking"> </a>
 ## Clocking
 
-**When a cable is patched to the TRIGGER input:** Mockingbird records and plays back one step for each trigger received. 
+**When a cable is patched to the CLOCK input:** Mockingbird records and plays back one step for each trigger received. 
 
-**When no cable is patched:** by default, Mockingbird automatically detects step changes and records a step for each new value. Playback follows the recorded timing, scaled by TEMPO. To make recording follow the internal clock, change the "When Trigger unpatched" setting in the context menu to "Use internal clock" (see [**Settings**](#settings)).
+**When no cable is patched:** by default, Mockingbird automatically detects step changes and records a step for each new value. Playback follows the recorded timing, scaled by TEMPO. To make recording follow the internal clock, change the "When Clock unpatched" setting in the context menu to "Use internal clock" (see [**Settings**](#settings)).
 
 ---
 <a id="the-display"> </a>
@@ -49,7 +49,7 @@ The display shows the sequence as a row of columns, one per step. Here’s how i
 8. **Which Chick:** with more than one Chick connected, a run of steps selected by the same Chick gets a bracket with that Chick's number...
 9. ... and any other step selected by a Chick gets the number next to its column. Here, steps 1-8 are selected by the first Chick, and steps 9 and 10 are selected by Chick 2.
 10. **The playhead** shows which step is playing. 
-11. **Trigger dots** appear once you've used STEP TRIG: filled where the step sends a trigger, empty where it doesn't.
+11. **Trigger dots** appear once you've used SET TRIG: filled where the step sends a trigger, empty where it doesn't.
 12. **The sequence's name,** when it matches a saved file.
 
 The display shows up to 64 steps at a time. In longer sequences, it shows the page that holds the selected step, and the bottom right corner says which steps those are.
@@ -63,7 +63,7 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 ### RECORD
 
 - **IN:** the source, ±10 V. With no sequence, and while recording, OUT follows IN.
-- **TRIGGER:** records one step per trigger and clocks playback.
+- **CLOCK:** records one step per trigger and clocks playback.
 - **RECORD:** the button or a gate starts recording a new sequence, up to 256 steps, replacing the current one; press again to stop (see [**Settings**](#settings)).
 - **SEQUENCE:**
     - **SAVE** (the tray arrow)**:** saves the steps up to LENGTH, with their timing and triggers, to the current folder. Direction, TEMPO, and settings are not saved. (If a file already holds the same steps, nothing is written.)
@@ -73,24 +73,25 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 
 ### PLAY
 
-- **RESET:** the button or a trigger sets the sequencer back to step 1. With TRIGGER patched, resets wait for the next trigger.
+- **RESET:** the button or a trigger sets the sequencer back to step 1. With CLOCK patched, resets wait for the next trigger.
 - **DIRECTION** (the two-headed arrow)**:** steps through Forward (green), Ping-pong (yellow), Random (white) and Reverse (blue). 
 - **STEP CV:** 0-5 V picks the step each clock plays, from step 1 to the last step LENGTH plays. With **STEP CV waits for clock** on (the default), clocks still set the timing, and each clock starts a step, even the same one again; turned off, a step starts whenever the CV moves to a new one, and clocks are ignored. While STEP CV is patched, DIRECTION, RESET and **One-shot on Reset** are ignored.
 - **LENGTH:** plays only the first part of the sequence, from one step to all of them. 
 - **SHIFT ‹ ›:** rotates the sequence one step left or right. Use it to set step 1 to the point where you hear the loop begin. By default it rotates only the steps before the LENGTH cutoff (see **Shift only notes up to Length**).
 - **ADD:** duplicates the steps up to LENGTH and discards the steps after. 
-- **TEMPO:** 20-300 BPM, default 120. With **Use internal clock**, the clock rate (see **Steps per bar**). With **Detect steps automatically**, scales the recorded rhythm: a detected recording sets TEMPO to its own tempo, so it first plays at the recorded rate; if the recording has no steady beat, the display shows the speed instead (SPEED 100% is the recorded rate). With TRIGGER patched, TEMPO is set by the incoming triggers, so if they stop or you unpatch TRIGGER, playback continues at the same tempo.
+- **TEMPO:** 20-300 BPM, default 120. With **Use internal clock**, the clock rate (see **Steps per bar**). With **Detect steps automatically**, scales the recorded rhythm: a detected recording sets TEMPO to its own tempo, so it first plays at the recorded rate; if the recording has no steady beat, the display shows the speed instead (SPEED 100% is the recorded rate). With CLOCK patched, TEMPO is set by the incoming triggers, so if they stop or you unpatch CLOCK, playback continues at the same tempo.
 
 ### EDIT
 
 - **SELECT:** picks the step to edit with EDIT. The display marks it with a white line under the plot.
 - **EDIT:** sets the selected step’s value, according to the Edit mode set in the context menu (see [**Settings**](#settings)). In VCV, EDIT takes over a step only once it passes through the step’s current value, so a step never jumps to where the knob happens to be; after a new SELECT, a recording or any other change to the step, turn EDIT through the value again. On MetaModule, any turn sets the step to where the knob points. EDIT works on the selected step even when a Chick channel has it too (see [**Chick**](#chick)).
-- **STEP TRIG:** turns the selected step's trigger off, or back on. A step with its trigger off sends no pulse from TRIGGER out, but OUT still changes to its value. After the first press, the display shows a dot under each step, filled where the trigger is on and empty where it's off, until the next recording.
+- **SET TRIG:** turns the selected step's trigger off, or back on. A step with its trigger off sends no pulse from TRIG, but OUT still changes to its value. After the first press, the display shows a dot under each step, filled where the trigger is on and empty where it's off, until the next recording.
 
 ### OUT
 
+- **CLOCK:** a copy of the CLOCK input. With nothing patched there, a trigger on each tick of the internal clock, set by TEMPO and **Steps per bar**, including with **Detect steps automatically**.
+- **TRIG:** a trigger at each step, except steps whose trigger is off (see **SET TRIG**). With no sequence, and while recording, it follows the CLOCK input; while recording with nothing in CLOCK, it fires once for each step recorded.
 - **EOC:** a trigger at the end of each pass through the sequence. Doesn’t fire on RESET or while STEP CV is patched.
-- **TRIGGER:** outputs a trigger at each step, except steps whose trigger is off (see **STEP TRIG**). With no sequence, and while recording, it follows the TRIGGER input; while recording with nothing in TRIGGER, it fires once for each step recorded.
 - **OUT:** the current step’s value.
 
 ---
@@ -166,11 +167,11 @@ While Cuckoo is connected, Mockingbird's **Quantize output** and **Quantizer roo
 
 **PLAY**
 
-- **When Trigger unpatched:** **Detect steps automatically** (default) or **Use internal clock** (see [**Clocking**](#clocking)).
-- **Steps per bar:** steps per bar of TEMPO with **Use internal clock**, and how the display turns triggers at TRIGGER into a tempo: 1, 2, 3, 4, 6, 8, 12 or 16 (default 16).
+- **When Clock unpatched:** **Detect steps automatically** (default) or **Use internal clock** (see [**Clocking**](#clocking)).
+- **Steps per bar:** steps per bar of TEMPO with **Use internal clock**, and how the display turns triggers at CLOCK into a tempo: 1, 2, 3, 4, 6, 8, 12 or 16 (default 16).
 - **STEP CV waits for clock:** on by default. See **STEP CV**.
 - **Sequence change waits for clock:** on by default. See **‹ ›**.
-- **One-shot on Reset:** off by default. When on, RESET plays one pass through the sequence (the LENGTH steps once; in Ping-pong, there and back to step 1), then playback stops until the next RESET. With TRIGGER patched, the pass starts on the first trigger after RESET. Turning it on returns to step 1 and waits for RESET; turning it off restarts playback.
+- **One-shot on Reset:** off by default. When on, RESET plays one pass through the sequence (the LENGTH steps once; in Ping-pong, there and back to step 1), then playback stops until the next RESET. With CLOCK patched, the pass starts on the first trigger after RESET. Turning it on returns to step 1 and waits for RESET; turning it off restarts playback.
 - **Shift only notes up to Length:** SHIFT rotates only the steps LENGTH plays, leaving the rest in place (default on). Off, it rotates the whole sequence.
 
 **EDIT**

@@ -91,7 +91,7 @@ static bool sameSources(const Sources& a, const Sources& b) {
 	return true;
 }
 
-// What clocks recording and playback: a TRIGGER cable, else the Detect
+// What clocks recording and playback: a CLOCK cable, else the Detect
 // menu setting picks change detection or the internal clock
 // One edit cursor: Mockingbird's own (SELECT and EDIT) or a Chick channel
 // EDIT is absolute with pickup: the knob takes over its step once it passes
@@ -163,6 +163,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		TRIG_OUTPUT,
 		MAIN_OUTPUT,
 		EOC_OUTPUT,  // added after release: appended so saved patches keep their cables
+		CLOCK_OUTPUT,  // likewise
 		OUTPUTS_LEN
 	};
 	enum LightId {
@@ -195,7 +196,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	// A sequence loaded by ‹ › or the SEQUENCE jack waits for the next clock (on) or plays at once (off)
 	bool seqWaits = true;
 	shapes::IdleOutput idleOutput = shapes::IdleOutput::Zero;
-	// Without a TRIGGER cable: change detection (on) or TEMPO's clock (off)
+	// Without a CLOCK cable: change detection (on) or TEMPO's clock (off)
 	bool detectSetting = true;
 	int stepsPerBar = 16;
 	int thresholdIndex = kDefaultThreshold;  // into kThresholds
@@ -228,9 +229,10 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	shapes::ClockTicker ticker;
 	shapes::StepSchmitt trigSchmitt, recGate, resetGate;
 	shapes::BipolarTrigger seqJack;  // SEQUENCE: + next, - previous
-	shapes::TriggerTempo trigTempo;  // the display's tempo with TRIGGER patched
+	shapes::TriggerTempo trigTempo;  // the display's tempo with CLOCK patched
 	shapes::Trigger trigOut;
 	shapes::Trigger eocOut;  // EOC: a pulse as each pass ends
+	shapes::Trigger clockOut;  // CLOCK out with nothing in CLOCK: a pulse per internal tick
 	dsp::BooleanTrigger dirButton;
 	bool recording = false;
 	// The clock source at the RECORD press, for the whole take
@@ -254,7 +256,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 	double handOffEnd = 0.0;
 	bool playerResetPending = false;
 	// A loaded sequence waiting for the clock, and whether a clock is running
-	// to bring it: without one (no TRIGGER cable in TRIG mode, a finished
+	// to bring it: without one (no CLOCK cable in Trigger mode, a finished
 	// one-shot, nothing to play) a load plays at once
 	Take queuedLoad;
 	bool loadQueued = false;
@@ -564,7 +566,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		// Randomizing either would pick or rewrite a step
 		configParam<StepsQuantity>(SELECT_PARAM, 0.f, 1.f, 0.f, "Select")->randomizeEnabled = false;
 		configParam<EditQuantity>(EDIT_PARAM, 0.f, 1.f, 0.5f, "Edit")->randomizeEnabled = false;
-		configButton(STEP_TRIG_PARAM, "Step trigger");
+		configButton(STEP_TRIG_PARAM, "Set trigger");
 		configButton(SHIFT_LEFT_PARAM, "Shift left");
 		configButton(SHIFT_RIGHT_PARAM, "Shift right");
 		configButton(SEQ_PREV_PARAM, "Previous sequence");
@@ -573,7 +575,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		configButton(SEQ_DELETE_PARAM, "Delete saved sequence");
 		configButton(DOUBLE_PARAM, "Add");
 		configInput(CV_INPUT, "CV");
-		configInput(TRIG_INPUT, "Trigger in");
+		configInput(TRIG_INPUT, "Clock in");
 		configInput(RECORD_INPUT, "Record gate");
 		configInput(RESET_INPUT, "Reset");
 		configInput(DIR_INPUT, "Direction CV");
@@ -585,6 +587,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		configOutput(TRIG_OUTPUT, "Trigger out");
 		configOutput(MAIN_OUTPUT, "Main");
 		configOutput(EOC_OUTPUT, "End of cycle");
+		configOutput(CLOCK_OUTPUT, "Clock out");
 		// No tooltips for the lights inside buttons: hovering one shows the
 		// button's, which names its setting
 		// A new module starts with eight 0 V steps to edit; a patch's own
@@ -759,7 +762,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		else if (trigTempo.seenEdge)
 			trigTempo.reset();
 		// TEMPO follows the triggers' tempo, so the internal clock carries on
-		// at it when they stop or TRIGGER is unpatched (a triggered take's
+		// at it when they stop or CLOCK is unpatched (a triggered take's
 		// reference tempo is then the triggers', so it also plays at their rate)
 		if (trigConnected && controlCount == 0) {
 			double followed = trigTempo.bpm(stepsPerBar);
@@ -806,6 +809,12 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		if (recStart || playReset)
 			ticker.reset();
 		bool tick = ticker.process(timebase, bpm, stepsPerBar, args.sampleTime);
+		// CLOCK out: CLOCK in's own voltage, else the internal clock (TEMPO and
+		// Steps per bar, in Detect too), recording or not
+		if (tick)
+			clockOut.fire();
+		float clockOutV = clockOut.process(args.sampleTime);
+		outputs[CLOCK_OUTPUT].setVoltage(trigConnected ? cv(TRIG_INPUT) : clockOutV);
 
 		if (recStart) {
 			// The recording replaces the sequence: a waiting load is dropped
@@ -925,7 +934,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		outputs[MAIN_OUTPUT].setVoltage(out);
 		outputs[EOC_OUTPUT].setVoltage(eocOut.process(args.sampleTime));
 		float trigOutV = trigOut.process(args.sampleTime);
-		// With no sequence and while recording, TRIGGER out follows TRIGGER in, as OUT follows IN
+		// With no sequence and while recording, TRIG out follows CLOCK in, as OUT follows IN
 		if ((busy || seq.empty()) && trigConnected)
 			trigOutV = clamp(cv(TRIG_INPUT), -10.f, 10.f);
 		outputs[TRIG_OUTPUT].setVoltage(trigOutV);
@@ -967,7 +976,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 
 	// One recording sample. Trigger: each trigger; Clock: the internal tick
 	// as a one-sample trigger; Detect: change detection.
-	// Without a TRIGGER cable, TRIGGER out fires as each step is logged (with one, it follows TRIGGER in)
+	// Without a CLOCK cable, TRIG out fires as each step is logged (with one, it follows CLOCK in)
 	void recordSample(float in, bool trigHigh, bool tick, bool trigConnected) {
 		double t = recTime;
 		int before = log.count;
@@ -1742,7 +1751,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 			shapes::rotate(s, left ? -1 : 1, shiftWithinLength ? playLength : 0);
 			bump();
 		}
-		// STEP TRIG: SELECT's step stops (or starts again) sending TRIG OUT
+		// SET TRIG: SELECT's step stops (or starts again) sending TRIG OUT
 		if (stepTrig) {
 			endHolds();
 			shapes::toggleTrig(s, selection);
@@ -1855,7 +1864,7 @@ struct Mockingbird : Module, MenuUndoFilter, MockingbirdView {
 		json_object_set_new(rootJ, "refBpm", json_real(f.refBpm));
 		json_object_set_new(rootJ, "swing", json_real(f.swing));
 		json_object_set_new(rootJ, "grid", json_boolean(f.grid));
-		// STEP TRIG: the steps whose trigger is off, by index (none: no key)
+		// SET TRIG: the steps whose trigger is off, by index (none: no key)
 		if (!f.trigOff.empty()) {
 			json_t* offJ = json_array();
 			for (long long i : f.trigOff)
@@ -2683,16 +2692,17 @@ struct MockingbirdWidget : ModuleWidget {
 		addParam(createParamCentered<TL1105>(mm2px(Vec(89.086, rPlay)), module, M::SHIFT_LEFT_PARAM));
 		addParam(createParamCentered<TL1105>(mm2px(Vec(95.886, rPlay)), module, M::SHIFT_RIGHT_PARAM));
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(108.002, rPlay)), module, M::DOUBLE_PARAM));
-		// Bottom row: SELECT, EDIT, STEP TRIG, then EOC, TRIGGER and OUT
+		// Bottom row: SELECT, EDIT, SET TRIG, then CLOCK, TRIG, EOC and OUT
 		const float rBot = 115.059f;
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(9.861, rBot)), module, M::SELECT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(19.661, rBot)), module, M::SELECT_INPUT));
-		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(33.693, rBot)), module, M::EDIT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.493, rBot)), module, M::EDIT_INPUT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(57.06, rBot)), module, M::STEP_TRIG_PARAM));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(77.249, rBot)), module, M::EOC_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(91.171, rBot)), module, M::TRIG_OUTPUT));
-		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(106.429, rBot)), module, M::MAIN_OUTPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(8.4, rBot)), module, M::SELECT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(18.2, rBot)), module, M::SELECT_INPUT));
+		addParam(createParamCentered<EditKnobWidget>(mm2px(Vec(29.115, rBot)), module, M::EDIT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(38.915, rBot)), module, M::EDIT_INPUT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(51.272, rBot)), module, M::STEP_TRIG_PARAM));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(70.068, rBot)), module, M::CLOCK_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(82.537, rBot)), module, M::TRIG_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(93.919, rBot)), module, M::EOC_OUTPUT));
+		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(106.637, rBot)), module, M::MAIN_OUTPUT));
 	}
 
 #ifndef METAMODULE
@@ -2819,10 +2829,10 @@ struct MockingbirdWidget : ModuleWidget {
 			}));
 		menu->addChild(new MenuSeparator);
 		menu->addChild(createMenuLabel("PLAY"));
-		menu->addChild(createIndexSubmenuItem("When Trigger unpatched", {"Detect steps automatically", "Use internal clock"},
+		menu->addChild(createIndexSubmenuItem("When Clock unpatched", {"Detect steps automatically", "Use internal clock"},
 			[=]() { return module->detectSetting ? 0 : 1; },
 			[=](int i) {
-				withMenuUndo(module, "set when Trigger unpatched", [=]() { module->detectSetting = i == 0; });
+				withMenuUndo(module, "set when Clock unpatched", [=]() { module->detectSetting = i == 0; });
 			}));
 		std::vector<std::string> spbNames;
 		for (int c : kStepsPerBarChoices)

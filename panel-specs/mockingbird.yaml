@@ -24,6 +24,9 @@
 #    2.5 EDIT-STEP TRIG (to its label), 3.56 edge.
 #  - 2026-12-04 (STEP CV): PLAY row RESET, DIRECTION (arrow glyph), STEP CV, LENGTH, SHIFT, ADD
 #    (was DOUBLE), re-spread; see the PLAY row comment below.
+#  - 2026-12-24 (CLOCK out; local/panel-rounds/clock-round1, round 2 card 01): outputs CLOCK, TRIG, EOC, OUT.
+#    TRIGGER in is labelled CLOCK, TRIGGER out TRIG, STEP TRIG SET TRIG (12.9 wide, its unit width).
+#    EDIT plate 1.5..59.613, every gap 2.1; output plate 61.613..115.34, every gap 3.35.
 # DETECT is a menu setting now (default on). Labels 7.0 above control centres.
 # DELETE's red cap is module art (res/DeleteButton_*.svg), TL1105-sized.
 # Regenerate with (see panel-specs/README.md for setup):
@@ -44,15 +47,15 @@ zones:
   - {x: 1.5, y: 58.0, w: 96.32, h: 20.333, rx: 2, fill: '#713957', opacity: 0.65}
   - {x: 1.5, y: 80.333, w: 113.84, h: 20.334, rx: 2, fill: '#61737e', opacity: 1.0}
   - {x: 99.82, y: 58.0, w: 15.52, h: 42.667, rx: 2, fill: '#61737e', opacity: 1.0}
-  - {x: 1.5, y: 102.667, w: 66.173, h: 20.333, rx: 2, fill: '#928652', opacity: 1.0}
-  - {x: 69.673, y: 102.667, w: 45.667, h: 20.333, rx: 2, fill: '#9a9a9a', opacity: 0.55}
-  - {x: 101.079, y: 109.709, w: 10.7, h: 10.7, rx: 5.35, fill: '#ffffff', opacity: 1.0}
-  - {x: 101.829, y: 110.459, w: 9.2, h: 9.2, rx: 4.6, fill: '#707070', opacity: 1.0}
+  - {x: 1.5, y: 102.667, w: 58.113, h: 20.333, rx: 2, fill: '#928652', opacity: 1.0}
+  - {x: 61.613, y: 102.667, w: 53.727, h: 20.333, rx: 2, fill: '#9a9a9a', opacity: 0.55}
+  - {x: 101.287, y: 109.709, w: 10.7, h: 10.7, rx: 5.35, fill: '#ffffff', opacity: 1.0}
+  - {x: 102.037, y: 110.459, w: 9.2, h: 9.2, rx: 4.6, fill: '#707070', opacity: 1.0}
 elements:
   - {name: SCREEN, kind: widget, rect: {x: 1.5, y: 17.0, w: 113.84, h: 39.0}}
   - {text: IN, x: 8.51, y: 63.392}
   - {name: CV_INPUT, x: 8.51, y: 70.392}
-  - {text: TRIGGER, x: 21.295, y: 63.392}
+  - {text: CLOCK, x: 21.295, y: 63.392}
   - {name: TRIG_INPUT, x: 21.295, y: 70.392}
   - {text: RECORD, x: 37.915, y: 63.392}
   - {name: RECORD_PARAM, widget: VCVBezel, x: 33.665, y: 70.392}
@@ -82,22 +85,24 @@ elements:
   - {name: SHIFT_RIGHT_PARAM, widget: TL1105, x: 95.886, y: 92.725}
   - {text: ADD, x: 108.002, y: 85.725}
   - {name: DOUBLE_PARAM, widget: VCVButton, x: 108.002, y: 92.725}
-  - {text: SELECT, x: 14.761, y: 108.059}
-  - {name: SELECT_PARAM, x: 9.861, y: 115.059}
-  - {name: SELECT_INPUT, x: 19.661, y: 115.059}
-  - {text: EDIT, x: 38.593, y: 108.059}
-  - {name: EDIT_PARAM, x: 33.693, y: 115.059}
-  - {name: EDIT_INPUT, x: 43.493, y: 115.059}
-  - {text: STEP TRIG, x: 57.06, y: 108.059}
-  - {name: STEP_TRIG_PARAM, widget: VCVButton, x: 57.06, y: 115.059}
+  - {text: SELECT, x: 13.3, y: 108.059}
+  - {name: SELECT_PARAM, x: 8.4, y: 115.059}
+  - {name: SELECT_INPUT, x: 18.2, y: 115.059}
+  - {text: EDIT, x: 34.015, y: 108.059}
+  - {name: EDIT_PARAM, x: 29.115, y: 115.059}
+  - {name: EDIT_INPUT, x: 38.915, y: 115.059}
+  - {text: SET TRIG, x: 51.272, y: 108.059}
+  - {name: STEP_TRIG_PARAM, widget: VCVButton, x: 51.272, y: 115.059}
   - {text: TEMPO, x: 107.58, y: 63.392}
   - {name: TEMPO_PARAM, x: 107.58, y: 70.392}
-  - {text: EOC, x: 77.249, y: 108.059}
-  - {name: EOC_OUTPUT, x: 77.249, y: 115.059}
-  - {text: TRIGGER, x: 91.171, y: 108.059}
-  - {name: TRIG_OUTPUT, x: 91.171, y: 115.059}
-  - {text: OUT, x: 106.429, y: 108.059}
-  - {name: MAIN_OUTPUT, x: 106.429, y: 115.059}
+  - {text: CLOCK, x: 70.068, y: 108.059}
+  - {name: CLOCK_OUTPUT, x: 70.068, y: 115.059}
+  - {text: TRIG, x: 82.537, y: 108.059}
+  - {name: TRIG_OUTPUT, x: 82.537, y: 115.059}
+  - {text: EOC, x: 93.919, y: 108.059}
+  - {name: EOC_OUTPUT, x: 93.919, y: 115.059}
+  - {text: OUT, x: 106.637, y: 108.059}
+  - {name: MAIN_OUTPUT, x: 106.637, y: 115.059}
 glyphs:
   - {src: glyphs/weaver/step-back.svg, at: [51.615, 70.392]}
   - {src: glyphs/weaver/step-forward.svg, at: [77.845, 70.392]}

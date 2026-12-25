@@ -1,4 +1,4 @@
-// Mockingbird: the tempo read from TRIGGER's pulses
+// Mockingbird: the tempo read from CLOCK in's pulses
 #include "shapes/TriggerTempo.hpp"
 #include <cassert>
 #include <cmath>

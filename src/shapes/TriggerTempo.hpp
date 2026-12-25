@@ -1,7 +1,7 @@
 #pragma once
 
-// The step rate of incoming triggers (Mockingbird's TRIGGER, Descartes'
-// CLOCK). The mean of the last few intervals between rising edges, so swung
+// The step rate of incoming triggers (Mockingbird's and
+// Descartes' CLOCK). The mean of the last few intervals between rising edges, so swung
 // triggers read steady; none until two edges have arrived, and none once the
 // triggers stop (no edge for twice the mean interval). Triggers that resume,
 // or slow to under half the rate, start the reading over.

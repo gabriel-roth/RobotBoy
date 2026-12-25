@@ -33,7 +33,7 @@ struct MockingbirdSnapshot {
 	int length = 0;  // steps played (1..count), 0 when empty
 	int direction = 0;  // shapes::Direction after DIR CV
 	float playBpm = 120.f;  // TEMPO
-	float trigBpm = 0.f;  // measured from TRIGGER's pulses, 0 none
+	float trigBpm = 0.f;  // measured from CLOCK in's pulses, 0 none
 	bool recording = false;
 	bool analysing = false;
 	bool triggerConnected = false;

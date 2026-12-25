@@ -293,7 +293,7 @@ static void trigFlags() {
 	assert(!anyTrigOff(z) && !z.trigRow);
 }
 
-// History sees a STEP TRIG press: a toggle alone is a change
+// History sees a SET TRIG press: a toggle alone is a change
 static void historySeesTrigToggle() {
 	StepSequence a = defaultSequence();
 	StepSequence b = a;

@@ -23,8 +23,8 @@ struct StepSequence {
 	// The TEMPO a take plays at its recorded rate (Detect playback scales by
 	// refBpm / TEMPO). 0: unknown, the player falls back to tempoBpm.
 	double refBpm = 0.0;
-	// STEP TRIG: steps whose TRIG OUT pulse is skipped (OUT still moves), and
-	// whether the display shows the trigger dots (from the first STEP TRIG
+	// SET TRIG: steps whose TRIG OUT pulse is skipped (OUT still moves), and
+	// whether the display shows the trigger dots (from the first SET TRIG
 	// press until a new recording)
 	bool trigOff[kMaxSteps] = {};
 	bool trigRow = false;
@@ -55,7 +55,7 @@ void setStep(StepSequence& s, int i, float v, EditMode mode);
 // Only the first span steps turn when span is given (0 or less, or more than
 // count: all of them).
 void rotate(StepSequence& s, int dir, int span = 0);
-// STEP TRIG on step i: turns its trigger off or back on and shows the dots
+// SET TRIG on step i: turns its trigger off or back on and shows the dots
 // row. Out of range: nothing.
 void toggleTrig(StepSequence& s, int i);
 // Any of the first count steps with its trigger off

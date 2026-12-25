@@ -67,9 +67,9 @@ struct MockingbirdDisplay : shapeui::Screen {
 	// Spelled out where the header has room (VCV), short otherwise (MetaModule)
 	static const char* clockName(ClockSource c, bool full) {
 		switch (c) {
-			case ClockSource::Trigger: return full ? "TRIGGER" : "TRIG";
+			case ClockSource::Trigger: return full ? "EXT CLOCK" : "EXT";
 			case ClockSource::Detect: return "DETECT";
-			default: return "CLOCK";
+			default: return full ? "INT CLOCK" : "INT";
 		}
 	}
 
@@ -203,7 +203,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 			}
 			j = end + 1;
 		}
-		// The brackets take a row from the plot's foot, and once STEP TRIG has
+		// The brackets take a row from the plot's foot, and once SET TRIG has
 		// been used the trigger dots take one above them
 		const float bracketPx = mm2px(2.8f * kText);
 		if (runCount > 0)
@@ -333,7 +333,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 		}
 
 		// Trigger dots under the columns: filled where the step sends TRIG OUT,
-		// hollow where STEP TRIG turned it off; SELECT's step's in white
+		// hollow where SET TRIG turned it off; SELECT's step's in white
 		if (plot && dots) {
 			float rad = 0.5f * std::min(colW * 0.6f, dotRowPx), stroke = mm2px(0.2f);
 			for (int i = 0; i < shown; i++) {
@@ -361,7 +361,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 		// Playhead and SELECT's step share a row under the plot (under the
 		// brackets or the dots when there are any): the playhead a small
 		// triangle, SELECT's step a white line under its column, also when a
-		// Chick holds the step (STEP TRIG and the readout act on SELECT's step).
+		// Chick holds the step (SET TRIG and the readout act on SELECT's step).
 		// Where they meet, the line breaks around the triangle.
 		const float markW = mm2px(0.9f), markH = mm2px(1.2f);
 		const float markY = runCount > 0 ? bracketY + 0.5f * bracketPx + mm2px(0.4f)
@@ -508,7 +508,7 @@ struct MockingbirdDisplay : shapeui::Screen {
 
 
 		// Header: steps (played/all), clock, edit mode, direction; the tempo at the right:
-		// TEMPO on the internal clock, the triggers' rate with TRIGGER patched, and in Detect
+		// TEMPO on the internal clock, the triggers' rate with CLOCK patched, and in Detect
 		// the take's tempo and swing, or with no grid found, TEMPO as a speed
 		// Spelled out when it all fits, else short names, then less tempo, then no direction
 		float bpmShown = 0.f;
