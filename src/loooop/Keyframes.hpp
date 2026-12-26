@@ -1,11 +1,12 @@
 #pragma once
 #include "dsp/LoopEngine.hpp"
+#include "ExpanderLink.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
 #include <cmath>
 
-// Fraaames' keyframes, apart from Rack so the tests can reach them.
+// Frame' keyframes, apart from Rack so the tests can reach them.
 namespace loooop {
 
 // A playhead's knobs, in the order both loopers have them. Löp's playhead
@@ -120,43 +121,6 @@ private:
 	std::atomic<int> current_{-1};
 };
 
-// SELECT's knob and CV as a frame number, read at control rate. It reports a
-// change only when the controls move, not when frames come and go. Two guards
-// keep it steady: it holds its number until the voltage is well past halfway
-// to the next, and a new number has to last two readings, so a voltage on
-// its way somewhere doesn't recall the frames it passes.
-class KeyframeSelector {
-public:
-	// knob: 0-based frame number. One semitone of CV per frame. True when
-	// number() has changed.
-	bool process(float knob, float volts) {
-		const float want = position(knob, volts);
-		if (std::fabs(want - float(number_)) <= 0.6f) {
-			pending_ = number_;
-			return false;
-		}
-		const int n = int(want + 0.5f);
-		if (n != pending_) {
-			pending_ = n;
-			return false;
-		}
-		number_ = n;
-		return true;
-	}
-	// Takes on the controls as they are, for when a patch opens
-	void prime(float knob, float volts) {
-		number_ = pending_ = int(position(knob, volts) + 0.5f);
-	}
-	int number() const { return number_; }
-
-private:
-	static float position(float knob, float volts) {
-		const float v = knob + volts * 12.f, hi = float(KeyframeBank::kMax - 1);
-		return v < hi ? (v > 0.f ? v : 0.f) : hi;
-	}
-	int number_ = 0, pending_ = 0;
-};
-
 // GLIDE: moves the knobs to a keyframe over time. A knob turned meanwhile
 // stays where it was put.
 class KeyframeGlide {
@@ -205,27 +169,17 @@ private:
 	float time_ = 0.f, rate_ = 1.f;
 };
 
-// Marks a looper, so Fraaames can tell what it's beside.
-struct KeyframeHost {
-	virtual ~KeyframeHost() = default;
-};
-
-// The link between Fraaames and a looper. They can run on two threads (on
-// MetaModule, two cores), so every value is a single atomic word. The looper
-// fills `now`; Fraaames fills `target`, then counts the recall. If two
+// The link between Frame and a looper (see LooperExpander). The looper
+// fills `now`; Frame fills `target`, then counts the recall. If two
 // recalls overlap, the second one's count makes the looper read again.
-struct KeyframeLink {
+struct KeyframeLink : LooperExpander {
 	using Values = std::array<std::atomic<float>, kKeyframeValues>;
 
-	virtual ~KeyframeLink() = default;
-
-	// The looper Fraaames has chosen: a looper serves it only if this is itself
-	std::atomic<const KeyframeHost*> host{nullptr};
-	// Looper to Fraaames, every control block. 0 heads: nothing yet
+	// Looper to Frame, every control block. 0 heads: nothing yet
 	Values now{};
 	std::atomic<int> nowHeads{0};
 	std::atomic<bool> gliding{false};
-	// Fraaames to the looper
+	// Frame to the looper
 	Values target{};
 	std::atomic<int> targetHeads{0};
 	std::atomic<uint32_t> recalls{0};

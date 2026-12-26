@@ -123,7 +123,7 @@ struct Loooop : LooperModule<Loooop> {
 	}
 
 	void process(const ProcessArgs& args) override {
-		processKeyframes(args.sampleTime);
+		processExpanders(args);
 		int od = processTransport();
 
 		for (int h = 0; h < LoopEngine::NUM_HEADS; ++h) {
@@ -142,6 +142,7 @@ struct Loooop : LooperModule<Loooop> {
 		loooop::StereoInput in = readInput();
 		std::array<LoopEngine::HeadOut, LoopEngine::NUM_HEADS> heads;
 		engine.process(in.l, in.r, heads);
+		applyTapeGain(heads);
 
 		// The head outputs carry each head at full level; Level and Pan
 		// shape only its contribution to the mix. Head outputs saturate

@@ -1,4 +1,4 @@
-// Fraaames: the keyframe bank, SELECT, GLIDE, and the engine's recall fade.
+// Frame: the keyframe bank, SELECT, GLIDE, and the engine's recall fade.
 #include "../../src/loooop/Keyframes.hpp"
 #include <cstdio>
 #include <cmath>
@@ -65,7 +65,7 @@ static void testMatches() {
 }
 
 static void testSelector() {
-	KeyframeSelector s;
+	NumberSelector s(KeyframeBank::kMax);
 	s.prime(6.f, 0.f);
 	check(!s.process(6.f, 0.f) && s.number() == 6, "a patch's saved SELECT recalls nothing");
 	check(!s.process(7.f, 0.f) && s.process(7.f, 0.f) && s.number() == 7, "a new number needs two readings");

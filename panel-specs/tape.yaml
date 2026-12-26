@@ -1,0 +1,63 @@
+# Tape panel spec (vcv-panel-gen) - generates res/Tape.svg. Regenerate with
+# (see panel-specs/README.md for setup):
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/tape.yaml --out res/Tape.svg
+#
+# Scratch panel: black and white, 10 HP. The real panel design comes later.
+# Keep every position in sync with src/Tape.cpp.
+#  - Display 4:3 as Frame's, all jacks below it.
+#  - Six speed buttons; then PLAY, REVERSE, WOW and INERTIA, each over its
+#    jack; then two rows of jacks, the outputs on a grey plate.
+slug: Tape
+name: TAPE
+hp: 10
+
+theme:
+  background: "#000000"
+  text_color: "#ffffff"
+  title_color: "#ffffff"
+  screws: none    # the module widget draws its own ScrewBlack corners.
+
+title:
+  size: 5.5
+
+zones:
+  - {x: 20.6, y: 107.2, w: 28.7, h: 14.2, rx: 2, fill: '#ffffff', opacity: 0.25}
+
+grids:
+  speeds:
+    cols: [5.9, 13.7, 21.5, 29.3, 37.1, 44.9]
+    rows: {label: 53.5, button: 58.5}
+  main:
+    cols: [7.9, 19.57, 31.23, 42.9]
+    rows: {label: 67.0, control: 74.0, jack: 85.0}
+  jacks:
+    cols: [5.9, 15.65, 25.4, 35.15, 44.9]
+    rows: {label1: 95.0, jack1: 101.0, label2: 110.0, jack2: 116.0}
+
+elements:
+  - {name: DISPLAY, kind: widget, rect: {x: 1.5, y: 13.0, w: 47.8, h: 35.85}}
+
+  - row: {grid: speeds, at: label, size: 2.0}
+    place: ["-2", "-1", "-1/2", "1/2", "1", "2"]
+  - row: {grid: speeds, at: button}
+    place: [{name: SPEED1_PARAM, widget: VCVButton}, {name: SPEED2_PARAM, widget: VCVButton}, {name: SPEED3_PARAM, widget: VCVButton}, {name: SPEED4_PARAM, widget: VCVButton}, {name: SPEED5_PARAM, widget: VCVButton}, {name: SPEED6_PARAM, widget: VCVButton}]
+
+  - row: {grid: main, at: label, size: 2.0}
+    place: [PLAY, REVERSE, WOW, INERTIA]
+  - row: {grid: main, at: control}
+    place: [{name: PLAY_PARAM, widget: VCVButton}, {name: REVERSE_PARAM, widget: VCVButton}, {name: WOW_PARAM}, {name: INERTIA_PARAM}]
+  - row: {grid: main, at: jack}
+    place: [{name: PLAY_INPUT}, {name: REVERSE_INPUT}, {name: WOW_INPUT}, {name: INERTIA_INPUT}]
+
+  - row: {grid: jacks, at: label1, size: 2.0}
+    place: [HOLD, PREV, NEXT, RAND, SELECT]
+  - row: {grid: jacks, at: jack1}
+    place: [{name: HOLD_INPUT}, {name: PREV_INPUT}, {name: NEXT_INPUT}, {name: RANDOM_INPUT}, {name: SELECT_INPUT}]
+  - {text: SPEED, x: 5.9, y: 110.0, size: 2.0}
+  - {text: SPEED, x: 25.4, y: 110.0, size: 2.0}
+  - {text: GATE, x: 35.15, y: 110.0, size: 2.0}
+  - {text: CLICK, x: 44.9, y: 110.0, size: 2.0}
+  - {name: SPEED_INPUT, x: 5.9, y: 116.0}
+  - {name: SPEED_OUTPUT, x: 25.4, y: 116.0}
+  - {name: PLAYING_OUTPUT, x: 35.15, y: 116.0}
+  - {name: CLICK_OUTPUT, x: 44.9, y: 116.0}

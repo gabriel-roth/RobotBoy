@@ -1,11 +1,12 @@
-#include "Fraaames.hpp"
+#include "Frame.hpp"
 #include "ShapeGenerator.hpp"
+#include "loooop/ExpanderChain.hpp"
 #include "loooop/HeadColors.hpp"
 
 using loooop::Keyframe;
 using loooop::KeyframeBank;
 
-Fraaames::Fraaames() {
+Frame::Frame() {
 	config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 	configButton(FIRST_PARAM, "First");
 	configButton(PREV_PARAM, "Previous");
@@ -27,12 +28,8 @@ Fraaames::Fraaames() {
 	configInput(SELECT_INPUT, "Select CV");
 }
 
-// The looper on the left, else the one on the right
-void Fraaames::findHost() {
-	loooop::KeyframeHost* found = leftExpander.module
-		? dynamic_cast<loooop::KeyframeHost*>(leftExpander.module) : nullptr;
-	if (!found && rightExpander.module)
-		found = dynamic_cast<loooop::KeyframeHost*>(rightExpander.module);
+void Frame::findHost() {
+	const loooop::LooperHost* found = loooop::findLooper(this);
 	if (found == host.load(std::memory_order_relaxed))
 		return;
 	nowHeads.store(0, std::memory_order_relaxed);   // until the new one sends its knobs
@@ -40,13 +37,13 @@ void Fraaames::findHost() {
 	host.store(found, std::memory_order_relaxed);
 }
 
-void Fraaames::recallCurrent() {
+void Frame::recallCurrent() {
 	const int i = bank.current();
 	if (i >= 0)   // the menu can empty the bank from the other thread
 		recall(bank.frame(i));
 }
 
-void Fraaames::press(int button) {
+void Frame::press(int button) {
 	bool changed = false;
 	switch (button) {
 		case FIRST_PARAM: changed = bank.select(0); break;
@@ -63,7 +60,7 @@ void Fraaames::press(int button) {
 		recallCurrent();
 }
 
-void Fraaames::process(const ProcessArgs& args) {
+void Frame::process(const ProcessArgs& args) {
 	const bool settling = settleTime > 0.f;
 	if (settling)
 		settleTime -= args.sampleTime;
@@ -91,7 +88,7 @@ void Fraaames::process(const ProcessArgs& args) {
 		recallCurrent();
 }
 
-void Fraaames::onReset(const ResetEvent& e) {
+void Frame::onReset(const ResetEvent& e) {
 	Module::onReset(e);
 	bank.clear();
 	recallKnobs = loooop::kAllKnobs;
@@ -99,7 +96,7 @@ void Fraaames::onReset(const ResetEvent& e) {
 }
 
 // A keyframe is a list of its values: 4 for Löp, 24 for Loooop.
-json_t* Fraaames::dataToJson() {
+json_t* Frame::dataToJson() {
 	json_t* rootJ = json_object();
 	json_t* framesJ = json_array();
 	for (int i = 0; i < bank.count(); i++) {
@@ -118,7 +115,7 @@ json_t* Fraaames::dataToJson() {
 	return rootJ;
 }
 
-void Fraaames::dataFromJson(json_t* rootJ) {
+void Frame::dataFromJson(json_t* rootJ) {
 	json_t* framesJ = json_object_get(rootJ, "keyframes");
 	bank.clear();
 	for (size_t i = 0; i < json_array_size(framesJ); i++) {
@@ -142,8 +139,8 @@ void Fraaames::dataFromJson(json_t* rootJ) {
 
 // The current keyframe's number, how many there are, whether the knobs have
 // moved off it, and each playhead's window in it (without Grid and jitter).
-struct FraaamesDisplay : shapeui::Screen {
-	Fraaames* module = nullptr;
+struct FrameDisplay : shapeui::Screen {
+	Frame* module = nullptr;
 
 	void text(NVGcontext* vg, float x, float y, float px, int align, NVGcolor color, const std::string& s) {
 		shapeui::fontSize(vg, px);
@@ -222,24 +219,24 @@ struct FraaamesDisplay : shapeui::Screen {
 	}
 };
 
-struct FraaamesWidget : ModuleWidget {
-	FraaamesWidget(Fraaames* module) {
+struct FrameWidget : ModuleWidget {
+	FrameWidget(Frame* module) {
 		setModule(module);
-		setPanel(createPanel(asset::plugin(pluginInstance, "res/Fraaames.svg")));
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Frame.svg")));
 
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Positions match panel-specs/fraaames.yaml. The display is 4:3, to
+		// Positions match panel-specs/frame.yaml. The display is 4:3, to
 		// fill MetaModule's screen
-		FraaamesDisplay* display = createWidget<FraaamesDisplay>(mm2px(Vec(1.5, 13.0)));
+		FrameDisplay* display = createWidget<FrameDisplay>(mm2px(Vec(1.5, 13.0)));
 		display->box.size = mm2px(Vec(47.8, 35.85));
 		display->module = module;
 		addChild(display);
 
-		using F = Fraaames;
+		using F = Frame;
 		static constexpr float x[4] = {7.9f, 19.57f, 31.23f, 42.9f};
 		static const int recallButtons[4] = {F::FIRST_PARAM, F::PREV_PARAM, F::NEXT_PARAM, F::RANDOM_PARAM};
 		static const int recallInputs[4] = {F::FIRST_INPUT, F::PREV_INPUT, F::NEXT_INPUT, F::RANDOM_INPUT};
@@ -256,7 +253,7 @@ struct FraaamesWidget : ModuleWidget {
 	}
 
 	void appendContextMenu(Menu* menu) override {
-		Fraaames* module = getModule<Fraaames>();
+		Frame* module = getModule<Frame>();
 		if (!module)
 			return;
 		menu->addChild(new MenuSeparator);
@@ -284,4 +281,4 @@ struct FraaamesWidget : ModuleWidget {
 	}
 };
 
-Model* modelFraaames = createModel<Fraaames, FraaamesWidget>("Fraaames");
+Model* modelFrame = createModel<Frame, FrameWidget>("Frame");

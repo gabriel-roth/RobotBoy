@@ -4,7 +4,7 @@
 
 <img src="screenshots/Loooop.png" alt="Loooop module" height="500">
 
-A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document, along with **[Fraaames](#fraaames)**, an expander that saves and recalls the playhead knobs.
+A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document, along with two expanders: **[Frame](#frame)**, which saves and recalls the playhead knobs, and **[Tape](#tape)**, a tape machine's transport.
 
 ---
 
@@ -127,9 +127,9 @@ Its **Speed** knob controls playback rate (`1` = normal, below zero = backward);
 
 ---
 
-## Fraaames
+## Frame
 
-**Fraaames** is an expander for Loooop and Löp that saves the playhead knobs as **keyframes** and recalls them from buttons, triggers, or CV. In VCV Rack, place it directly beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu.
+**Frame** is an expander for Loooop and Löp that saves the playhead knobs as **keyframes** and recalls them from buttons, triggers, or CV. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu.
 
 A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level (on Löp, the first four). Recalling one moves the knobs and restarts the playheads that are playing. CVs still add to the knobs. There's room for 64 keyframes, which are saved with the patch, and they still work after you record a new loop.
 
@@ -144,3 +144,28 @@ A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level 
 The display shows the current keyframe's number, how many there are, and each playhead's window. It says *edited* when the knobs have moved away from the keyframe.
 
 In the options menu, **Recall** picks which knobs a keyframe moves, **Restart playheads** can be turned off, and **Delete all keyframes** clears the list. On MetaModule, a recalled knob won't match the physical knob mapped to it until you turn that knob.
+
+---
+
+## Tape
+
+**Tape** is an expander for Loooop and Löp that makes the loop behave like a tape machine: it starts and stops with inertia, changes speed and direction, and wobbles. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. Tape and Frame can share a looper, one on each side or both in a row.
+
+The tape speed multiplies the **Speed** of every playhead, so four playheads at different speeds keep their relationship as the tape slows down or reverses. The playheads fade out as the tape stops. Recording isn't affected.
+
+- **PLAY** — plays and pauses.
+- **REVERSE** — changes direction at once, without inertia.
+- **-2** to **2** — the tape speed. A speed chosen while paused takes effect when you press PLAY.
+- **WOW** — varies the speed by up to 10%. 5 V at its jack adds a full turn of the knob, for up to 20%.
+- **INERTIA** — the time the tape takes to reach a new speed, 0.1 to 2 seconds. 5 V at its jack adds 2 seconds.
+- **HOLD** — a gate that plays while it's high and pauses while it's low. While it's patched, PLAY does nothing.
+- **PREV**, **NEXT**, **RAND** — triggers that step through the speeds or pick another at random. PREV and NEXT wrap around.
+- **SELECT** — picks a speed by CV, one per semitone: 0 V is -2 and 5 semitones is 2. It acts when the voltage changes, so the buttons still work.
+- **SPEED** in — adds to the tape speed, even while paused. 5 V adds normal speed. Use it to scrub.
+- **SPEED** out — the tape speed as a voltage for other modules. 5 V is normal speed.
+- **GATE** — 10 V while playing.
+- **CLICK** — the clunk of the transport buttons.
+
+In VCV Rack, you can drag a reel on the display to move the tape by hand.
+
+The options menu sets the **Wow rate**, makes the **Double speeds run at 4x**, and plays the **Button clicks in the looper's mix**.

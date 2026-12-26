@@ -2,14 +2,14 @@
 #include "plugin.hpp"
 #include "loooop/Keyframes.hpp"
 
-// Fraaames: a keyframer for Loooop and Löp, on either side of one. A keyframe
+// Frame: a keyframer for Loooop and Löp, on either side of one. A keyframe
 // holds all of the looper's playhead knobs. SAVE adds one; FIRST, PREV, NEXT,
 // RANDOM and SELECT recall one, which moves the looper's knobs, over GLIDE's
 // time if it's up, and restarts its running playheads if it isn't. UPDATE
 // stores the knobs in the current keyframe, RESET goes back to it, DELETE
 // removes it. The looper does the work (LooperModule::processKeyframes); the
 // two talk through KeyframeLink.
-struct Fraaames : Module, loooop::KeyframeLink {
+struct Frame : Module, loooop::KeyframeLink {
 	// In panel order (unreleased: no saved patches to keep)
 	enum ParamId {
 		FIRST_PARAM,
@@ -42,7 +42,7 @@ struct Fraaames : Module, loooop::KeyframeLink {
 	static constexpr float kMaxGlide = 10.f;              // seconds
 
 	loooop::KeyframeBank bank;
-	loooop::KeyframeSelector selector;
+	loooop::NumberSelector selector{loooop::KeyframeBank::kMax};
 	dsp::BooleanTrigger buttons[kButtons];
 	dsp::SchmittTrigger triggers[kTriggers];
 	int countdown = 0;
@@ -58,7 +58,7 @@ struct Fraaames : Module, loooop::KeyframeLink {
 		void setDisplayValue(float s) override { setValue(std::cbrt(clamp(s, 0.f, kMaxGlide) / kMaxGlide)); }
 	};
 
-	Fraaames();
+	Frame();
 	void process(const ProcessArgs& args) override;
 	void onReset(const ResetEvent& e) override;
 	json_t* dataToJson() override;

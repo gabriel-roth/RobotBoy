@@ -1,7 +1,9 @@
 #pragma once
 #include "plugin.hpp"
 #include "LooperModuleDSP.hpp"
+#include "ExpanderChain.hpp"
 #include "Keyframes.hpp"
+#include "TapeMachine.hpp"
 #ifdef METAMODULE
 #include "PixelLoopDisplay.hpp"
 #include "gui/notification.hh"
@@ -16,7 +18,7 @@
 // common menu items. M is the module itself; its enums supply the ids, which
 // differ between the two. The menu-only params come last in both.
 template <class M>
-struct LooperModule : Module, loooop::KeyframeHost {
+struct LooperModule : Module, loooop::LooperHost {
 	static constexpr float kSmoothingTau = 0.002f;   // pan and dry/wet smoothing, seconds
 	// Trigger and gate thresholds. MetaModule's are a plain 1 V.
 #ifdef METAMODULE
@@ -35,12 +37,25 @@ struct LooperModule : Module, loooop::KeyframeHost {
 	robotboy::OnePoleSmoother mixSmoother{1.f, 1.f};   // starts at the Dry/wet default
 	float overdubPhase = 0.f;                          // Lock blink phase, [0,1)
 
-	// Fraaames, when one is attached (Keyframes.hpp)
-	static constexpr int kKeyframeInterval = 32;   // samples between control blocks
+	// Expanders
+	static constexpr int kExpanderInterval = 32;   // samples between control blocks
+	loooop::ExpanderChain chain;
+	int expanderCountdown = 0;
+	bool expandersOn = false;   // one is attached, or its effect is still easing off
+
+	// Tape, when one is attached (TapeMachine.hpp). Its speed and gain ramp from
+	// one control block's values to the next. They're in use from when it's
+	// attached until they're back at 1 after it goes.
+	loooop::TapeLink* tape = nullptr;
+	bool tapeOn = false;
+	float tapeSpeed = 1.f, tapeSpeedStep = 0.f;
+	float tapeGain = 1.f, tapeGainStep = 0.f;
+	uint32_t clicksSeen = 0;
+	loooop::TapeClick tapeClick;
+	static constexpr float kClickVolts = 2.f;   // quieter in the mix than at Tape's jack
+
+	// Frame, when one is attached (Keyframes.hpp)
 	loooop::KeyframeLink* keyframes = nullptr;
-	Module* keyframesModule = nullptr;   // the same, to check it's still there
-	bool keyframesLeft = false;
-	int keyframeCountdown = 0;
 	uint32_t recallsSeen = 0;
 	loooop::KeyframeGlide keyframeGlide;
 	// What the playheads do once the setters have their new knobs, and how many
@@ -174,23 +189,25 @@ struct LooperModule : Module, loooop::KeyframeHost {
 		return f;
 	}
 
-	// The Fraaames on either side that has chosen this looper
-	void linkKeyframes() {
-		loooop::KeyframeLink* found = nullptr;
-		for (bool left : {false, true}) {
-			Module* m = left ? leftExpander.module : rightExpander.module;
-			// dynamic_cast, not model ==: MetaModule SDK < 2.4 leaves model unset.
-			found = m ? dynamic_cast<loooop::KeyframeLink*>(m) : nullptr;
-			if (found && found->host.load(std::memory_order_relaxed) == this) {
-				keyframesModule = m;
-				keyframesLeft = left;
-				break;
-			}
-			found = nullptr;
-		}
-		if (found && found != keyframes)
-			recallsSeen = found->recalls.load(std::memory_order_relaxed);   // its earlier ones don't count
-		keyframes = found;
+	// The nearest of each expander that has chosen this looper. What they
+	// counted before now doesn't matter.
+	void linkExpanders() {
+		loooop::KeyframeLink* foundKeyframes = nullptr;
+		loooop::TapeLink* foundTape = nullptr;
+		chain.read(this, [&](loooop::LooperExpander* e) {
+			if (e->host.load(std::memory_order_relaxed) != this)
+				return;
+			if (!foundKeyframes)
+				foundKeyframes = dynamic_cast<loooop::KeyframeLink*>(e);
+			if (!foundTape)
+				foundTape = dynamic_cast<loooop::TapeLink*>(e);
+		});
+		if (foundKeyframes && foundKeyframes != keyframes)
+			recallsSeen = foundKeyframes->recalls.load(std::memory_order_relaxed);
+		keyframes = foundKeyframes;
+		if (foundTape && foundTape != tape)
+			clicksSeen = foundTape->clicks.load(std::memory_order_relaxed);
+		tape = foundTape;
 	}
 
 	void publishKnobs() {
@@ -217,27 +234,74 @@ struct LooperModule : Module, loooop::KeyframeHost {
 		publishKnobs();
 	}
 
-	// Fraaames, before anything reads the knobs. Recalls are looked for every
-	// sample; the rest happens each control block.
-	void processKeyframes(float sampleTime) {
-		if (keyframes && (keyframesLeft ? leftExpander.module : rightExpander.module) != keyframesModule)
-			keyframes = nullptr;   // removed or moved away
-		if (--keyframeCountdown <= 0) {
-			keyframeCountdown = kKeyframeInterval;
-			linkKeyframes();
-			engine.setSmoothJumps(keyframes || keyframeGlide.active());
-			if (keyframeGlide.active()) {
-				keyframeGlide.step(readKnobs(), kKeyframeInterval * sampleTime, [this](int h, int k, float v) {
-					params[M::keyframeParam(h, k)].setValue(v);
-				});
-				keyframeMove = MOVE_WINDOW;
-				keyframeMoveHeads = M::kHeads;
-			}
-			if (keyframes)
-				publishKnobs();
+	// The tape's speed and gain for the next control block
+	void updateTape(float sampleRate) {
+		float speed = 1.f, gain = 1.f;
+		if (tape) {
+			speed = tape->speed.load(std::memory_order_relaxed);
+			gain = tape->gain.load(std::memory_order_relaxed);
+			tape->served.store(true, std::memory_order_relaxed);
+			const uint32_t clicks = tape->clicks.load(std::memory_order_relaxed);
+			if (clicks != clicksSeen && tape->clicksToMix.load(std::memory_order_relaxed))
+				tapeClick.fire(sampleRate);
+			clicksSeen = clicks;
+			tapeOn = true;
 		}
+		else if (std::fabs(tapeSpeed - 1.f) < 1e-4f && std::fabs(tapeGain - 1.f) < 1e-4f) {
+			tapeSpeed = tapeGain = 1.f;
+			tapeOn = false;
+		}
+		tapeSpeedStep = (speed - tapeSpeed) * (1.f / kExpanderInterval);
+		tapeGainStep = (gain - tapeGain) * (1.f / kExpanderInterval);
+	}
+
+	// The expanders, before anything reads the knobs. With none attached
+	// this only counts down to the next look for one.
+	void processExpanders(const ProcessArgs& args) {
+		if (--expanderCountdown <= 0) {
+			expanderCountdown = kExpanderInterval;
+			updateExpanders(args);
+		}
+		if (expandersOn)
+			followExpanders();
+	}
+
+	// Each control block
+	void updateExpanders(const ProcessArgs& args) {
+		linkExpanders();
+		engine.setSmoothJumps(keyframes || keyframeGlide.active());
+		if (keyframeGlide.active()) {
+			keyframeGlide.step(readKnobs(), kExpanderInterval * args.sampleTime, [this](int h, int k, float v) {
+				params[M::keyframeParam(h, k)].setValue(v);
+			});
+			keyframeMove = MOVE_WINDOW;
+			keyframeMoveHeads = M::kHeads;
+		}
+		if (keyframes)
+			publishKnobs();
+		if (tape || tapeOn)
+			updateTape(args.sampleRate);
+		expandersOn = keyframes || tapeOn;
+	}
+
+	// Every sample while one is in use: recalls and the tape
+	void followExpanders() {
+		if (!chain.intact(this))
+			linkExpanders();   // one was added, removed or moved
 		if (keyframes && keyframes->recalls.load(std::memory_order_relaxed) != recallsSeen)
 			recallKeyframe();
+		tapeSpeed += tapeSpeedStep;
+		tapeGain += tapeGainStep;
+	}
+
+	// After the engine: the playheads fade out as the tape stops
+	void applyTapeGain(std::array<LoopEngine::HeadOut, LoopEngine::NUM_HEADS>& heads) {
+		if (!tapeOn)
+			return;
+		for (int h = 0; h < M::kHeads; h++) {
+			heads[h].l *= tapeGain;
+			heads[h].r *= tapeGain;
+		}
 	}
 
 	// After the playheads' setters: moves them to a recalled keyframe
@@ -257,9 +321,12 @@ struct LooperModule : Module, loooop::KeyframeHost {
 	void processHead(int h, const HeadIds& id) {
 		float speedKnob = loooop::applySpeedNotch(params[id.speed].getValue());
 		float speedCv = inputs[id.speedCv].getVoltage();
-		engine.setSpeed(h, params[id.speedVOct].getValue() > 0.5f
+		float speed = params[id.speedVOct].getValue() > 0.5f
 			? vOctMemo[h].get(speedKnob, speedCv)
-			: loooop::speedFromControls(speedKnob, speedCv));
+			: loooop::speedFromControls(speedKnob, speedCv);
+		if (tapeOn)
+			speed = loooop::clampSafe(speed * tapeSpeed, loooop::kVOctSpeedMin, loooop::kVOctSpeedMax);
+		engine.setSpeed(h, speed);
 		engine.setPosition(h, loooop::normalizedControl(
 			params[id.position].getValue(), inputs[id.positionCv].getVoltage()));
 		engine.setSize(h, loooop::normalizedControl(
@@ -301,8 +368,9 @@ struct LooperModule : Module, loooop::KeyframeHost {
 		}
 		float w = mixSmoother.process(loooop::normalizedControl(
 			params[M::DRYWET_PARAM].getValue(), inputs[M::DRYWET_CV_INPUT].getVoltage()));
-		outputs[M::MIX_L_OUTPUT].setVoltage(robotboy::outputSaturate(loooop::dryWet(in.l, wetL, w) * 5.f));
-		outputs[M::MIX_R_OUTPUT].setVoltage(robotboy::outputSaturate(loooop::dryWet(in.r, wetR, w) * 5.f));
+		const float click = tapeOn ? tapeClick.next() * kClickVolts : 0.f;
+		outputs[M::MIX_L_OUTPUT].setVoltage(robotboy::outputSaturate(loooop::dryWet(in.l, wetL, w) * 5.f + click));
+		outputs[M::MIX_R_OUTPUT].setVoltage(robotboy::outputSaturate(loooop::dryWet(in.r, wetR, w) * 5.f + click));
 	}
 
 	// The Record light, and the Overdub LED's state color (Lock pulses). On

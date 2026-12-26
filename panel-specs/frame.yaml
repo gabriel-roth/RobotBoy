@@ -1,16 +1,16 @@
-# Fraaames panel spec (vcv-panel-gen) - generates res/Fraaames.svg. Regenerate with
+# Frame panel spec (vcv-panel-gen) - generates res/Frame.svg. Regenerate with
 # (see panel-specs/README.md for setup):
-#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/fraaames.yaml --out res/Fraaames.svg
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/frame.yaml --out res/Frame.svg
 #
 # Scratch panel: black and white, 10 HP. The real panel design comes later.
-# Keep every position in sync with src/Fraaames.cpp.
+# Keep every position in sync with src/Frame.cpp.
 #  - Columns 7.9 / 19.57 / 31.23 / 42.9. Labels (2.0) above their controls.
 #  - Display 4:3, to fill MetaModule's screen. All jacks are below it, so
 #    cables don't cross it.
 #  - Recall buttons over their trigger jacks, then the editing buttons (only
 #    SAVE has a jack), then GLIDE, SELECT and its CV.
-slug: Fraaames
-name: FRAAAMES
+slug: Frame
+name: FRAME
 hp: 10
 
 theme:

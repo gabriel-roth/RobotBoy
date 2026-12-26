@@ -73,7 +73,7 @@ struct Lop : LooperModule<Lop> {
 	}
 
 	void process(const ProcessArgs& args) override {
-		processKeyframes(args.sampleTime);
+		processExpanders(args);
 		int od = processTransport();
 		processHead(0, {SPEED_PARAM, SPEED_VOCT_PARAM, POSITION_PARAM, SIZE_PARAM, JITTER_PARAM,
 		                TRIG_MODE_PARAM, SPEED_CV_INPUT, POSITION_CV_INPUT, SIZE_CV_INPUT,
@@ -84,6 +84,7 @@ struct Lop : LooperModule<Lop> {
 		loooop::StereoInput in = readInput();
 		std::array<LoopEngine::HeadOut, LoopEngine::NUM_HEADS> heads;
 		engine.process(in.l, in.r, heads);
+		applyTapeGain(heads);
 		writeMix(in, heads[0].l, heads[0].r);
 		updateLights(od, args.sampleTime);
 	}
