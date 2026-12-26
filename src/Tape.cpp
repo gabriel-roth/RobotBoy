@@ -2,35 +2,49 @@
 #include "ShapeGenerator.hpp"
 #include "loooop/ExpanderChain.hpp"
 
+static const std::vector<std::string> kSpeedNames = {"-4x", "-2x", "-1x", "-1/2x", "1/2x", "1x", "2x", "4x"};
+
 Tape::Tape() {
 	config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
+	configSwitch(SPEED_PARAM, 0.f, loooop::kTapeSpeeds - 1, loooop::kTapeNormal, "Speed", kSpeedNames);
 	configButton<LitButtonQuantity<>>(PLAY_PARAM, "Play")->text = [this]() {
 		return std::string("Play: ") + (transport.playing() ? "Playing" : "Paused");
 	};
 	configButton(REVERSE_PARAM, "Reverse");
-	static const char* const names[loooop::kTapeSpeeds] = {"-2x", "-1x", "-1/2x", "1/2x", "1x", "2x"};
-	for (int i = 0; i < loooop::kTapeSpeeds; i++)
-		configButton(SPEED_PARAM + i, names[i]);
 	configParam(WOW_PARAM, 0.f, 1.f, 0.f, "Wow", "%", 0.f, 10.f);
 	configParam(INERTIA_PARAM, 0.1f, 2.f, 0.5f, "Inertia", " s");
-	configInput(PLAY_INPUT, "Play trigger");
+	configParam(CLICK_PARAM, 0.f, 1.f, 0.25f, "Click level", "%", 0.f, 100.f);
+	configInput(SELECT_INPUT, "Select CV");
+	configInput(MOD_INPUT, "Speed mod");
+	configInput(PLAY_INPUT, "Play");
 	configInput(REVERSE_INPUT, "Reverse trigger");
 	configInput(WOW_INPUT, "Wow CV");
 	configInput(INERTIA_INPUT, "Inertia CV");
-	configInput(HOLD_INPUT, "Hold");
-	configInput(PREV_INPUT, "Previous trigger");
-	configInput(NEXT_INPUT, "Next trigger");
-	configInput(RANDOM_INPUT, "Random trigger");
-	configInput(SELECT_INPUT, "Select CV");
-	configInput(SPEED_INPUT, "Speed CV");
-	configOutput(SPEED_OUTPUT, "Speed");
-	configOutput(PLAYING_OUTPUT, "Playing");
-	configOutput(CLICK_OUTPUT, "Click");
+	setSuperfast(false);
 }
 
-void Tape::clunk(float sampleRate) {
-	click.fire(sampleRate);
+// SPEED's ends come and go with the option. MetaModule reads a knob's range
+// and names only once, so there the ends stay and run at 2x while it's off.
+void Tape::setSuperfast(bool on) {
+	superfast = on;
+#ifndef METAMODULE
+	const int first = loooop::tapeFirst(on), last = loooop::tapeLast(on);
+	SwitchQuantity* pq = static_cast<SwitchQuantity*>(paramQuantities[SPEED_PARAM]);
+	pq->minValue = first;
+	pq->maxValue = last;
+	pq->labels.assign(kSpeedNames.begin() + first, kSpeedNames.begin() + last + 1);
+	params[SPEED_PARAM].setValue(clamp(params[SPEED_PARAM].getValue(), float(first), float(last)));
+#endif
+}
+
+void Tape::clunk() {
 	clicks.fetch_add(1, std::memory_order_relaxed);
+}
+
+// Turns the knob to the same speed the other way
+void Tape::reverse() {
+	transport.reverse();
+	params[SPEED_PARAM].setValue(float(transport.choice()));
 }
 
 void Tape::process(const ProcessArgs& args) {
@@ -38,35 +52,25 @@ void Tape::process(const ProcessArgs& args) {
 	if (settling)
 		settleTime -= args.sampleTime;
 
-	// HOLD decides between play and pause while it's patched
-	const bool held = inputs[HOLD_INPUT].isConnected() && !settling;
 	bool changed = false;
-	if (playTrigger.process(inputs[PLAY_INPUT].getVoltage(), 0.1f, 1.f) && !settling && !held)
-		changed |= transport.play(!transport.playing());
+	const bool played = playTrigger.process(inputs[PLAY_INPUT].getVoltage(), 0.1f, 1.f);
+	if (!settling && inputs[PLAY_INPUT].isConnected()) {
+		if (playGate.load(std::memory_order_relaxed))
+			changed |= transport.play(playTrigger.isHigh());
+		else if (played)
+			changed |= transport.play(!transport.playing());
+	}
 	if (reverseTrigger.process(inputs[REVERSE_INPUT].getVoltage(), 0.1f, 1.f) && !settling) {
-		transport.reverse();
+		reverse();
 		changed = true;
 	}
-	if (prevTrigger.process(inputs[PREV_INPUT].getVoltage(), 0.1f, 1.f) && !settling)
-		changed |= transport.step(-1);
-	if (nextTrigger.process(inputs[NEXT_INPUT].getVoltage(), 0.1f, 1.f) && !settling)
-		changed |= transport.step(1);
-	if (randomTrigger.process(inputs[RANDOM_INPUT].getVoltage(), 0.1f, 1.f) && !settling)
-		changed |= transport.random(random::u32());
-	holdGate.process(inputs[HOLD_INPUT].getVoltage(), 0.1f, 1.f);
-	if (held)
-		changed |= transport.play(holdGate.isHigh());
 	if (changed)
-		clunk(args.sampleRate);
+		clunk();
 
 	if (--countdown <= 0) {
 		countdown = kControlInterval;
 		control(args, settling);
 	}
-	speedOut += speedOutStep;
-	outputs[SPEED_OUTPUT].setVoltage(speedOut);
-	outputs[PLAYING_OUTPUT].setVoltage(transport.playing() ? 10.f : 0.f);
-	outputs[CLICK_OUTPUT].setVoltage(click.next() * 5.f);
 }
 
 // Bypassed, it leaves the looper at its own speed
@@ -84,32 +88,37 @@ void Tape::control(const ProcessArgs& args, bool settling) {
 	// The looper answers every control block of its own; allow it a few
 	unserved = served.exchange(false, std::memory_order_relaxed) ? 0 : std::min(unserved + 1, 8);
 	attached.store(unserved < 8, std::memory_order_relaxed);
+	clickLevel.store(params[CLICK_PARAM].getValue(), std::memory_order_relaxed);
 
 	bool changed = false;
-	if (playButton.process(params[PLAY_PARAM].getValue() > 0.5f) && !inputs[HOLD_INPUT].isConnected())
+	const bool gated = playGate.load(std::memory_order_relaxed) && inputs[PLAY_INPUT].isConnected();
+	if (playButton.process(params[PLAY_PARAM].getValue() > 0.5f) && !gated)
 		changed |= transport.play(!transport.playing());
 	if (reverseButton.process(params[REVERSE_PARAM].getValue() > 0.5f)) {
-		transport.reverse();
+		reverse();
 		changed = true;
 	}
-	for (int i = 0; i < loooop::kTapeSpeeds; i++)
-		if (speedButtons[i].process(params[SPEED_PARAM + i].getValue() > 0.5f))
-			changed |= transport.choose(i);
 
-	// SELECT counts when its voltage moves on, or a cable goes in
+	// SELECT turns the knob when its voltage moves on, or a cable goes in
 	const bool patched = inputs[SELECT_INPUT].isConnected();
-	const float select = inputs[SELECT_INPUT].getVoltage();
+	const float select = loooop::tapeSelectPosition(selectRange.load(std::memory_order_relaxed),
+		inputs[SELECT_INPUT].getVoltage(), fast);
 	if (settling)
-		selector.prime(0.f, select);
+		selector.prime(select, 0.f);
 	else {
 		if (patched && !selectPatched)
 			selector.forget();
-		if (patched && selector.process(0.f, select))
-			changed |= transport.choose(selector.number());
+		if (patched && selector.process(select, 0.f))
+			params[SPEED_PARAM].setValue(float(selector.number()));
 	}
 	selectPatched = patched;
-	if (changed)
-		clunk(args.sampleRate);
+	changed |= transport.choose(clamp(int(params[SPEED_PARAM].getValue() + 0.5f),
+		loooop::tapeFirst(fast), loooop::tapeLast(fast)));
+
+	if (settling)
+		transport.settle();   // a saved tape is already up to speed
+	else if (changed)
+		clunk();
 
 	// The tape follows a hand on the reel within a twentieth of a second
 	const bool hand = handOn.load(std::memory_order_relaxed);
@@ -122,7 +131,7 @@ void Tape::control(const ProcessArgs& args, bool settling) {
 	}
 	else {
 		const float inertia = params[INERTIA_PARAM].getValue() + inputs[INERTIA_INPUT].getVoltage() * 0.4f;
-		transport.advance(dt, clamp(inertia, 0.1f, 4.f), fast);
+		transport.advance(dt, clamp(inertia, 0.1f, 4.f));
 	}
 	handWasOn = hand;
 
@@ -133,57 +142,57 @@ void Tape::control(const ProcessArgs& args, bool settling) {
 		wowPhase -= 1.f;
 	if (wow > 0.f)
 		speed *= 1.f + 0.1f * wow * std::sin(2.f * float(M_PI) * wowPhase);
-	speed = clamp(speed + inputs[SPEED_INPUT].getVoltage() * 0.2f, -kMaxSpeed, kMaxSpeed);
+	speed = clamp(speed + inputs[MOD_INPUT].getVoltage() * 0.2f, -kMaxSpeed, kMaxSpeed);
 
 	// `speed` is this module's half of the link; the local one shadows it
 	TapeLink::speed.store(speed, std::memory_order_relaxed);
 	gain.store(loooop::tapeGain(speed), std::memory_order_relaxed);
-	speedOutStep = (clamp(speed * 5.f, -10.f, 10.f) - speedOut) * (1.f / kControlInterval);
 
 	shownSpeed.store(speed, std::memory_order_relaxed);
 	float turn = reelTurn.load(std::memory_order_relaxed) + speed * kReelTurns * dt;
 	turn -= std::floor(turn);
 	reelTurn.store(turn, std::memory_order_relaxed);
-
-	// The chosen speed is lit, dimly while paused
 	lights[PLAY_LIGHT].setBrightness(transport.playing() ? 1.f : 0.f);
-	for (int i = 0; i < loooop::kTapeSpeeds; i++)
-		lights[SPEED_LIGHT + i].setBrightness(i != transport.choice() ? 0.f : transport.playing() ? 1.f : 0.25f);
 }
 
 void Tape::onReset(const ResetEvent& e) {
 	Module::onReset(e);
-	superfast = false;
-	clicksToMix = false;
+	setSuperfast(false);
+	playGate = false;
+	selectRange = loooop::kSelectSemitones;
 	wowRate = 1;
 	transport.play(true);
 	transport.choose(loooop::kTapeNormal);
-	transport.settle(false);
+	transport.settle();
 }
 
 json_t* Tape::dataToJson() {
 	json_t* rootJ = json_object();
 	json_object_set_new(rootJ, "playing", json_boolean(transport.playing()));
-	json_object_set_new(rootJ, "speed", json_integer(transport.choice()));
 	json_object_set_new(rootJ, "superfast", json_boolean(superfast));
+	json_object_set_new(rootJ, "speed", json_real(params[SPEED_PARAM].getValue()));
+	json_object_set_new(rootJ, "playGate", json_boolean(playGate));
+	json_object_set_new(rootJ, "selectRange", json_integer(selectRange));
 	json_object_set_new(rootJ, "wowRate", json_integer(wowRate));
-	json_object_set_new(rootJ, "clicksToMix", json_boolean(clicksToMix));
 	return rootJ;
 }
 
 void Tape::dataFromJson(json_t* rootJ) {
 	if (json_t* j = json_object_get(rootJ, "playing"))
 		transport.play(json_is_true(j));
-	if (json_t* j = json_object_get(rootJ, "speed"))
-		transport.choose((int) json_integer_value(j));
 	if (json_t* j = json_object_get(rootJ, "superfast"))
-		superfast = json_is_true(j);
+		setSuperfast(json_is_true(j));
+#ifndef METAMODULE
+	// Rack loads the knobs first, limited to the range they had before
+	if (json_t* j = json_object_get(rootJ, "speed"))
+		paramQuantities[SPEED_PARAM]->setImmediateValue(json_number_value(j));
+#endif
+	if (json_t* j = json_object_get(rootJ, "playGate"))
+		playGate = json_is_true(j);
+	if (json_t* j = json_object_get(rootJ, "selectRange"))
+		selectRange = clamp((int) json_integer_value(j), 0, loooop::kSelectRanges - 1);
 	if (json_t* j = json_object_get(rootJ, "wowRate"))
 		wowRate = clamp((int) json_integer_value(j), 0, 2);
-	if (json_t* j = json_object_get(rootJ, "clicksToMix"))
-		clicksToMix = json_is_true(j);
-	// A saved tape is already up to speed
-	transport.settle(superfast);
 }
 
 // Two reels turning with the tape, its speed, and whether it's playing. In
@@ -300,43 +309,59 @@ struct TapeWidget : ModuleWidget {
 		addChild(display);
 
 		using T = Tape;
-		static constexpr float x4[4] = {7.9f, 19.57f, 31.23f, 42.9f};
-		static constexpr float x5[5] = {5.9f, 15.65f, 25.4f, 35.15f, 44.9f};
-		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(x4[0], 74.0)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(x4[1], 74.0)), module, T::REVERSE_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x4[2], 74.0)), module, T::WOW_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x4[3], 74.0)), module, T::INERTIA_PARAM));
+		static constexpr float x[4] = {7.9f, 19.57f, 31.23f, 42.9f};
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(x[0], 65.0)), module, T::SPEED_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[1], 65.0)), module, T::SELECT_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[2], 65.0)), module, T::MOD_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[3], 65.0)), module, T::CLICK_PARAM));
+		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(x[0], 92.0)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(x[1], 92.0)), module, T::REVERSE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[2], 92.0)), module, T::WOW_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[3], 92.0)), module, T::INERTIA_PARAM));
 		for (int i = 0; i < 4; i++)
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x4[i], 85.0)), module, T::PLAY_INPUT + i));
-		for (int i = 0; i < loooop::kTapeSpeeds; i++)
-			addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<WhiteLight>>>(
-				mm2px(Vec(5.9f + 7.8f * i, 58.5)), module, T::SPEED_PARAM + i, T::SPEED_LIGHT + i));
-		for (int i = 0; i < 5; i++)
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x5[i], 101.0)), module, T::HOLD_INPUT + i));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x5[0], 116.0)), module, T::SPEED_INPUT));
-		for (int i = 0; i < 3; i++)
-			addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(x5[2 + i], 116.0)), module, T::SPEED_OUTPUT + i));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i], 106.0)), module, T::PLAY_INPUT + i));
 	}
+
+#ifndef METAMODULE
+	// A knob turns only when its value changes, so when its range does, tell it
+	bool shownSuperfast = false;
+	void step() override {
+		Tape* module = getModule<Tape>();
+		if (module && module->superfast != shownSuperfast) {
+			shownSuperfast = module->superfast;
+			if (ParamWidget* knob = getParam(Tape::SPEED_PARAM)) {
+				widget::Widget::ChangeEvent e;
+				knob->onChange(e);
+			}
+		}
+		ModuleWidget::step();
+	}
+#endif
 
 	void appendContextMenu(Menu* menu) override {
 		Tape* module = getModule<Tape>();
 		if (!module)
 			return;
 		menu->addChild(new MenuSeparator);
+		menu->addChild(createIndexSubmenuItem("PLAY input takes", {"Trigger", "Gate"},
+			[=]() { return module->playGate ? 1 : 0; },
+			[=](int i) {
+				withMenuUndo(module, "change PLAY input", [=]() { module->playGate = i == 1; });
+			}));
+		menu->addChild(createIndexSubmenuItem("SELECT range", {"1 semitone per speed", "+-5 V", "+-10 V", "0-5 V", "0-10 V"},
+			[=]() { return module->selectRange.load(); },
+			[=](int i) {
+				withMenuUndo(module, "change SELECT range", [=]() { module->selectRange = i; });
+			}));
 		menu->addChild(createIndexSubmenuItem("Wow rate", {"0.5 Hz", "1 Hz", "2 Hz"},
 			[=]() { return module->wowRate.load(); },
 			[=](int i) {
 				withMenuUndo(module, "change wow rate", [=]() { module->wowRate = i; });
 			}));
-		menu->addChild(createBoolMenuItem("Double speeds run at 4x", "",
+		menu->addChild(createBoolMenuItem("Superfast", "",
 			[=]() { return module->superfast.load(); },
 			[=](bool on) {
-				withMenuUndo(module, "change double speeds", [=]() { module->superfast = on; });
-			}));
-		menu->addChild(createBoolMenuItem("Button clicks in the looper's mix", "",
-			[=]() { return module->clicksToMix.load(); },
-			[=](bool on) {
-				withMenuUndo(module, "change button clicks", [=]() { module->clicksToMix = on; });
+				withMenuUndo(module, "change superfast", [=]() { module->setSuperfast(on); });
 			}));
 	}
 };

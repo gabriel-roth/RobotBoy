@@ -153,19 +153,15 @@ In the options menu, **Recall** picks which knobs a keyframe moves, **Restart pl
 
 The tape speed multiplies the **Speed** of every playhead, so four playheads at different speeds keep their relationship as the tape slows down or reverses. The playheads fade out as the tape stops. Recording isn't affected.
 
-- **PLAY** — plays and pauses.
-- **REVERSE** — changes direction at once, without inertia.
-- **-2** to **2** — the tape speed. A speed chosen while paused takes effect when you press PLAY.
+- **SPEED** — sets the tape speed, from double speed in reverse (-2x) to double speed forward (2x). A speed chosen while paused takes effect when you press PLAY.
+- **SELECT** — turns the SPEED knob by CV, one semitone per speed from 0 V. It acts when the voltage changes, so you can still use the knob. The options menu has other voltage ranges.
+- **MOD** — adds to the tape speed, even while paused. 5 V adds normal speed. Use it to scrub.
+- **CLICK** — the level of the transport's button sounds in the looper's mix.
+- **PLAY** — plays and pauses. Its jack takes a trigger, or, from the options menu, a gate that plays while it's high and pauses while it's low. While a gate is patched, the button does nothing.
+- **REVERSE** — changes direction at once, without inertia, and turns the SPEED knob to match.
 - **WOW** — varies the speed by up to 10%. 5 V at its jack adds a full turn of the knob, for up to 20%.
 - **INERTIA** — the time the tape takes to reach a new speed, 0.1 to 2 seconds. 5 V at its jack adds 2 seconds.
-- **HOLD** — a gate that plays while it's high and pauses while it's low. While it's patched, PLAY does nothing.
-- **PREV**, **NEXT**, **RAND** — triggers that step through the speeds or pick another at random. PREV and NEXT wrap around.
-- **SELECT** — picks a speed by CV, one per semitone: 0 V is -2 and 5 semitones is 2. It acts when the voltage changes, so the buttons still work.
-- **SPEED** in — adds to the tape speed, even while paused. 5 V adds normal speed. Use it to scrub.
-- **SPEED** out — the tape speed as a voltage for other modules. 5 V is normal speed.
-- **GATE** — 10 V while playing.
-- **CLICK** — the clunk of the transport buttons.
 
 In VCV Rack, you can drag a reel on the display to move the tape by hand.
 
-The options menu sets the **Wow rate**, makes the **Double speeds run at 4x**, and plays the **Button clicks in the looper's mix**.
+The options menu sets the **Wow rate**. **Superfast** adds -4x and 4x to the ends of the SPEED knob. On MetaModule the knob always has those positions, but they run at 2x until you turn Superfast on.

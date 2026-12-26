@@ -52,7 +52,7 @@ struct LooperModule : Module, loooop::LooperHost {
 	float tapeGain = 1.f, tapeGainStep = 0.f;
 	uint32_t clicksSeen = 0;
 	loooop::TapeClick tapeClick;
-	static constexpr float kClickVolts = 2.f;   // quieter in the mix than at Tape's jack
+	float clickVolts = 0.f;   // the current click's peak
 
 	// Frame, when one is attached (Keyframes.hpp)
 	loooop::KeyframeLink* keyframes = nullptr;
@@ -242,9 +242,12 @@ struct LooperModule : Module, loooop::LooperHost {
 			gain = tape->gain.load(std::memory_order_relaxed);
 			tape->served.store(true, std::memory_order_relaxed);
 			const uint32_t clicks = tape->clicks.load(std::memory_order_relaxed);
-			if (clicks != clicksSeen && tape->clicksToMix.load(std::memory_order_relaxed))
-				tapeClick.fire(sampleRate);
-			clicksSeen = clicks;
+			if (clicks != clicksSeen) {
+				clicksSeen = clicks;
+				clickVolts = 5.f * tape->clickLevel.load(std::memory_order_relaxed);
+				if (clickVolts > 0.f)
+					tapeClick.fire(sampleRate);
+			}
 			tapeOn = true;
 		}
 		else if (std::fabs(tapeSpeed - 1.f) < 1e-4f && std::fabs(tapeGain - 1.f) < 1e-4f) {
@@ -368,7 +371,7 @@ struct LooperModule : Module, loooop::LooperHost {
 		}
 		float w = mixSmoother.process(loooop::normalizedControl(
 			params[M::DRYWET_PARAM].getValue(), inputs[M::DRYWET_CV_INPUT].getVoltage()));
-		const float click = tapeOn ? tapeClick.next() * kClickVolts : 0.f;
+		const float click = tapeOn ? tapeClick.next() * clickVolts : 0.f;
 		outputs[M::MIX_L_OUTPUT].setVoltage(robotboy::outputSaturate(loooop::dryWet(in.l, wetL, w) * 5.f + click));
 		outputs[M::MIX_R_OUTPUT].setVoltage(robotboy::outputSaturate(loooop::dryWet(in.r, wetR, w) * 5.f + click));
 	}

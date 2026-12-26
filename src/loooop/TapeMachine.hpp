@@ -5,8 +5,27 @@
 // Tape's tape machine, apart from Rack so the tests can reach it.
 namespace loooop {
 
-constexpr int kTapeSpeeds = 6;
-constexpr int kTapeNormal = 4;   // forward at normal speed
+// The speeds, slowest reverse to fastest forward. The first and last are the
+// superfast ones.
+constexpr int kTapeSpeeds = 8;
+constexpr int kTapeNormal = 5;   // forward at normal speed
+constexpr int tapeFirst(bool superfast) { return superfast ? 0 : 1; }
+constexpr int tapeLast(bool superfast) { return kTapeSpeeds - 1 - tapeFirst(superfast); }
+
+// SELECT's voltage as a place in that list, before rounding
+enum TapeSelectRange { kSelectSemitones, kSelectBipolar5, kSelectBipolar10, kSelectUnipolar5, kSelectUnipolar10, kSelectRanges };
+inline float tapeSelectPosition(int range, float volts, bool superfast) {
+	const float first = float(tapeFirst(superfast)), last = float(tapeLast(superfast));
+	float along;   // steps past the first
+	switch (range) {
+		default: along = volts * 12.f; break;
+		case kSelectBipolar5: along = (volts + 5.f) * 0.1f * (last - first); break;
+		case kSelectBipolar10: along = (volts + 10.f) * 0.05f * (last - first); break;
+		case kSelectUnipolar5: along = volts * 0.2f * (last - first); break;
+		case kSelectUnipolar10: along = volts * 0.1f * (last - first); break;
+	}
+	return std::clamp(first + along, first, last);
+}
 
 // The transport: play and pause, the chosen speed, and the tape's inertia.
 // Speeds are multiples of normal, negative backward.
@@ -16,10 +35,9 @@ public:
 	int choice() const { return choice_; }
 	float speed() const { return speed_; }
 
-	static float speedOf(int choice, bool superfast) {
-		constexpr float kSpeeds[kTapeSpeeds] = {-2.f, -1.f, -0.5f, 0.5f, 1.f, 2.f};
-		const float s = kSpeeds[choice];
-		return superfast && std::fabs(s) == 2.f ? s * 2.f : s;
+	static float speedOf(int choice) {
+		constexpr float kSpeeds[kTapeSpeeds] = {-4.f, -2.f, -1.f, -0.5f, 0.5f, 1.f, 2.f, 4.f};
+		return kSpeeds[choice];
 	}
 
 	// These say whether anything changed. A speed chosen while paused waits
@@ -29,12 +47,6 @@ public:
 		const bool changed = choice != choice_;
 		choice_ = choice;
 		return changed;
-	}
-	bool step(int by) { return choose((choice_ + by + kTapeSpeeds) % kTapeSpeeds); }
-	// Any speed but the current one, from a random 32-bit number
-	bool random(uint32_t r) {
-		const int i = int((uint64_t(r) * uint32_t(kTapeSpeeds - 1)) >> 32);
-		return choose(i < choice_ ? i : i + 1);
 	}
 	bool play(bool on) {
 		const bool changed = on != playing_;
@@ -50,14 +62,14 @@ public:
 	}
 
 	// Straight to the set speed, for when a patch opens
-	void settle(bool superfast) {
-		speed_ = target_ = goal(superfast);
+	void settle() {
+		speed_ = target_ = goal();
 		held_ = false;
 	}
 
 	// Moves on by dt seconds. A new speed takes `inertia` seconds to reach.
-	void advance(float dt, float inertia, bool superfast) {
-		const float want = goal(superfast);
+	void advance(float dt, float inertia) {
+		const float want = goal();
 		if (want != target_ || held_) {
 			target_ = want;
 			held_ = false;
@@ -77,7 +89,7 @@ public:
 	}
 
 private:
-	float goal(bool superfast) const { return playing_ ? speedOf(choice_, superfast) : 0.f; }
+	float goal() const { return playing_ ? speedOf(choice_) : 0.f; }
 	bool playing_ = true, held_ = false;
 	int choice_ = kTapeNormal;
 	float speed_ = 1.f, target_ = 1.f, rate_ = 0.f;
@@ -140,7 +152,7 @@ struct TapeLink : LooperExpander {
 	// playhead's speed and its output by
 	std::atomic<float> speed{1.f}, gain{1.f};
 	std::atomic<uint32_t> clicks{0};         // one more for each button sound
-	std::atomic<bool> clicksToMix{false};    // menu: play them in the looper's mix
+	std::atomic<float> clickLevel{0.f};      // 0..1: how loud the looper plays them
 	// The looper sets it every control block; Tape clears it to see
 	std::atomic<bool> served{false};
 };
