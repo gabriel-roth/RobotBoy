@@ -60,7 +60,7 @@ The bottom row holds the global controls, left to right:
     - **Add** (green) — new audio sums with what's there at full level, forever, so it eventually clips and distorts.
     - **Replace** (red) — new audio **overwrites** the loop as the record head passes. Use this to punch in a new phrase over an old one.
     - **Lock** (flashing magenta) — overdubbing off. The Record button does nothing while a loop exists; the loop is untouchable until you **Clear** it or switch modes.
-- **Clear** — Erases the loop.
+- **Clear** — Erases the loop. Initializing the module resets its controls but keeps the loop.
 - **Grid** — Off (the default), 4, 8, 16, 32, or 64. When set, the loop is divided into that many equal segments, shown as vertical bars on the display, and every head's window snaps to them: **Size** becomes a whole number of segments and **Position** (including CV and **Jitter** offsets) lands on segment boundaries. Record a drum loop, set Grid to 16, and heads slice it cleanly on the beat.
 - **Dry/Wet** — Sets the blend between incoming audio (dry) and loop playback (wet) at the Mix output. Fully clockwise = loop only. While recording the very first pass (before any loop exists), Wet monitors the incoming audio too, so Mix always lets you hear what's being recorded, regardless of this knob's position.
 
