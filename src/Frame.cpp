@@ -26,7 +26,10 @@ Frame::Frame() {
 	configInput(NEXT_INPUT, "Next trigger");
 	configInput(RANDOM_INPUT, "Random trigger");
 	configInput(SAVE_INPUT, "Save trigger");
+	configInput(UPDATE_INPUT, "Update trigger");
+	configInput(RESET_INPUT, "Reset trigger");
 	configInput(SELECT_INPUT, "Select CV");
+	configInput(GLIDE_INPUT, "Glide CV");
 }
 
 void Frame::findHost() {
@@ -77,7 +80,7 @@ void Frame::process(const ProcessArgs& args) {
 		return;
 	countdown = kControlInterval;
 	findHost();
-	const float glide = params[GLIDE_PARAM].getValue();
+	const float glide = clamp(params[GLIDE_PARAM].getValue() + inputs[GLIDE_INPUT].getVoltage() * 0.1f, 0.f, 1.f);
 	glideSeconds.store(glide < 0.01f ? 0.f : glideAt(glide), std::memory_order_relaxed);
 	for (int i = 0; i < kButtons; i++)
 		if (buttons[i].process(params[i].getValue() > 0.5f) && live)
@@ -277,14 +280,16 @@ struct FrameWidget : ModuleWidget {
 		static const int recallInputs[4] = {F::FIRST_INPUT, F::PREV_INPUT, F::NEXT_INPUT, F::RANDOM_INPUT};
 		static const int editButtons[4] = {F::SAVE_PARAM, F::UPDATE_PARAM, F::RESET_PARAM, F::DELETE_PARAM};
 		for (int i = 0; i < 4; i++) {
-			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i], 61.0)), module, recallButtons[i]));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i], 71.5)), module, recallInputs[i]));
-			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i], 91.0)), module, editButtons[i]));
+			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i], 60.0)), module, recallButtons[i]));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i], 70.0)), module, recallInputs[i]));
+			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i], 85.5)), module, editButtons[i]));
 		}
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[0], 101.5)), module, F::SAVE_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[1], 113.5)), module, F::GLIDE_PARAM));
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(x[2], 113.5)), module, F::SELECT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[3], 113.5)), module, F::SELECT_INPUT));
+		for (int i = 0; i < 3; i++)   // DELETE has no jack
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i], 95.5)), module, F::SAVE_INPUT + i));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(x[0], 114.0)), module, F::SELECT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[1], 114.0)), module, F::SELECT_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[2], 114.0)), module, F::GLIDE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[3], 114.0)), module, F::GLIDE_INPUT));
 	}
 
 	void appendContextMenu(Menu* menu) override {

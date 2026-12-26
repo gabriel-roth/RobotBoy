@@ -30,14 +30,17 @@ struct Frame : Module, loooop::KeyframeLink {
 		NEXT_INPUT,
 		RANDOM_INPUT,
 		SAVE_INPUT,
+		UPDATE_INPUT,
+		RESET_INPUT,
 		SELECT_INPUT,
+		GLIDE_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { OUTPUTS_LEN };
 	enum LightId { LIGHTS_LEN };
 
 	static constexpr int kButtons = DELETE_PARAM + 1;     // the first params, all buttons
-	static constexpr int kTriggers = SAVE_INPUT + 1;      // the first inputs, for the first buttons
+	static constexpr int kTriggers = RESET_INPUT + 1;     // the first inputs, for the first buttons
 	static constexpr int kControlInterval = 32;           // samples between button and knob reads
 	static constexpr float kMaxGlide = 10.f;              // seconds
 

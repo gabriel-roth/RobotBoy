@@ -7,8 +7,8 @@
 #  - Columns 7.9 / 19.57 / 31.23 / 42.9. Labels (2.0) above their controls.
 #  - Display 4:3, to fill MetaModule's screen. All jacks are below it, so
 #    cables don't cross it.
-#  - Recall buttons over their trigger jacks, then the editing buttons (only
-#    SAVE has a jack), then GLIDE, SELECT and its CV.
+#  - Recall buttons over their trigger jacks, then the editing buttons over
+#    theirs (DELETE has none), then SELECT and GLIDE, each beside its CV.
 slug: Frame
 name: FRAME
 hp: 10
@@ -25,7 +25,7 @@ title:
 grids:
   main:
     cols: [7.9, 19.57, 31.23, 42.9]
-    rows: {recall_label: 55.5, recall: 61.0, recall_in: 71.5, edit_label: 85.5, edit: 91.0, edit_in: 101.5, knob_label: 106.0, knobs: 113.5}
+    rows: {recall_label: 54.5, recall: 60.0, recall_in: 70.0, edit_label: 80.0, edit: 85.5, edit_in: 95.5, knob_label: 106.5, knobs: 114.0}
 
 elements:
   - {name: DISPLAY, kind: widget, rect: {x: 1.5, y: 13.0, w: 47.8, h: 35.85}}
@@ -41,11 +41,10 @@ elements:
     place: [SAVE, UPDATE, RESET, DELETE]
   - row: {grid: main, at: edit}
     place: [{name: SAVE_PARAM, widget: VCVButton}, {name: UPDATE_PARAM, widget: VCVButton}, {name: RESET_PARAM, widget: VCVButton}, {name: DELETE_PARAM, widget: VCVButton}]
-  - {name: SAVE_INPUT, x: 7.9, y: 101.5}
+  - row: {grid: main, at: edit_in}
+    place: [{name: SAVE_INPUT}, {name: UPDATE_INPUT}, {name: RESET_INPUT}]
 
-  - {text: GLIDE, x: 19.57, y: 106.0, size: 2.0}
-  - {text: SELECT, x: 31.23, y: 106.0, size: 2.0}
-  - {text: CV, x: 42.9, y: 106.0, size: 2.0}
-  - {name: GLIDE_PARAM, x: 19.57, y: 113.5}
-  - {name: SELECT_PARAM, x: 31.23, y: 113.5}
-  - {name: SELECT_INPUT, x: 42.9, y: 113.5}
+  - row: {grid: main, at: knob_label, size: 2.0}
+    place: [SELECT, CV, GLIDE, CV]
+  - row: {grid: main, at: knobs}
+    place: [{name: SELECT_PARAM}, {name: SELECT_INPUT}, {name: GLIDE_PARAM}, {name: GLIDE_INPUT}]
