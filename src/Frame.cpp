@@ -157,6 +157,39 @@ struct FrameDisplay : shapeui::Screen {
 		nvgFill(vg);
 	}
 
+	// A playhead's window as an arrow the way it plays, brighter the faster.
+	// One that stands still has no arrowhead. left and right are the track's
+	// ends.
+	void playhead(NVGcontext* vg, float x, float y, float w, float h, float left, float right,
+	              float speed, const loooop::HeadColor& c) {
+		const float level = 0.3f + 0.7f * std::min(std::fabs(speed) * 0.5f, 1.f);   // full at 2x
+		const NVGcolor back = shapeui::backgroundColor();
+		NVGcolor color = nvgRGB(c.r, c.g, c.b);
+		color.r = back.r + (color.r - back.r) * level;
+		color.g = back.g + (color.g - back.g) * level;
+		color.b = back.b + (color.b - back.b) * level;
+		if (speed == 0.f) {
+			rect(vg, x, y, w, h, color);
+			return;
+		}
+		// A window shorter than the arrowhead shows as just the arrowhead
+		if (w < h) {
+			x = clamp(x + (w - h) / 2.f, left, right - h);
+			w = h;
+		}
+		const bool forward = speed > 0.f;
+		if (w > h)   // reaches into the arrowhead, so no seam shows
+			rect(vg, forward ? x : x + h * 0.9f, y, w - h * 0.9f, h, color);
+		const float tip = forward ? x + w : x, base = forward ? tip - h : tip + h, mid = y + h / 2.f;
+		nvgBeginPath(vg);
+		nvgMoveTo(vg, tip, mid);
+		nvgLineTo(vg, base, mid - h * 0.75f);
+		nvgLineTo(vg, base, mid + h * 0.75f);
+		nvgClosePath(vg);
+		nvgFillColor(vg, shapeui::screenColor(color));
+		nvgFill(vg);
+	}
+
 	void drawScreen(NVGcontext* vg) override {
 		std::shared_ptr<window::Font> font = shapeui::loadFont();
 		if (!font)
@@ -167,7 +200,7 @@ struct FrameDisplay : shapeui::Screen {
 		// In the module browser, an example
 		Keyframe f;
 		f.heads = 4;
-		f.values = {0.5f, 0.25f, 0, 0, 0, 0, 0.2f, 0.7f, -1, 0, 0, 0, 0.35f, 0.5f, 0, 0, 0, 0, 0.12f, 0.12f};
+		f.values = {0.5f, 0.25f, 1, 0, 0, 0, 0.2f, 0.7f, -2, 0, 0, 0, 0.35f, 0.5f, 0.5f, 0, 0, 0, 0.12f, 0.12f, -1};
 		int current = 2, count = 8;
 		const char* message = nullptr;
 		const char* status = "";
@@ -215,18 +248,8 @@ struct FrameDisplay : shapeui::Screen {
 			const float size = std::max(f.values[f.index(i, loooop::KF_SIZE)], 0.01f);
 			const float start = clamp(f.values[f.index(i, loooop::KF_POSITION)] - size / 2.f, 0.f, 1.f - size);
 			const loooop::HeadColor& c = loooop::kHeadColors[i];
-			rect(vg, pad + start * track, ly, size * track, bar, nvgRGB(c.r, c.g, c.b));
-			// Backward: an arrowhead in the margin
-			if (loooop::applySpeedNotch(f.values[f.index(i, loooop::KF_SPEED)]) < 0.f) {
-				const float side = std::min(bar, pad * 0.7f), right = pad * 0.85f, mid = ly + bar / 2.f;
-				nvgBeginPath(vg);
-				nvgMoveTo(vg, right - side, mid);
-				nvgLineTo(vg, right, mid - side / 2.f);
-				nvgLineTo(vg, right, mid + side / 2.f);
-				nvgClosePath(vg);
-				nvgFillColor(vg, shapeui::screenColor(nvgRGB(c.r, c.g, c.b)));
-				nvgFill(vg);
-			}
+			playhead(vg, pad + start * track, ly, size * track, bar, pad, pad + track,
+			         loooop::applySpeedNotch(f.values[f.index(i, loooop::KF_SPEED)]), c);
 		}
 	}
 };

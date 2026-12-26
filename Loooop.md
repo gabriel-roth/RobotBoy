@@ -141,7 +141,7 @@ A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level 
 - **SELECT** — recalls a keyframe by number. Its **CV** adds one keyframe per semitone (1/12 V).
 - **GLIDE** — the time the knobs take to reach the new keyframe, up to 10 seconds. With GLIDE up, the playheads carry on without restarting. A knob you turn during a glide stays where you put it.
 
-The display shows the current keyframe's number, how many there are, and each playhead's window, with an arrow beside any that the keyframe plays backward. It says *edited* when the knobs have moved away from the keyframe.
+The display shows the current keyframe's number, how many there are, and each playhead's window as an arrow in the direction it plays, brighter the faster it goes. It says *edited* when the knobs have moved away from the keyframe.
 
 In the options menu, **Recall** picks which knobs a keyframe moves, **Restart playheads** can be turned off, and **Delete all keyframes** clears the list. On MetaModule, a recalled knob won't match the physical knob mapped to it until you turn that knob.
 
