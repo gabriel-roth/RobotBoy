@@ -7,6 +7,7 @@
  * in these modes fails here. Define PIN_CAPTURE to print a fresh table.
  */
 
+#include "../pinned.hpp"
 #include "../../src/mf20/MF20Filter.hpp"
 #include <cmath>
 #include <cstdint>
@@ -105,6 +106,12 @@ static const Pin kPins[] = {
 };
 
 int main() {
+#ifndef PIN_CAPTURE
+	if (!kPinnedHashesApply) {
+		std::printf("skipped: pinned hashes (Apple Silicon only)\n");
+		return 0;
+	}
+#endif
 	const std::vector<float> x = makeInput();
 	for (const Pin& p : kPins) {
 		std::uint64_t got = render(p, x);

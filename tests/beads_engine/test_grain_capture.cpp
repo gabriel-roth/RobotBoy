@@ -9,6 +9,7 @@
 #include <type_traits>
 #include <vector>
 
+#include "../pinned.hpp"
 #include "host/engine_host.h"
 #include "host/grain_capture.h"
 #include "host/grain_feed.h"
@@ -83,6 +84,7 @@ struct Probe {
 }  // namespace
 
 TEST_CASE("Particules' Beads output matches the pre-display fingerprint") {
+  if (!kPinnedHashesApply) SKIP("pinned hash (Apple Silicon only)");
   Controls controls;
   EngineHost host;
   REQUIRE(host.Init(Processor::MODE_GRANULAR, true, 48000.0f));
