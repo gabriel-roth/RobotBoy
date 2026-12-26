@@ -21,7 +21,6 @@ struct Tape : Module, loooop::TapeLink {
 	};
 	enum InputId {
 		SPEED_INPUT,
-		MOD_INPUT,
 		PLAY_INPUT,
 		REVERSE_INPUT,
 		WOW_INPUT,

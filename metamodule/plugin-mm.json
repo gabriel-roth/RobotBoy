@@ -31,7 +31,7 @@
       "names": { "Display 0": "Display" } },
     { "slug": "Tape", "name": "Tape", "displayName": "Tape",
       "order": ["Scrub", "Speed", "Play", "Reverse", "Wow", "Inertia", "Click level",
-                "Speed CV In", "Speed mod In", "Play In", "Reverse trigger In", "Wow CV In", "Inertia CV In"] },
+                "Speed CV In", "Play In", "Reverse trigger In", "Wow CV In", "Inertia CV In"] },
     { "slug": "MF20Filter", "name": "MF-20", "displayName": "MF-20" },
     { "slug": "Onbetap", "name": "Onbetap", "displayName": "Onbetap" },
     { "slug": "Particules", "name": "Particules", "displayName": "Particules",

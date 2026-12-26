@@ -15,7 +15,6 @@ Tape::Tape() {
 	configParam(INERTIA_PARAM, 0.1f, 2.f, 0.5f, "Inertia", " s");
 	configParam(CLICK_PARAM, 0.f, 1.f, 0.25f, "Click level", "%", 0.f, 100.f);
 	configInput(SPEED_INPUT, "Speed CV");
-	configInput(MOD_INPUT, "Speed mod");
 	configInput(PLAY_INPUT, "Play");
 	configInput(REVERSE_INPUT, "Reverse trigger");
 	configInput(WOW_INPUT, "Wow CV");
@@ -137,7 +136,7 @@ void Tape::control(const ProcessArgs& args, bool settling) {
 		wowPhase -= 1.f;
 	if (wow > 0.f)
 		speed *= 1.f + 0.1f * wow * std::sin(2.f * float(M_PI) * wowPhase);
-	speed = clamp(speed + inputs[MOD_INPUT].getVoltage() * 0.2f, -kMaxSpeed, kMaxSpeed);
+	speed = clamp(speed, -kMaxSpeed, kMaxSpeed);
 
 	// `speed` is this module's half of the link; the local one shadows it
 	TapeLink::speed.store(speed, std::memory_order_relaxed);
@@ -208,13 +207,12 @@ struct TapeWidget : ModuleWidget {
 
 		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(11.4f, 77.8f)), module, T::SPEED_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.4f, 87.6f)), module, T::SPEED_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(29.24f, 87.6f)), module, T::MOD_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(29.24f, 77.8f)), module, T::CLICK_PARAM));
 
-		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(7.9f, 106.9f)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(20.f, 106.9f)), module, T::REVERSE_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(32.9f, 106.9f)), module, T::CLICK_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(7.9f, 116.7f)), module, T::PLAY_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(20.f, 116.7f)), module, T::REVERSE_INPUT));
+		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(11.4f, 106.9f)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(29.24f, 106.9f)), module, T::REVERSE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.4f, 116.7f)), module, T::PLAY_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(29.24f, 116.7f)), module, T::REVERSE_INPUT));
 	}
 
 #ifndef METAMODULE

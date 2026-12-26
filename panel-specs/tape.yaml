@@ -5,10 +5,9 @@
 # Expander for Loooop and Löp. 8 HP. Keep every position in sync with
 # src/Tape.cpp.
 #  - Blue: SCRUB, large, between arrows for its two directions, over WOW and
-#    INERTIA. Gold: SPEED and MOD. Plum: PLAY, REVERSE and CLICK. Mockingbird's
+#    INERTIA. Gold: SPEED and CLICK. Plum: PLAY and REVERSE. Mockingbird's
 #    plate colors, as on Frame.
-#  - Every CV jack is under its control. MOD has no knob, so its label sits
-#    over its jack, which is level with SPEED's.
+#  - Two columns, every jack under its control (CLICK has none).
 #  - Plates 1.5 apart, from 10.9 to 122.9.
 slug: Tape
 name: TAPE
@@ -45,16 +44,14 @@ elements:
   - {name: INERTIA_INPUT, x: 29.24, y: 59.0}
 
   - {text: SPEED, x: 11.4, y: 71.0}
+  - {text: CLICK, x: 29.24, y: 71.0}
   - {name: SPEED_PARAM, x: 11.4, y: 77.8}
+  - {name: CLICK_PARAM, x: 29.24, y: 77.8}
   - {name: SPEED_INPUT, x: 11.4, y: 87.6}
-  - {text: MOD, x: 29.24, y: 81.8}
-  - {name: MOD_INPUT, x: 29.24, y: 87.6}
 
-  - {text: PLAY, x: 7.9, y: 99.8}
-  - {text: REVERSE, x: 20.0, y: 99.8}
-  - {text: CLICK, x: 32.9, y: 99.8}
-  - {name: PLAY_PARAM, widget: VCVButton, x: 7.9, y: 106.9}
-  - {name: REVERSE_PARAM, widget: VCVButton, x: 20.0, y: 106.9}
-  - {name: CLICK_PARAM, x: 32.9, y: 106.9}
-  - {name: PLAY_INPUT, x: 7.9, y: 116.7}
-  - {name: REVERSE_INPUT, x: 20.0, y: 116.7}
+  - {text: PLAY, x: 11.4, y: 99.8}
+  - {text: REVERSE, x: 29.24, y: 99.8}
+  - {name: PLAY_PARAM, widget: VCVButton, x: 11.4, y: 106.9}
+  - {name: REVERSE_PARAM, widget: VCVButton, x: 29.24, y: 106.9}
+  - {name: PLAY_INPUT, x: 11.4, y: 116.7}
+  - {name: REVERSE_INPUT, x: 29.24, y: 116.7}

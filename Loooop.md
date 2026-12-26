@@ -157,7 +157,6 @@ The tape speed multiplies the **Speed** of every playhead, so four playheads at 
 
 - **SPEED** — sets the tape speed, from double speed in reverse (-2x) to double speed forward (2x). A speed chosen while paused takes effect when you press PLAY. Its **CV** turns the knob, one semitone per speed from 0 V. It acts when the voltage changes, so you can still use the knob. The options menu has other voltage ranges.
 - **SCRUB** — pulls the tape by hand, forward to the right and backward to the left, faster the faster you turn it. The whole knob covers 2 seconds of tape. Only its movement counts, not where it points. Once you stop turning, the tape goes back to what it was doing.
-- **MOD** — adds to the tape speed, even while paused. 5 V adds normal speed. Use it to scrub by CV.
 - **CLICK** — the level of the transport's button sounds in the looper's mix.
 - **PLAY** — plays and pauses. Its jack takes a trigger, or, from the options menu, a gate that plays while it's high and pauses while it's low. While a gate is patched, the button does nothing. The button is lit while the tape plays, and stays dark if there's no looper beside Tape.
 - **REVERSE** — changes direction at once, without inertia, and turns the SPEED knob to match.
