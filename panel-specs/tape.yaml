@@ -5,7 +5,7 @@
 # Expander for Loooop and Löp. 8 HP. Keep every position in sync with
 # src/Tape.cpp.
 #  - Blue: SCRUB, large, between arrows for its two directions, over WOW and
-#    INERTIA. Gold: SPEED and CLICK. Plum: PLAY and REVERSE. Mockingbird's
+#    INERTIA, then SPEED and CLICK. Plum: PLAY and REVERSE. Mockingbird's
 #    plate colors, as on Frame.
 #  - Two columns, every jack under its control (CLICK has none).
 #  - Plates 1.5 apart, from 10.9 to 122.9.
@@ -24,8 +24,7 @@ title:
   x: 20.37
 
 zones:
-  - {x: 1.5, y: 10.9, w: 37.64, h: 54.1, rx: 2, fill: '#61737e', opacity: 1.0}
-  - {x: 1.5, y: 66.5, w: 37.64, h: 27.0, rx: 2, fill: '#928652', opacity: 1.0}
+  - {x: 1.5, y: 10.9, w: 37.64, h: 82.6, rx: 2, fill: '#61737e', opacity: 1.0}
   - {x: 1.5, y: 95.0, w: 37.64, h: 27.9, rx: 2, fill: '#713957', opacity: 0.65}
 
 glyphs:
@@ -36,12 +35,12 @@ elements:
   - {text: SCRUB, x: 20.32, y: 15.6}
   - {name: SCRUB_PARAM, widget: RoundHugeBlackKnob, x: 20.32, y: 27.4}
 
-  - {text: WOW, x: 11.4, y: 42.4}
-  - {text: INERTIA, x: 29.24, y: 42.4}
-  - {name: WOW_PARAM, x: 11.4, y: 49.2}
-  - {name: INERTIA_PARAM, x: 29.24, y: 49.2}
-  - {name: WOW_INPUT, x: 11.4, y: 59.0}
-  - {name: INERTIA_INPUT, x: 29.24, y: 59.0}
+  - {text: WOW, x: 11.4, y: 43.4}
+  - {text: INERTIA, x: 29.24, y: 43.4}
+  - {name: WOW_PARAM, x: 11.4, y: 50.2}
+  - {name: INERTIA_PARAM, x: 29.24, y: 50.2}
+  - {name: WOW_INPUT, x: 11.4, y: 60.0}
+  - {name: INERTIA_INPUT, x: 29.24, y: 60.0}
 
   - {text: SPEED, x: 11.4, y: 71.0}
   - {text: CLICK, x: 29.24, y: 71.0}

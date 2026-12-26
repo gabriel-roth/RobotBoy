@@ -200,10 +200,10 @@ struct TapeWidget : ModuleWidget {
 		// Positions match panel-specs/tape.yaml
 		using T = Tape;
 		addParam(createParamCentered<RoundHugeBlackKnob>(mm2px(Vec(20.32f, 27.4f)), module, T::SCRUB_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.4f, 49.2f)), module, T::WOW_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(29.24f, 49.2f)), module, T::INERTIA_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.4f, 59.f)), module, T::WOW_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(29.24f, 59.f)), module, T::INERTIA_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.4f, 50.2f)), module, T::WOW_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(29.24f, 50.2f)), module, T::INERTIA_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.4f, 60.f)), module, T::WOW_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(29.24f, 60.f)), module, T::INERTIA_INPUT));
 
 		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(11.4f, 77.8f)), module, T::SPEED_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.4f, 87.6f)), module, T::SPEED_INPUT));
