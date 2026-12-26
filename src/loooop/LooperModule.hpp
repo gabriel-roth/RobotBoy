@@ -92,8 +92,15 @@ struct LooperModule : Module, loooop::LooperHost {
 		tapeSound.setSampleRate(e.sampleRate);
 	}
 
-	// No onReset: Initialize resets the controls and keeps the recording,
-	// which only Clear erases.
+	// Resets the controls and sends the playheads back to the start, and
+	// keeps the recording, which only Clear erases. The playheads move once
+	// process() has given the engine the new controls.
+	void onReset(const ResetEvent& e) override {
+		Module::onReset(e);
+		keyframeGlide.stop();
+		keyframeMove = MOVE_RESTART;
+		keyframeMoveHeads = M::kHeads;
+	}
 
 	// MetaModule saves only the params that have a control on the faceplate,
 	// so the menu-only ones go in the module's data there. Rack saves every
