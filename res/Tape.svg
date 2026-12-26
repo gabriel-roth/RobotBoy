@@ -26,6 +26,7 @@
   </g>
   <g inkscape:label="components" inkscape:groupmode="layer" id="components" style="display:none">
     <circle id="SCRUB_PARAM#RoundHugeBlackKnob" cx="25.4" cy="27.4" r="2" fill="#ff0000"/>
+    <circle id="SCRUB_INPUT#PJ301MPort" cx="25.4" cy="41.5" r="2" fill="#00ff00"/>
     <circle id="SPEED_PARAM#RoundBlackKnob" cx="9.5" cy="47.8" r="2" fill="#ff0000"/>
     <circle id="INERTIA_PARAM#RoundBlackKnob" cx="41.3" cy="47.8" r="2" fill="#ff0000"/>
     <circle id="SPEED_INPUT#PJ301MPort" cx="9.5" cy="57.6" r="2" fill="#00ff00"/>
