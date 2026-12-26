@@ -200,18 +200,21 @@ struct TapeWidget : ModuleWidget {
 
 		// Positions match panel-specs/tape.yaml
 		using T = Tape;
-		static constexpr float x[4] = {7.9f, 19.57f, 31.23f, 42.9f};
-		addParam(createParamCentered<RoundHugeBlackKnob>(mm2px(Vec(25.4, 31.0)), module, T::SCRUB_PARAM));
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(x[0], 62.0)), module, T::SPEED_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[1], 62.0)), module, T::SPEED_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[2], 62.0)), module, T::MOD_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[3], 62.0)), module, T::CLICK_PARAM));
-		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(x[0], 84.0)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(x[1], 84.0)), module, T::REVERSE_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[2], 84.0)), module, T::WOW_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[3], 84.0)), module, T::INERTIA_PARAM));
-		for (int i = 0; i < 4; i++)
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i], 96.0)), module, T::PLAY_INPUT + i));
+		addParam(createParamCentered<RoundHugeBlackKnob>(mm2px(Vec(20.32f, 27.4f)), module, T::SCRUB_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.4f, 49.2f)), module, T::WOW_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(29.24f, 49.2f)), module, T::INERTIA_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.4f, 59.f)), module, T::WOW_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(29.24f, 59.f)), module, T::INERTIA_INPUT));
+
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(11.4f, 77.8f)), module, T::SPEED_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.4f, 87.6f)), module, T::SPEED_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(29.24f, 87.6f)), module, T::MOD_INPUT));
+
+		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(7.9f, 106.9f)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(20.f, 106.9f)), module, T::REVERSE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(32.9f, 106.9f)), module, T::CLICK_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(7.9f, 116.7f)), module, T::PLAY_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(20.f, 116.7f)), module, T::REVERSE_INPUT));
 	}
 
 #ifndef METAMODULE

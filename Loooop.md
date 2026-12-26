@@ -143,7 +143,7 @@ A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level 
 
 Every button except DELETE also has a trigger jack.
 
-The display shows the current keyframe's number, how many there are, and each playhead's window as a bar pointing the way it plays, in a stronger color the faster it goes. It says *edited* when the knobs have moved away from the keyframe.
+The display shows each playhead's window as a bar pointing the way it plays, in a stronger color the faster it goes. The bars follow the knobs, so they move during a glide. An outline marks where the keyframe has a bar if that's somewhere else: where the glide is going, or what you've changed since. Below are the keyframe's number and how many there are. A dot after them means the knobs have moved away from the keyframe.
 
 In the options menu, **Recall** picks which knobs a keyframe moves, **Restart playheads** can be turned off, and **Delete all keyframes** clears the list. On MetaModule, a recalled knob won't match the physical knob mapped to it until you turn that knob.
 

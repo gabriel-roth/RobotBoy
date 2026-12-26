@@ -141,10 +141,26 @@ void Frame::dataFromJson(json_t* rootJ) {
 		restart = json_is_true(j);
 }
 
-// The current keyframe's number, how many there are, whether the knobs have
-// moved off it, and each playhead's window in it (without Grid and jitter).
+// Each playhead's window as the knobs have it now, so it moves during a glide.
+// Where that isn't the current keyframe's, an outline shows the keyframe's:
+// where a glide is going, or what has been changed since. Below them, the
+// keyframe's number and how many there are, with a dot when the knobs have
+// moved off it.
 struct FrameDisplay : shapeui::Screen {
 	Frame* module = nullptr;
+
+	struct Window {
+		float start, size, speed;   // of the track; the speed as the looper takes it
+		bool operator==(const Window& o) const {
+			return std::fabs(start - o.start) < 0.002f && std::fabs(size - o.size) < 0.002f
+				&& std::fabs(speed - o.speed) < 0.01f;
+		}
+	};
+	static Window window(const Keyframe& f, int head) {
+		const float size = clamp(f.values[f.index(head, loooop::KF_SIZE)], 0.01f, 1.f);
+		return {clamp(f.values[f.index(head, loooop::KF_POSITION)] - size / 2.f, 0.f, 1.f - size), size,
+			loooop::applySpeedNotch(f.values[f.index(head, loooop::KF_SPEED)])};
+	}
 
 	void text(NVGcontext* vg, float x, float y, float px, int align, NVGcolor color, const std::string& s) {
 		shapeui::fontSize(vg, px);
@@ -153,44 +169,37 @@ struct FrameDisplay : shapeui::Screen {
 		nvgText(vg, x, y, s.c_str(), nullptr);
 	}
 
-	void rect(NVGcontext* vg, float x, float y, float w, float h, NVGcolor color) {
-		nvgBeginPath(vg);
-		nvgRect(vg, x, y, w, h);
-		nvgFillColor(vg, shapeui::screenColor(color));
-		nvgFill(vg);
-	}
-
-	// A playhead's window as a bar pointed the way it plays, its color fuller
-	// the faster. One that stands still has no point. left and right are the
-	// track's ends.
-	void playhead(NVGcontext* vg, float x, float y, float w, float h, float left, float right,
-	              float speed, const loooop::HeadColor& c) {
+	// A bar pointed the way it plays, its color fuller the faster. One that
+	// stands still has no point. The track runs from x, w long.
+	void bar(NVGcontext* vg, float x, float y, float w, float h, const Window& win, const loooop::HeadColor& c, bool outline) {
 		const float gray = 0.3f * c.r + 0.59f * c.g + 0.11f * c.b;
-		const float fullness = 0.1f + 0.9f * std::min(std::fabs(speed) * 0.5f, 1.f);   // full at 2x
+		const float fullness = 0.1f + 0.9f * std::min(std::fabs(win.speed) * 0.5f, 1.f);   // full at 2x
 		auto mix = [&](float v) { return (unsigned char) (gray + (v - gray) * fullness); };
-		const NVGcolor color = nvgRGB(mix(c.r), mix(c.g), mix(c.b));
-		if (speed == 0.f) {
-			rect(vg, x, y, w, h, color);
-			return;
-		}
-		// A window shorter than the point shows as just the point
-		const float point = h * 0.7f;
-		if (w < point) {
-			x = clamp(x + (w - point) / 2.f, left, right - point);
-			w = point;
-		}
-		const bool forward = speed > 0.f;
-		const float tip = forward ? x + w : x, tail = forward ? x : x + w;
+		const NVGcolor color = nvgRGBA(mix(c.r), mix(c.g), mix(c.b), outline ? 190 : 255);
+
+		// One shorter than its point shows as just the point
+		const float point = win.speed == 0.f ? 0.f : h * 0.7f, length = std::max(win.size * w, point);
+		const float left = clamp(x + win.start * w + (win.size * w - length) / 2.f, x, x + w - length);
+		const bool forward = win.speed >= 0.f;
+		const float tail = forward ? left : left + length, tip = forward ? left + length : left;
 		const float shoulder = forward ? tip - point : tip + point;
 		nvgBeginPath(vg);
 		nvgMoveTo(vg, tail, y);
 		nvgLineTo(vg, shoulder, y);
-		nvgLineTo(vg, tip, y + h / 2.f);
+		if (point > 0.f)
+			nvgLineTo(vg, tip, y + h / 2.f);
 		nvgLineTo(vg, shoulder, y + h);
 		nvgLineTo(vg, tail, y + h);
 		nvgClosePath(vg);
-		nvgFillColor(vg, shapeui::screenColor(color));
-		nvgFill(vg);
+		if (outline) {
+			nvgStrokeColor(vg, shapeui::screenColor(color));
+			nvgStrokeWidth(vg, box.size.y * 0.01f);
+			nvgStroke(vg);
+		}
+		else {
+			nvgFillColor(vg, shapeui::screenColor(color));
+			nvgFill(vg);
+		}
 	}
 
 	void drawScreen(NVGcontext* vg) override {
@@ -201,12 +210,13 @@ struct FrameDisplay : shapeui::Screen {
 		const float w = box.size.x, h = box.size.y, pad = w * 0.06f;
 
 		// In the module browser, an example
-		Keyframe f;
-		f.heads = 4;
-		f.values = {0.5f, 0.25f, 1, 0, 0, 0, 0.2f, 0.7f, -2, 0, 0, 0, 0.35f, 0.5f, 0.5f, 0, 0, 0, 0.12f, 0.12f, -1};
+		Keyframe now;
+		now.heads = 4;
+		now.values = {0.5f, 0.25f, 1, 0, 0, 0, 0.2f, 0.7f, -2, 0, 0, 0, 0.35f, 0.5f, 0.5f, 0, 0, 0, 0.12f, 0.12f, -1};
+		Keyframe saved = now;
 		int current = 2, count = 8;
+		bool edited = false;
 		const char* message = nullptr;
-		const char* status = "";
 		if (module) {
 			count = module->bank.count();
 			current = std::min(module->bank.current(), count - 1);
@@ -219,16 +229,21 @@ struct FrameDisplay : shapeui::Screen {
 			else if (current < 0)
 				message = "Save adds\na keyframe";
 			else {
-				f = module->bank.frame(current);
-				if (module->gliding)
-					status = "gliding";
-				else if (!f.matches(module->knobs(), module->recallKnobs))
-					status = "edited";
+				now = module->knobs();
+				const Keyframe& f = module->bank.frame(current);
+				const int recalled = module->recallKnobs;
+				edited = !module->gliding && !f.matches(now, recalled);
+				// A knob the keyframe leaves alone is where it should be
+				saved = now;
+				for (int i = 0; i < loooop::kKeyframeHeads; i++)
+					for (int k = 0; k < loooop::KF_KNOBS; k++)
+						if ((recalled >> k & 1) && f.has(i, k) && now.has(i, k))
+							saved.values[f.index(i, k)] = f.values[f.index(i, k)];
 			}
 		}
 		if (message) {
 			// A line at a time: MetaModule doesn't wrap text
-			const float px = w * 0.1f;
+			const float px = w * 0.08f;
 			std::vector<std::string> lines = string::split(message, "\n");
 			for (size_t i = 0; i < lines.size(); i++)
 				text(vg, w / 2.f, h / 2.f + (i - (lines.size() - 1) / 2.f) * px * 1.3f, px,
@@ -236,23 +251,33 @@ struct FrameDisplay : shapeui::Screen {
 			return;
 		}
 
-		const float big = h * 0.36f, small = w * 0.1f, y = h * 0.25f;
-		const std::string number = std::to_string(current + 1);
-		text(vg, pad, y, big, NVG_ALIGN_LEFT, shapeui::inkColor(), number);
-		text(vg, pad + shapeui::textWidth(big, number.size()) + small * 0.3f, y + big * 0.18f, small,
-		     NVG_ALIGN_LEFT, shapeui::mutedColor(), "/" + std::to_string(count));
-		text(vg, w - pad, y + big * 0.18f, small, NVG_ALIGN_RIGHT, shapeui::mutedColor(), status);
-
-		const float top = h * 0.5f, lane = (h - pad - top) / f.heads, track = w - 2.f * pad;
-		const float bar = std::min(lane * 0.6f, h * 0.12f);
-		for (int i = 0; i < f.heads; i++) {
-			const float ly = top + lane * i + (lane - bar) / 2.f;
-			rect(vg, pad, ly, track, bar, shapeui::gridColor());
-			const float size = std::max(f.values[f.index(i, loooop::KF_SIZE)], 0.01f);
-			const float start = clamp(f.values[f.index(i, loooop::KF_POSITION)] - size / 2.f, 0.f, 1.f - size);
+		// Four lanes; one playhead sits in the middle of them
+		const float top = h * 0.09f, lane = h * 0.1775f, height = lane * 0.62f, track = w - 2.f * pad;
+		const float first = top + lane * (loooop::kKeyframeHeads - now.heads) / 2.f + (lane - height) / 2.f;
+		for (int i = 0; i < now.heads; i++) {
+			const float y = first + lane * i;
 			const loooop::HeadColor& c = loooop::kHeadColors[i];
-			playhead(vg, pad + start * track, ly, size * track, bar, pad, pad + track,
-			         loooop::applySpeedNotch(f.values[f.index(i, loooop::KF_SPEED)]), c);
+			nvgBeginPath(vg);
+			nvgRect(vg, pad, y, track, height);
+			nvgFillColor(vg, shapeui::screenColor(shapeui::gridColor()));
+			nvgFill(vg);
+			const Window live = window(now, i), goal = window(saved, i);
+			bar(vg, pad, y, track, height, live, c, false);
+			if (!(goal == live))
+				bar(vg, pad, y, track, height, goal, c, true);
+		}
+
+		const float px = h * 0.095f, y = h * 0.895f;
+		const std::string number = std::to_string(current + 1), of = "/" + std::to_string(count);
+		const float wide = shapeui::textWidth(px, number.size() + of.size());
+		const float x = (w - wide) / 2.f;
+		text(vg, x, y, px, NVG_ALIGN_LEFT, shapeui::inkColor(), number);
+		text(vg, x + shapeui::textWidth(px, number.size()), y, px, NVG_ALIGN_LEFT, shapeui::mutedColor(), of);
+		if (edited) {
+			nvgBeginPath(vg);
+			nvgCircle(vg, x + wide + px * 0.5f, y, px * 0.16f);
+			nvgFillColor(vg, shapeui::screenColor(shapeui::inkColor()));
+			nvgFill(vg);
 		}
 	}
 };
@@ -269,27 +294,24 @@ struct FrameWidget : ModuleWidget {
 
 		// Positions match panel-specs/frame.yaml. The display is 4:3, to
 		// fill MetaModule's screen
-		FrameDisplay* display = createWidget<FrameDisplay>(mm2px(Vec(1.5, 13.0)));
-		display->box.size = mm2px(Vec(47.8, 35.85));
+		FrameDisplay* display = createWidget<FrameDisplay>(mm2px(Vec(1.5f, 10.4f)));
+		display->box.size = mm2px(Vec(68.12f, 51.09f));
+		display->radiusMm = 2.f;   // as the plates
 		display->module = module;
 		addChild(display);
 
 		using F = Frame;
-		static constexpr float x[4] = {7.9f, 19.57f, 31.23f, 42.9f};
-		static const int recallButtons[4] = {F::FIRST_PARAM, F::PREV_PARAM, F::NEXT_PARAM, F::RANDOM_PARAM};
-		static const int recallInputs[4] = {F::FIRST_INPUT, F::PREV_INPUT, F::NEXT_INPUT, F::RANDOM_INPUT};
-		static const int editButtons[4] = {F::SAVE_PARAM, F::UPDATE_PARAM, F::RESET_PARAM, F::DELETE_PARAM};
-		for (int i = 0; i < 4; i++) {
-			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i], 60.0)), module, recallButtons[i]));
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i], 70.0)), module, recallInputs[i]));
-			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i], 85.5)), module, editButtons[i]));
+		static constexpr float x[4] = {8.2f, 21.05f, 33.9f, 46.75f}, side = 63.41f;
+		static constexpr float control[2] = {76.22f, 106.91f}, jack[2] = {86.22f, 116.91f};
+		for (int i = 0; i < F::kButtons; i++) {   // four to a row; DELETE, the last, has no jack
+			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i % 4], control[i / 4])), module, i));
+			if (i < F::kTriggers)
+				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i % 4], jack[i / 4])), module, i));
 		}
-		for (int i = 0; i < 3; i++)   // DELETE has no jack
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i], 95.5)), module, F::SAVE_INPUT + i));
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(x[0], 114.0)), module, F::SELECT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[1], 114.0)), module, F::SELECT_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[2], 114.0)), module, F::GLIDE_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[3], 114.0)), module, F::GLIDE_INPUT));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(side, control[0])), module, F::SELECT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(side, jack[0])), module, F::SELECT_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(side, control[1])), module, F::GLIDE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(side, jack[1])), module, F::GLIDE_INPUT));
 	}
 
 	void appendContextMenu(Menu* menu) override {

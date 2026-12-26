@@ -2,49 +2,57 @@
 # (see panel-specs/README.md for setup):
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/frame.yaml --out res/Frame.svg
 #
-# Scratch panel: black and white, 10 HP. The real panel design comes later.
-# Keep every position in sync with src/Frame.cpp.
-#  - Columns 7.9 / 19.57 / 31.23 / 42.9. Labels (2.0) above their controls.
-#  - Display 4:3, to fill MetaModule's screen. All jacks are below it, so
-#    cables don't cross it.
-#  - Recall buttons over their trigger jacks, then the editing buttons over
-#    theirs (DELETE has none), then SELECT and GLIDE, each beside its CV.
+# Expander for Loooop and Löp. 14 HP. Keep every position in sync with
+# src/Frame.cpp.
+#  - Display 4:3, to fill MetaModule's screen, across the panel. All jacks
+#    are below it, so cables don't cross it.
+#  - Recall buttons on Mockingbird's PLAY blue, editing buttons on its RECORD
+#    plum, each over its jack (DELETE has none); SELECT over GLIDE on its
+#    gold, their knobs and jacks level with the buttons'.
+#  - Plates 1.5 apart, two equal rows from 63.02 to 122.9. In each row the
+#    label's baseline is 5.6 below the plate's top, the control 7.6 below
+#    that, and the jack 10 below the control.
+#  - Button columns 12.85 apart from 8.2, which leaves FIRST and RANDOM about
+#    the same distance from the plate's ends.
 slug: Frame
 name: FRAME
-hp: 10
+hp: 14
 
 theme:
-  background: "#000000"
-  text_color: "#ffffff"
-  title_color: "#ffffff"
-  screws: none    # the module widget draws its own ScrewBlack corners.
+  title_color: "#e8e8e8"  # softer than the white labels (white at 88% over #3d3d3d)
 
 title:
-  size: 5.5
+  size: 9
+  valign: center
+  dy: 0.2
+  tracking: 3
+  x: 37.06   # the panel's center and half a step of tracking
+
+zones:
+  - {x: 1.5, y: 10.4, w: 68.12, h: 51.09, rx: 2, fill: '#0c0e10', opacity: 1.0}
+  - {x: 1.5, y: 63.02, w: 54.2, h: 29.19, rx: 2, fill: '#61737e', opacity: 1.0}
+  - {x: 1.5, y: 93.71, w: 54.2, h: 29.19, rx: 2, fill: '#713957', opacity: 0.65}
+  - {x: 57.2, y: 63.02, w: 12.42, h: 59.88, rx: 2, fill: '#928652', opacity: 1.0}
 
 grids:
   main:
-    cols: [7.9, 19.57, 31.23, 42.9]
-    rows: {recall_label: 54.5, recall: 60.0, recall_in: 70.0, edit_label: 80.0, edit: 85.5, edit_in: 95.5, knob_label: 106.5, knobs: 114.0}
+    cols: [8.2, 21.05, 33.9, 46.75, 63.41]
+    rows: {label1: 68.62, control1: 76.22, jack1: 86.22, label2: 99.31, control2: 106.91, jack2: 116.91}
 
 elements:
-  - {name: DISPLAY, kind: widget, rect: {x: 1.5, y: 13.0, w: 47.8, h: 35.85}}
+  - {name: DISPLAY, kind: widget, rect: {x: 1.5, y: 10.4, w: 68.12, h: 51.09}}
 
-  - row: {grid: main, at: recall_label, size: 2.0}
-    place: [FIRST, PREV, NEXT, RANDOM]
-  - row: {grid: main, at: recall}
-    place: [{name: FIRST_PARAM, widget: VCVButton}, {name: PREV_PARAM, widget: VCVButton}, {name: NEXT_PARAM, widget: VCVButton}, {name: RANDOM_PARAM, widget: VCVButton}]
-  - row: {grid: main, at: recall_in}
-    place: [{name: FIRST_INPUT}, {name: PREV_INPUT}, {name: NEXT_INPUT}, {name: RANDOM_INPUT}]
+  - row: {grid: main, at: label1}
+    place: [FIRST, PREV, NEXT, RANDOM, SELECT]
+  - row: {grid: main, at: control1}
+    place: [{name: FIRST_PARAM, widget: VCVButton}, {name: PREV_PARAM, widget: VCVButton}, {name: NEXT_PARAM, widget: VCVButton}, {name: RANDOM_PARAM, widget: VCVButton}, {name: SELECT_PARAM, widget: RoundBlackKnob}]
+  - row: {grid: main, at: jack1}
+    place: [{name: FIRST_INPUT}, {name: PREV_INPUT}, {name: NEXT_INPUT}, {name: RANDOM_INPUT}, {name: SELECT_INPUT}]
 
-  - row: {grid: main, at: edit_label, size: 2.0}
-    place: [SAVE, UPDATE, RESET, DELETE]
-  - row: {grid: main, at: edit}
-    place: [{name: SAVE_PARAM, widget: VCVButton}, {name: UPDATE_PARAM, widget: VCVButton}, {name: RESET_PARAM, widget: VCVButton}, {name: DELETE_PARAM, widget: VCVButton}]
-  - row: {grid: main, at: edit_in}
+  - row: {grid: main, at: label2}
+    place: [SAVE, UPDATE, RESET, DELETE, GLIDE]
+  - row: {grid: main, at: control2}
+    place: [{name: SAVE_PARAM, widget: VCVButton}, {name: UPDATE_PARAM, widget: VCVButton}, {name: RESET_PARAM, widget: VCVButton}, {name: DELETE_PARAM, widget: VCVButton}, {name: GLIDE_PARAM, widget: RoundBlackKnob}]
+  - row: {grid: main, at: jack2}
     place: [{name: SAVE_INPUT}, {name: UPDATE_INPUT}, {name: RESET_INPUT}]
-
-  - row: {grid: main, at: knob_label, size: 2.0}
-    place: [SELECT, CV, GLIDE, CV]
-  - row: {grid: main, at: knobs}
-    place: [{name: SELECT_PARAM}, {name: SELECT_INPUT}, {name: GLIDE_PARAM}, {name: GLIDE_INPUT}]
+  - {name: GLIDE_INPUT, x: 63.41, y: 116.91}

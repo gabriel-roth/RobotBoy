@@ -2,41 +2,59 @@
 # (see panel-specs/README.md for setup):
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/tape.yaml --out res/Tape.svg
 #
-# Scratch panel: black and white, 10 HP. The real panel design comes later.
-# Keep every position in sync with src/Tape.cpp.
-#  - SCRUB, large, at the top; no display.
-#  - SPEED beside its CV jacks, then CLICK; then PLAY, REVERSE, WOW and
-#    INERTIA, each over its jack.
+# Expander for Loooop and Löp. 8 HP. Keep every position in sync with
+# src/Tape.cpp.
+#  - Blue: SCRUB, large, between arrows for its two directions, over WOW and
+#    INERTIA. Gold: SPEED and MOD. Plum: PLAY, REVERSE and CLICK. Mockingbird's
+#    plate colors, as on Frame.
+#  - Every CV jack is under its control. MOD has no knob, so its label sits
+#    over its jack, which is level with SPEED's.
+#  - Plates 1.5 apart, from 10.9 to 122.9.
 slug: Tape
 name: TAPE
-hp: 10
+hp: 8
 
 theme:
-  background: "#000000"
-  text_color: "#ffffff"
-  title_color: "#ffffff"
-  screws: none    # the module widget draws its own ScrewBlack corners.
+  title_color: "#e8e8e8"  # softer than the white labels (white at 88% over #3d3d3d)
 
 title:
-  size: 5.5
+  size: 7.5   # fits between the screws
+  valign: center
+  dy: 0.2
+  tracking: 0.1
+  x: 20.37
 
-grids:
-  main:
-    cols: [7.9, 19.57, 31.23, 42.9]
-    rows: {label1: 54.0, row1: 62.0, label2: 77.0, control: 84.0, jack: 96.0}
+zones:
+  - {x: 1.5, y: 10.9, w: 37.64, h: 54.1, rx: 2, fill: '#61737e', opacity: 1.0}
+  - {x: 1.5, y: 66.5, w: 37.64, h: 27.0, rx: 2, fill: '#928652', opacity: 1.0}
+  - {x: 1.5, y: 95.0, w: 37.64, h: 27.9, rx: 2, fill: '#713957', opacity: 0.65}
+
+glyphs:
+  - {src: glyphs/weaver/step-back.svg, at: [6.72, 27.4], scale: 1.8}
+  - {src: glyphs/weaver/step-forward.svg, at: [33.92, 27.4], scale: 1.8}
 
 elements:
-  - {text: SCRUB, x: 25.4, y: 18.5, size: 2.0}
-  - {name: SCRUB_PARAM, widget: RoundHugeBlackKnob, x: 25.4, y: 31.0}
+  - {text: SCRUB, x: 20.32, y: 15.6}
+  - {name: SCRUB_PARAM, widget: RoundHugeBlackKnob, x: 20.32, y: 27.4}
 
-  - row: {grid: main, at: label1, size: 2.0}
-    place: [SPEED, CV, MOD, CLICK]
-  - row: {grid: main, at: row1}
-    place: [{name: SPEED_PARAM}, {name: SPEED_INPUT}, {name: MOD_INPUT}, {name: CLICK_PARAM}]
+  - {text: WOW, x: 11.4, y: 42.4}
+  - {text: INERTIA, x: 29.24, y: 42.4}
+  - {name: WOW_PARAM, x: 11.4, y: 49.2}
+  - {name: INERTIA_PARAM, x: 29.24, y: 49.2}
+  - {name: WOW_INPUT, x: 11.4, y: 59.0}
+  - {name: INERTIA_INPUT, x: 29.24, y: 59.0}
 
-  - row: {grid: main, at: label2, size: 2.0}
-    place: [PLAY, REVERSE, WOW, INERTIA]
-  - row: {grid: main, at: control}
-    place: [{name: PLAY_PARAM, widget: VCVButton}, {name: REVERSE_PARAM, widget: VCVButton}, {name: WOW_PARAM}, {name: INERTIA_PARAM}]
-  - row: {grid: main, at: jack}
-    place: [{name: PLAY_INPUT}, {name: REVERSE_INPUT}, {name: WOW_INPUT}, {name: INERTIA_INPUT}]
+  - {text: SPEED, x: 11.4, y: 71.0}
+  - {name: SPEED_PARAM, x: 11.4, y: 77.8}
+  - {name: SPEED_INPUT, x: 11.4, y: 87.6}
+  - {text: MOD, x: 29.24, y: 81.8}
+  - {name: MOD_INPUT, x: 29.24, y: 87.6}
+
+  - {text: PLAY, x: 7.9, y: 99.8}
+  - {text: REVERSE, x: 20.0, y: 99.8}
+  - {text: CLICK, x: 32.9, y: 99.8}
+  - {name: PLAY_PARAM, widget: VCVButton, x: 7.9, y: 106.9}
+  - {name: REVERSE_PARAM, widget: VCVButton, x: 20.0, y: 106.9}
+  - {name: CLICK_PARAM, x: 32.9, y: 106.9}
+  - {name: PLAY_INPUT, x: 7.9, y: 116.7}
+  - {name: REVERSE_INPUT, x: 20.0, y: 116.7}
