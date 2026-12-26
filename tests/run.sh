@@ -2,6 +2,7 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 fail=0
+# CXX and CXXFLAGS choose the compiler and add flags, in both lanes
 # Test binaries go in this worktree's gitignored build/ dir, not a fixed
 # /tmp path, so parallel runs from different worktrees don't clobber each other
 out_dir="../build/tests"
@@ -23,7 +24,7 @@ for d in shared mf20 loooop onbetap vespid lucarne shapes tune descartes; do
         [ -n "$line" ] && extra+=("$line")
       done < "$extra_file"
     fi
-    g++ -std=c++20 -O2 -I../src -I../src/loooop -I../src/mf20 -I../src/beads -I../src/beads/vendor \
+    "${CXX:-g++}" ${CXXFLAGS:-} -std=c++20 -O2 -I../src -I../src/loooop -I../src/mf20 -I../src/beads -I../src/beads/vendor \
         -DTEST -Dstmlib=robotboy_stmlib -o "$out" "$t" "${extra[@]+"${extra[@]}"}" && "$out" || fail=1
   done
 done

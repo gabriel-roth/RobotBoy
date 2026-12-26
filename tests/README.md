@@ -22,6 +22,12 @@ one extra source path per line, relative to `tests/`. `run.sh` picks it up
 automatically — see `tests/loooop/test_loop_engine.cpp.extra` and
 `tests/loooop/test_display_renderer.cpp.extra` for examples.
 
+`CXX` and `CXXFLAGS` choose the compiler and add flags. GitHub runs the suite on
+every push (`.github/workflows/tests.yml`), on Linux with GCC and on an Apple
+Silicon Mac. On x86, pass `CXXFLAGS=-mfma`: a few tolerances rely on fused
+multiply-add. Pinned hashes (`tests/pinned.hpp`) are checked only on Apple
+Silicon, where they were recorded.
+
 ## Test lanes
 
 This repo has two test lanes; `tests/run.sh` runs both:
