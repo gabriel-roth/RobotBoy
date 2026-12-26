@@ -11,9 +11,7 @@
 # spec reproduces the RESULTING layout, not any particular band-math
 # derivation.
 #
-# metamodule/loooop/Lop_info.hh is HAND-MAINTAINED — regenerate only the SVG,
-# then carry positions to the MetaModule header and the VCV display rect with:
-#     python3 metamodule/loooop/sync_info_positions.py
+# After a panel change, carry the positions to src/loooop/Lop.cpp by hand.
 slug: Lop
 name: LÖP
 hp: 12

@@ -17,7 +17,7 @@ class RobotBoyIdentityTest(unittest.TestCase):
         self.assertIn("GNU GENERAL PUBLIC LICENSE", (ROOT / "LICENSE").read_text()[:100])
         self.assertEqual(
             [module["slug"] for module in plugin["modules"]],
-            ["Loooop", "Lop", "MF20Filter", "Onbetap", "Particules", "Ondes", "Vespid", "Retours", "Lucarne", "Skylark", "Weaver", "Lyrebird", "Mockingbird", "MockingbirdChick", "Cuckoo", "Tune", "Descartes", "Comte"],
+            ["Loooop", "Lop", "Frame", "Tape", "MF20Filter", "Onbetap", "Particules", "Ondes", "Vespid", "Retours", "Lucarne", "Skylark", "Weaver", "Lyrebird", "Mockingbird", "MockingbirdChick", "Cuckoo", "Tune", "Descartes", "Comte"],
         )
 
         mm = json.loads((ROOT / "metamodule/plugin-mm.json").read_text())
@@ -47,13 +47,10 @@ class RobotBoyIdentityTest(unittest.TestCase):
                         self.assertFalse(shown[0].islower(), shown)
 
     def test_build_and_registration_identity(self):
-        brand = (ROOT / "metamodule/loooop/brand.hh").read_text()
         cmake = (ROOT / "metamodule/CMakeLists.txt").read_text()
         register = (ROOT / "metamodule/register.cc").read_text()
         plugin_cpp = (ROOT / "src/plugin.cpp").read_text()
 
-        self.assertIn('#define ROBOTBOY_BRAND "RobotBoy"', brand)
-        self.assertNotIn("FOOBAR_BRAND", brand)
         self.assertIn("project(RobotBoy ", cmake)
         self.assertIn("ROBOTBOY_COMBINED", cmake)
         self.assertNotIn("FOOBAR_COMBINED", cmake)

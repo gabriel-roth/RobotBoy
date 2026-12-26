@@ -18,7 +18,7 @@ constexpr float kVOctSpeedMax = 16.0f;
 // instead of propagating. The engine's setters rely on this; a NaN speed CV
 // must not reach a playhead position.
 inline float clampSafe(float v, float lo, float hi) {
-	return std::fmax(lo, std::fmin(v, hi));
+	return v < hi ? (v > lo ? v : lo) : hi;   // written out: fmin/fmax are calls on MetaModule
 }
 
 inline float speedFromControls(float knob, float cvVolts) {

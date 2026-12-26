@@ -11,6 +11,14 @@ inline uint32_t loopDisplayPackRGBA(uint8_t r, uint8_t g, uint8_t b, uint8_t a) 
 	return (uint32_t(a) << 24) | (uint32_t(b) << 16) | (uint32_t(g) << 8) | r;
 }
 
+#ifdef METAMODULE
+// Only marks the display's place and size; the module draws its pixels
+// (PixelLoopDisplay.hpp).
+struct LoopDisplayWidget : Widget {
+	const LoopEngine* engine = nullptr;
+	int demoHeads = LoopEngine::NUM_HEADS;
+};
+#else
 struct LoopDisplayWidget : Widget {
 	const LoopEngine* engine = nullptr;          // module engine; nullptr in browser
 	int demoHeads = LoopEngine::NUM_HEADS;       // browser-preview head count
@@ -113,3 +121,4 @@ struct LoopDisplayWidget : Widget {
 		if (laneImg >= 0) { nvgDeleteImage(vg, laneImg); laneImg = -1; }
 	}
 };
+#endif

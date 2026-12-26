@@ -13,11 +13,7 @@
 # every label's x (always the component's own center, or the pair midpoint
 # for stereo groups) were derived this way.
 #
-# NOTE: metamodule/loooop/Loooop_info.hh is HAND-MAINTAINED (element names/
-# order are a contract with LoooopCore.cc). Regenerate only the SVG from this
-# spec, then carry positions to the MetaModule header and the VCV display
-# rect with:
-#     python3 metamodule/loooop/sync_info_positions.py
+# After a panel change, carry the positions to src/loooop/Loooop.cpp by hand.
 slug: Loooop
 name: LOOOOP
 hp: 38

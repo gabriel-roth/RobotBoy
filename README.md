@@ -45,7 +45,7 @@ These modules split the Mutable Instruments Beads [source code](https://github.c
 
 <img src="screenshots/Loooop.png" alt="Loooop module" height="300"> <img src="screenshots/Lop.png" alt="Löp module" height="300">
 
-Capture a loop and play it back with four independent playheads, each with its own speed, position, length, and jitter. Löp is the single-playhead version. [**[Manual]**](Loooop.md)
+Capture a loop and play it back with four independent playheads, each with its own speed, position, length, and jitter. Löp is the single-playhead version. They have two expanders: **Frame** saves and recalls keyframes of the playhead knobs, and **Tape** is a tape machine's transport. [**[Manual]**](Loooop.md)
 
 <a id="modulators"></a>
 ## Complex modulators
@@ -113,6 +113,6 @@ One source tree builds both the VCV Rack plugin and the MetaModule plugin.
 - **The VCV Rack plugin** is laid out as usual: `Makefile`, `plugin.json`, `src/` and `res/` (panel SVGs) at the top level.
   - `src/beads/vendor/` is the Mutable Instruments Beads and stmlib code (MIT), vendored with RobotBoy's changes kept in one patch file (see its `NOTICE.md`). `src/beads/host/` adapts it for Particules, Retours and Ondes.
   - `src/descartes/` is Descartes's engine, which contains code from Mutable Instruments Grids (GPL; see its `NOTICE.md`).
-- **`metamodule/`** builds the same sources for the 4ms MetaModule with CMake. It also holds the MetaModule panel images and Loooop/Löp's MetaModule-specific code. The VCV build doesn't use it.
+- **`metamodule/`** builds the same sources for the 4ms MetaModule with CMake. It also holds the MetaModule panel images. The VCV build doesn't use it.
 - **`panel-specs/`** holds the sources the panel SVGs in `res/` are generated from. Not needed to build.
 - **`tests/`** has DSP unit tests and reference models. Not needed to build.
