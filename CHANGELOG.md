@@ -2,13 +2,16 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
-## [2.7.3] — 2026-12-26
-
-VCV Rack only.
+## Unreleased
 
 - New module: Frame, an expander for Loooop and Löp that saves and recalls keyframes of the playhead knobs.
 - New module: Tape, an expander for Loooop and Löp that starts, stops, slows, and reverses the loop like a tape machine.
 - On MetaModule, the settings for Loooop and Löp are now in the options menu instead of the list of controls.
+
+## [2.7.3] — 2026-12-26
+
+VCV Rack only.
+
 - On Linux and Windows, fixed an issue where Vespid's highs were too quiet.
 
 ## [2.7.2] — 2026-12-22
