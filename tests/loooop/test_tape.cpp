@@ -74,6 +74,46 @@ static void testSelect() {
 	check(!s.process(1.f, 0.f), "and then leaves it alone");
 }
 
+// Turns the knob by `by` over `seconds`, then waits; how far the tape moved
+static float pull(TapeScrub& s, float& knob, float by, float seconds, float& top, bool& held) {
+	const float dt = 32.f / 48000.f, start = knob;
+	const int n = std::max(1, int(seconds / dt));
+	float moved = 0.f;
+	top = 0.f;
+	for (int i = 1; i <= n + 750; ++i) {   // then half a second
+		knob = start + by * std::min(1.f, float(i) / n);
+		held = s.process(knob, dt);
+		if (held) {
+			moved += s.speed() * dt;
+			top = std::max(top, std::fabs(s.speed()));
+		}
+	}
+	return moved;
+}
+
+static void testScrub() {
+	const float dt = 32.f / 48000.f;
+	TapeScrub s;
+	float knob = 0.3f, top;
+	bool held;
+	s.prime(knob);
+	check(!s.process(knob, dt), "a knob at rest leaves the tape alone");
+	bool any = false;
+	for (int i = 0; i < 5000; ++i)
+		any |= s.process(knob + (i % 3 - 1) * 0.0015f, dt);
+	check(!any, "and so does noise");
+	check(std::fabs(pull(s, knob, 0.5f, 1.f, top, held) - 1.f) < 0.03f && std::fabs(top - 1.f) < 0.15f && !held, "half a turn in a second: a second of tape at normal speed, then lets go");
+	check(std::fabs(pull(s, knob, -0.5f, 0.5f, top, held) + 1.f) < 0.03f && std::fabs(top - 2.f) < 0.3f && !held, "back twice as fast");
+	check(std::fabs(pull(s, knob, 0.7f, 0.f, top, held) - 1.4f) < 0.03f && top <= TapeScrub::kMaxSpeed && !held, "a jump stays within the top speed");
+	TapeTransport t;
+	t.play(false);
+	t.settle();
+	t.hold(1.5f);
+	for (int i = 0; i < 1000; ++i)
+		t.advance(dt, 0.5f);
+	check(t.speed() == 0.f, "a paused tape comes to rest again");
+}
+
 static void testClick() {
 	TapeClick c;
 	check(c.next() == 0.f, "silent until fired");
@@ -94,6 +134,7 @@ static void testClick() {
 int main() {
 	testTransport();
 	testSelect();
+	testScrub();
 	testClick();
 	return failures ? 1 : 0;
 }

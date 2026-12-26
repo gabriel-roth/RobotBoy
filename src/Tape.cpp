@@ -11,6 +11,7 @@ Tape::Tape() {
 		return std::string("Play: ") + (transport.playing() ? "Playing" : "Paused");
 	};
 	configButton(REVERSE_PARAM, "Reverse");
+	configParam(SCRUB_PARAM, 0.f, 1.f, 0.5f, "Scrub", "%", 0.f, 100.f)->randomizeEnabled = false;
 	configParam(WOW_PARAM, 0.f, 1.f, 0.f, "Wow", "%", 0.f, 10.f);
 	configParam(INERTIA_PARAM, 0.1f, 2.f, 0.5f, "Inertia", " s");
 	configParam(CLICK_PARAM, 0.f, 1.f, 0.25f, "Click level", "%", 0.f, 100.f);
@@ -120,20 +121,15 @@ void Tape::control(const ProcessArgs& args, bool settling) {
 	else if (changed)
 		clunk();
 
-	// The tape follows a hand on the reel within a twentieth of a second
-	const bool hand = handOn.load(std::memory_order_relaxed);
-	if (hand) {
-		if (!handWasOn)
-			handFollowed = handTape.load(std::memory_order_relaxed);
-		const float s = clamp((handTape.load(std::memory_order_relaxed) - handFollowed) * 20.f, -8.f, 8.f);
-		handFollowed += s * dt;
-		transport.hold(s);
-	}
+	const float scrubKnob = params[SCRUB_PARAM].getValue();
+	if (settling)
+		scrub.prime(scrubKnob);
+	if (scrub.process(scrubKnob, dt))
+		transport.hold(scrub.speed());
 	else {
 		const float inertia = params[INERTIA_PARAM].getValue() + inputs[INERTIA_INPUT].getVoltage() * 0.4f;
 		transport.advance(dt, clamp(inertia, 0.1f, 4.f));
 	}
-	handWasOn = hand;
 
 	float speed = transport.speed();
 	const float wow = clamp(params[WOW_PARAM].getValue() + inputs[WOW_INPUT].getVoltage() * 0.2f, 0.f, 2.f);
@@ -164,6 +160,7 @@ void Tape::onReset(const ResetEvent& e) {
 	transport.play(true);
 	transport.choose(loooop::kTapeNormal);
 	transport.settle();
+	scrub.prime(params[SCRUB_PARAM].getValue());
 }
 
 json_t* Tape::dataToJson() {
@@ -195,8 +192,7 @@ void Tape::dataFromJson(json_t* rootJ) {
 		wowRate = clamp((int) json_integer_value(j), 0, 2);
 }
 
-// Two reels turning with the tape, its speed, and whether it's playing. In
-// Rack the reels can be dragged to move the tape by hand.
+// Two reels turning with the tape, its speed, and whether it's playing
 struct ReelDisplay : shapeui::Screen {
 	Tape* module = nullptr;
 	static constexpr float kReel = 0.27f;   // radius, of the height
@@ -249,46 +245,6 @@ struct ReelDisplay : shapeui::Screen {
 			text(vg, w * 0.5f, h * 0.7f, NVG_ALIGN_CENTER, shapeui::mutedColor(), "no looper");
 		text(vg, w - pad, h * 0.88f, NVG_ALIGN_RIGHT, shapeui::inkColor(), string::f("%.2fx", std::fabs(speed) < 0.005f ? 0.f : speed));
 	}
-
-#ifndef METAMODULE
-	int dragged = -1;   // the reel under the hand
-	Vec dragPos;
-
-	void onButton(const ButtonEvent& e) override {
-		if (module && e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT) {
-			dragged = -1;
-			for (int i = 0; i < 2; i++)
-				if (e.pos.minus(reel(i)).norm() <= box.size.y * kReel)
-					dragged = i;
-			if (dragged >= 0) {
-				dragPos = e.pos;
-				e.consume(this);
-				return;
-			}
-		}
-		Screen::onButton(e);
-	}
-	void onDragStart(const DragStartEvent& e) override {
-		if (module && e.button == GLFW_MOUSE_BUTTON_LEFT && dragged >= 0)
-			module->handOn = true;
-	}
-	void onDragMove(const DragMoveEvent& e) override {
-		if (!module || dragged < 0)
-			return;
-		const Vec from = dragPos.minus(reel(dragged));
-		dragPos = dragPos.plus(e.mouseDelta.div(getAbsoluteZoom()));
-		const Vec to = dragPos.minus(reel(dragged));
-		if (from.norm() < 1.f || to.norm() < 1.f)
-			return;   // too near the hub to say which way
-		const float turns = std::atan2(from.x * to.y - from.y * to.x, from.x * to.x + from.y * to.y) / (2.f * float(M_PI));
-		module->handTape = module->handTape + turns / Tape::kReelTurns;
-	}
-	void onDragEnd(const DragEndEvent& e) override {
-		dragged = -1;
-		if (module)
-			module->handOn = false;
-	}
-#endif
 };
 
 struct TapeWidget : ModuleWidget {
@@ -310,16 +266,17 @@ struct TapeWidget : ModuleWidget {
 
 		using T = Tape;
 		static constexpr float x[4] = {7.9f, 19.57f, 31.23f, 42.9f};
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(x[0], 65.0)), module, T::SPEED_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[1], 65.0)), module, T::SELECT_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[2], 65.0)), module, T::MOD_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[3], 65.0)), module, T::CLICK_PARAM));
-		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(x[0], 92.0)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(x[1], 92.0)), module, T::REVERSE_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[2], 92.0)), module, T::WOW_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[3], 92.0)), module, T::INERTIA_PARAM));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(x[0], 62.0)), module, T::SPEED_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[1], 62.0)), module, T::SELECT_INPUT));
+		addParam(createParamCentered<RoundLargeBlackKnob>(mm2px(Vec(x[2], 62.0)), module, T::SCRUB_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[3], 62.0)), module, T::MOD_INPUT));
+		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(x[0], 84.0)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(x[1], 84.0)), module, T::REVERSE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[2], 84.0)), module, T::WOW_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[3], 84.0)), module, T::INERTIA_PARAM));
 		for (int i = 0; i < 4; i++)
-			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i], 106.0)), module, T::PLAY_INPUT + i));
+			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i], 96.0)), module, T::PLAY_INPUT + i));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[3], 114.0)), module, T::CLICK_PARAM));
 	}
 
 #ifndef METAMODULE

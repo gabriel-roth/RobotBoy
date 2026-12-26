@@ -4,8 +4,8 @@
 
 // Tape: a tape machine's transport for Loooop and Löp, on either side of one.
 // It multiplies the speed of every playhead by the tape's: play and pause with
-// inertia, three speeds each way (four when superfast), and wow. The transport
-// is loooop::TapeTransport; the looper follows it, and plays the clunk of its
+// inertia, three speeds each way (four when superfast), wow, and SCRUB to pull it by
+// hand. The transport is loooop::TapeTransport; the looper follows it, and plays the clunk of its
 // buttons, through TapeLink (LooperModule::updateTape).
 struct Tape : Module, loooop::TapeLink {
 	// The order MetaModule maps knobs in (unreleased: no saved patches to keep)
@@ -13,6 +13,7 @@ struct Tape : Module, loooop::TapeLink {
 		SPEED_PARAM,   // an index into the tape speeds
 		PLAY_PARAM,
 		REVERSE_PARAM,
+		SCRUB_PARAM,
 		WOW_PARAM,
 		INERTIA_PARAM,
 		CLICK_PARAM,
@@ -35,6 +36,7 @@ struct Tape : Module, loooop::TapeLink {
 	static constexpr float kReelTurns = 0.5f;     // reel turns per second at normal speed
 
 	loooop::TapeTransport transport;
+	loooop::TapeScrub scrub;
 	loooop::NumberSelector selector{loooop::kTapeSpeeds};
 	dsp::BooleanTrigger playButton, reverseButton;
 	dsp::SchmittTrigger playTrigger, reverseTrigger;
@@ -58,13 +60,6 @@ struct Tape : Module, loooop::TapeLink {
 	std::atomic<bool> attached{false};
 	std::atomic<float> shownSpeed{1.f};
 	std::atomic<float> reelTurn{0.f};     // 0..1
-
-	// A hand on the reel (VCV): the widget adds up how far it has pulled the
-	// tape, in seconds of tape, and the tape follows
-	std::atomic<bool> handOn{false};
-	std::atomic<float> handTape{0.f};
-	bool handWasOn = false;
-	float handFollowed = 0.f;
 
 	Tape();
 	void process(const ProcessArgs& args) override;

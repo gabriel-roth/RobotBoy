@@ -81,8 +81,8 @@ public:
 		if (rate_ == 0.f || (rate_ > 0.f ? speed_ >= target_ : speed_ <= target_))
 			speed_ = target_;
 	}
-	// Instead of advance() while a hand is on the reel. Letting go takes the
-	// tape back to its set speed, or to a stop.
+	// Instead of advance() while SCRUB pulls the tape. Letting go takes it back
+	// to its set speed, or to a stop.
 	void hold(float speed) {
 		speed_ = speed;
 		held_ = true;
@@ -93,6 +93,48 @@ private:
 	bool playing_ = true, held_ = false;
 	int choice_ = kTapeNormal;
 	float speed_ = 1.f, target_ = 1.f, rate_ = 0.f;
+};
+
+// SCRUB: a knob that pulls the tape by hand. Only its movement counts, not
+// where it is. It takes hold when it moves, and lets go once it has been still
+// for a moment.
+class TapeScrub {
+public:
+	static constexpr float kTurn = 2.f;       // seconds of tape across the knob
+	static constexpr float kStill = 0.2f;     // seconds
+	static constexpr float kNoise = 0.004f;   // of the knob: less isn't movement
+	static constexpr float kMaxSpeed = 8.f;
+
+	// The knob is where it is, without having moved
+	void prime(float knob) {
+		mark_ = followed_ = knob;
+		held_ = false;
+		speed_ = 0.f;
+	}
+	// Whether it has hold of the tape. knob is 0..1.
+	bool process(float knob, float dt) {
+		if (std::fabs(knob - mark_) > kNoise) {
+			if (!held_)
+				followed_ = mark_;
+			mark_ = knob;
+			still_ = 0.f;
+			held_ = true;
+		}
+		if (!held_)
+			return false;
+		// The tape follows within a twentieth of a second
+		speed_ = std::clamp((mark_ - followed_) * (kTurn * 20.f), -kMaxSpeed, kMaxSpeed);
+		followed_ += speed_ * dt * (1.f / kTurn);
+		still_ += dt;
+		if (still_ > kStill && std::fabs(mark_ - followed_) < 0.01f)
+			held_ = false;
+		return held_;
+	}
+	float speed() const { return speed_; }
+
+private:
+	float mark_ = 0.f, followed_ = 0.f, speed_ = 0.f, still_ = 0.f;
+	bool held_ = false;
 };
 
 // The playheads fade out as the tape comes to a stop, rather than holding
