@@ -2,7 +2,9 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
-## Unreleased
+## [2.7.3] — 2026-12-26
+
+VCV Rack only.
 
 - On Linux and Windows, fixed an issue where Vespid's highs were too quiet.
 
