@@ -2,7 +2,9 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
-## Unreleased
+## [2.7.3] — 2026-12-26
+
+VCV Rack only.
 
 - New module: Frame, an expander for Loooop and Löp that saves and recalls keyframes of the playhead knobs.
 - New module: Tape, an expander for Loooop and Löp that starts, stops, slows, and reverses the loop like a tape machine.
