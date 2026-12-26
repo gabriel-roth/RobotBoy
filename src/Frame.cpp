@@ -157,34 +157,34 @@ struct FrameDisplay : shapeui::Screen {
 		nvgFill(vg);
 	}
 
-	// A playhead's window as an arrow the way it plays, brighter the faster.
-	// One that stands still has no arrowhead. left and right are the track's
-	// ends.
+	// A playhead's window as a bar pointed the way it plays, its color fuller
+	// the faster. One that stands still has no point. left and right are the
+	// track's ends.
 	void playhead(NVGcontext* vg, float x, float y, float w, float h, float left, float right,
 	              float speed, const loooop::HeadColor& c) {
-		const float level = 0.3f + 0.7f * std::min(std::fabs(speed) * 0.5f, 1.f);   // full at 2x
-		const NVGcolor back = shapeui::backgroundColor();
-		NVGcolor color = nvgRGB(c.r, c.g, c.b);
-		color.r = back.r + (color.r - back.r) * level;
-		color.g = back.g + (color.g - back.g) * level;
-		color.b = back.b + (color.b - back.b) * level;
+		const float gray = 0.3f * c.r + 0.59f * c.g + 0.11f * c.b;
+		const float fullness = 0.1f + 0.9f * std::min(std::fabs(speed) * 0.5f, 1.f);   // full at 2x
+		auto mix = [&](float v) { return (unsigned char) (gray + (v - gray) * fullness); };
+		const NVGcolor color = nvgRGB(mix(c.r), mix(c.g), mix(c.b));
 		if (speed == 0.f) {
 			rect(vg, x, y, w, h, color);
 			return;
 		}
-		// A window shorter than the arrowhead shows as just the arrowhead
-		if (w < h) {
-			x = clamp(x + (w - h) / 2.f, left, right - h);
-			w = h;
+		// A window shorter than the point shows as just the point
+		const float point = h * 0.7f;
+		if (w < point) {
+			x = clamp(x + (w - point) / 2.f, left, right - point);
+			w = point;
 		}
 		const bool forward = speed > 0.f;
-		if (w > h)   // reaches into the arrowhead, so no seam shows
-			rect(vg, forward ? x : x + h * 0.9f, y, w - h * 0.9f, h, color);
-		const float tip = forward ? x + w : x, base = forward ? tip - h : tip + h, mid = y + h / 2.f;
+		const float tip = forward ? x + w : x, tail = forward ? x : x + w;
+		const float shoulder = forward ? tip - point : tip + point;
 		nvgBeginPath(vg);
-		nvgMoveTo(vg, tip, mid);
-		nvgLineTo(vg, base, mid - h * 0.75f);
-		nvgLineTo(vg, base, mid + h * 0.75f);
+		nvgMoveTo(vg, tail, y);
+		nvgLineTo(vg, shoulder, y);
+		nvgLineTo(vg, tip, y + h / 2.f);
+		nvgLineTo(vg, shoulder, y + h);
+		nvgLineTo(vg, tail, y + h);
 		nvgClosePath(vg);
 		nvgFillColor(vg, shapeui::screenColor(color));
 		nvgFill(vg);
