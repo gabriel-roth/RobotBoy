@@ -4,9 +4,9 @@
 #
 # Scratch panel: black and white, 10 HP. The real panel design comes later.
 # Keep every position in sync with src/Tape.cpp.
-#  - Display 4:3 as Frame's, all jacks below it.
-#  - SPEED beside SELECT, its CV; SCRUB beside MOD, which scrubs by CV. Then
-#    PLAY, REVERSE, WOW and INERTIA, each over its jack, and CLICK.
+#  - SCRUB, large, at the top; no display.
+#  - SPEED beside its CV jacks, then CLICK; then PLAY, REVERSE, WOW and
+#    INERTIA, each over its jack.
 slug: Tape
 name: TAPE
 hp: 10
@@ -23,15 +23,16 @@ title:
 grids:
   main:
     cols: [7.9, 19.57, 31.23, 42.9]
-    rows: {label1: 54.0, row1: 62.0, label2: 77.0, control: 84.0, jack: 96.0, label3: 106.5, row3: 114.0}
+    rows: {label1: 54.0, row1: 62.0, label2: 77.0, control: 84.0, jack: 96.0}
 
 elements:
-  - {name: DISPLAY, kind: widget, rect: {x: 1.5, y: 13.0, w: 47.8, h: 35.85}}
+  - {text: SCRUB, x: 25.4, y: 18.5, size: 2.0}
+  - {name: SCRUB_PARAM, widget: RoundHugeBlackKnob, x: 25.4, y: 31.0}
 
   - row: {grid: main, at: label1, size: 2.0}
-    place: [SPEED, SELECT, SCRUB, MOD]
+    place: [SPEED, SELECT, MOD, CLICK]
   - row: {grid: main, at: row1}
-    place: [{name: SPEED_PARAM}, {name: SELECT_INPUT}, {name: SCRUB_PARAM}, {name: MOD_INPUT}]
+    place: [{name: SPEED_PARAM}, {name: SELECT_INPUT}, {name: MOD_INPUT}, {name: CLICK_PARAM}]
 
   - row: {grid: main, at: label2, size: 2.0}
     place: [PLAY, REVERSE, WOW, INERTIA]
@@ -39,6 +40,3 @@ elements:
     place: [{name: PLAY_PARAM, widget: VCVButton}, {name: REVERSE_PARAM, widget: VCVButton}, {name: WOW_PARAM}, {name: INERTIA_PARAM}]
   - row: {grid: main, at: jack}
     place: [{name: PLAY_INPUT}, {name: REVERSE_INPUT}, {name: WOW_INPUT}, {name: INERTIA_INPUT}]
-
-  - {text: CLICK, x: 42.9, y: 106.5, size: 2.0}
-  - {name: CLICK_PARAM, x: 42.9, y: 114.0}

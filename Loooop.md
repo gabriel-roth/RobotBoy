@@ -160,7 +160,7 @@ The tape speed multiplies the **Speed** of every playhead, so four playheads at 
 - **SCRUB** — pulls the tape by hand, forward to the right and backward to the left, faster the faster you turn it. The whole knob covers 2 seconds of tape. Only its movement counts, not where it points. Once you stop turning, the tape goes back to what it was doing.
 - **MOD** — adds to the tape speed, even while paused. 5 V adds normal speed. Use it to scrub by CV.
 - **CLICK** — the level of the transport's button sounds in the looper's mix.
-- **PLAY** — plays and pauses. Its jack takes a trigger, or, from the options menu, a gate that plays while it's high and pauses while it's low. While a gate is patched, the button does nothing.
+- **PLAY** — plays and pauses. Its jack takes a trigger, or, from the options menu, a gate that plays while it's high and pauses while it's low. While a gate is patched, the button does nothing. The button is lit while the tape plays, and stays dark if there's no looper beside Tape.
 - **REVERSE** — changes direction at once, without inertia, and turns the SPEED knob to match.
 - **WOW** — varies the speed by up to 10%. 5 V at its jack adds a full turn of the knob, for up to 20%.
 - **INERTIA** — the time the tape takes to reach a new speed, 0.1 to 2 seconds. 5 V at its jack adds 2 seconds.

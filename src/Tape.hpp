@@ -33,7 +33,6 @@ struct Tape : Module, loooop::TapeLink {
 
 	static constexpr int kControlInterval = 32;   // samples between control blocks
 	static constexpr float kMaxSpeed = 16.f;      // the loopers' limit
-	static constexpr float kReelTurns = 0.5f;     // reel turns per second at normal speed
 
 	loooop::TapeTransport transport;
 	loooop::TapeScrub scrub;
@@ -56,10 +55,7 @@ struct Tape : Module, loooop::TapeLink {
 	std::atomic<int> wowRate{1};          // index into kWowRates
 	static constexpr float kWowRates[3] = {0.5f, 1.f, 2.f};   // Hz
 
-	// For the display
-	std::atomic<bool> attached{false};
-	std::atomic<float> shownSpeed{1.f};
-	std::atomic<float> reelTurn{0.f};     // 0..1
+	bool attached = false;   // to a looper that answers
 
 	Tape();
 	void process(const ProcessArgs& args) override;

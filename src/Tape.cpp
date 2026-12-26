@@ -1,5 +1,4 @@
 #include "Tape.hpp"
-#include "ShapeGenerator.hpp"
 #include "loooop/ExpanderChain.hpp"
 
 static const std::vector<std::string> kSpeedNames = {"-4x", "-2x", "-1x", "-1/2x", "1/2x", "1x", "2x", "4x"};
@@ -88,7 +87,7 @@ void Tape::control(const ProcessArgs& args, bool settling) {
 	host.store(loooop::findLooper(this), std::memory_order_relaxed);
 	// The looper answers every control block of its own; allow it a few
 	unserved = served.exchange(false, std::memory_order_relaxed) ? 0 : std::min(unserved + 1, 8);
-	attached.store(unserved < 8, std::memory_order_relaxed);
+	attached = unserved < 8;
 	clickLevel.store(params[CLICK_PARAM].getValue(), std::memory_order_relaxed);
 
 	bool changed = false;
@@ -144,11 +143,8 @@ void Tape::control(const ProcessArgs& args, bool settling) {
 	TapeLink::speed.store(speed, std::memory_order_relaxed);
 	gain.store(loooop::tapeGain(speed), std::memory_order_relaxed);
 
-	shownSpeed.store(speed, std::memory_order_relaxed);
-	float turn = reelTurn.load(std::memory_order_relaxed) + speed * kReelTurns * dt;
-	turn -= std::floor(turn);
-	reelTurn.store(turn, std::memory_order_relaxed);
-	lights[PLAY_LIGHT].setBrightness(transport.playing() ? 1.f : 0.f);
+	// Dark without a looper: there's nothing to play
+	lights[PLAY_LIGHT].setBrightness(attached && transport.playing() ? 1.f : 0.f);
 }
 
 void Tape::onReset(const ResetEvent& e) {
@@ -192,61 +188,6 @@ void Tape::dataFromJson(json_t* rootJ) {
 		wowRate = clamp((int) json_integer_value(j), 0, 2);
 }
 
-// Two reels turning with the tape, its speed, and whether it's playing
-struct ReelDisplay : shapeui::Screen {
-	Tape* module = nullptr;
-	static constexpr float kReel = 0.27f;   // radius, of the height
-
-	Vec reel(int i) const {
-		return Vec(box.size.x * (i ? 0.74f : 0.26f), box.size.y * 0.33f);
-	}
-
-	void circle(NVGcontext* vg, Vec c, float r, NVGcolor color) {
-		nvgBeginPath(vg);
-		nvgCircle(vg, c.x, c.y, r);
-		nvgFillColor(vg, shapeui::screenColor(color));
-		nvgFill(vg);
-	}
-
-	void text(NVGcontext* vg, float x, float y, int align, NVGcolor color, const std::string& s) {
-		nvgTextAlign(vg, align | NVG_ALIGN_MIDDLE);
-		nvgFillColor(vg, shapeui::screenColor(color));
-		nvgText(vg, x, y, s.c_str(), nullptr);
-	}
-
-	void drawScreen(NVGcontext* vg) override {
-		const float w = box.size.x, h = box.size.y, r = h * kReel, pad = w * 0.06f;
-		const float turn = module ? module->reelTurn.load(std::memory_order_relaxed) : 0.1f;
-		const float speed = module ? module->shownSpeed.load(std::memory_order_relaxed) : 1.f;
-
-		// The tape, along the bottom from reel to reel
-		nvgBeginPath(vg);
-		nvgRect(vg, reel(0).x, reel(0).y + r - h * 0.012f, reel(1).x - reel(0).x, h * 0.024f);
-		nvgFillColor(vg, shapeui::screenColor(shapeui::mutedColor()));
-		nvgFill(vg);
-		for (int i = 0; i < 2; i++) {
-			const Vec c = reel(i);
-			circle(vg, c, r, shapeui::mutedColor());
-			for (int k = 0; k < 3; k++) {
-				const float a = 2.f * float(M_PI) * (turn + k / 3.f);
-				circle(vg, c.plus(Vec(std::cos(a), std::sin(a)).mult(r * 0.58f)), r * 0.27f, shapeui::backgroundColor());
-			}
-			circle(vg, c, r * 0.12f, shapeui::backgroundColor());
-		}
-
-		std::shared_ptr<window::Font> font = shapeui::loadFont();
-		if (!font)
-			return;
-		nvgFontFaceId(vg, font->handle);
-		shapeui::fontSize(vg, w * 0.1f);
-		const bool playing = !module || module->transport.playing();
-		text(vg, pad, h * 0.88f, NVG_ALIGN_LEFT, shapeui::inkColor(), playing ? "play" : "pause");
-		if (module && !module->attached)
-			text(vg, w * 0.5f, h * 0.7f, NVG_ALIGN_CENTER, shapeui::mutedColor(), "no looper");
-		text(vg, w - pad, h * 0.88f, NVG_ALIGN_RIGHT, shapeui::inkColor(), string::f("%.2fx", std::fabs(speed) < 0.005f ? 0.f : speed));
-	}
-};
-
 struct TapeWidget : ModuleWidget {
 	TapeWidget(Tape* module) {
 		setModule(module);
@@ -257,26 +198,20 @@ struct TapeWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Positions match panel-specs/tape.yaml. The display is 4:3, to fill
-		// MetaModule's screen
-		ReelDisplay* display = createWidget<ReelDisplay>(mm2px(Vec(1.5, 13.0)));
-		display->box.size = mm2px(Vec(47.8, 35.85));
-		display->module = module;
-		addChild(display);
-
+		// Positions match panel-specs/tape.yaml
 		using T = Tape;
 		static constexpr float x[4] = {7.9f, 19.57f, 31.23f, 42.9f};
+		addParam(createParamCentered<RoundHugeBlackKnob>(mm2px(Vec(25.4, 31.0)), module, T::SCRUB_PARAM));
 		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(x[0], 62.0)), module, T::SPEED_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[1], 62.0)), module, T::SELECT_INPUT));
-		addParam(createParamCentered<RoundLargeBlackKnob>(mm2px(Vec(x[2], 62.0)), module, T::SCRUB_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[3], 62.0)), module, T::MOD_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[2], 62.0)), module, T::MOD_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[3], 62.0)), module, T::CLICK_PARAM));
 		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(x[0], 84.0)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(x[1], 84.0)), module, T::REVERSE_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[2], 84.0)), module, T::WOW_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[3], 84.0)), module, T::INERTIA_PARAM));
 		for (int i = 0; i < 4; i++)
 			addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i], 96.0)), module, T::PLAY_INPUT + i));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[3], 114.0)), module, T::CLICK_PARAM));
 	}
 
 #ifndef METAMODULE
