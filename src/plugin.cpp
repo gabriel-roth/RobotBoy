@@ -12,6 +12,7 @@ void init_RobotBoy(Plugin* p) {
 	pluginInstance = p;
 	p->addModel(modelLoooop);
 	p->addModel(modelLop);
+	p->addModel(modelFraaames);
 	p->addModel(modelMF20Filter);
 	p->addModel(modelOnbetap);
 	p->addModel(modelParticules);
@@ -31,12 +32,13 @@ void init_RobotBoy(Plugin* p) {
 }
 #else
 #include "Comte.hpp"
-// VCV Rack build: standard single init() registering all eighteen modules.
+// VCV Rack build: standard single init() registering every module.
 Plugin* pluginInstance;
 void init(Plugin* p) {
 	pluginInstance = p;
 	p->addModel(modelLoooop);
 	p->addModel(modelLop);
+	p->addModel(modelFraaames);
 	p->addModel(modelMF20Filter);
 	p->addModel(modelOnbetap);
 	p->addModel(modelParticules);

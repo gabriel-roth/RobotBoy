@@ -1,0 +1,51 @@
+# Fraaames panel spec (vcv-panel-gen) - generates res/Fraaames.svg. Regenerate with
+# (see panel-specs/README.md for setup):
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/fraaames.yaml --out res/Fraaames.svg
+#
+# Scratch panel: black and white, 10 HP. The real panel design comes later.
+# Keep every position in sync with src/Fraaames.cpp.
+#  - Columns 7.9 / 19.57 / 31.23 / 42.9. Labels (2.0) above their controls.
+#  - Display 4:3, to fill MetaModule's screen. All jacks are below it, so
+#    cables don't cross it.
+#  - Recall buttons over their trigger jacks, then the editing buttons (only
+#    SAVE has a jack), then GLIDE, SELECT and its CV.
+slug: Fraaames
+name: FRAAAMES
+hp: 10
+
+theme:
+  background: "#000000"
+  text_color: "#ffffff"
+  title_color: "#ffffff"
+  screws: none    # the module widget draws its own ScrewBlack corners.
+
+title:
+  size: 5.5
+
+grids:
+  main:
+    cols: [7.9, 19.57, 31.23, 42.9]
+    rows: {recall_label: 55.5, recall: 61.0, recall_in: 71.5, edit_label: 85.5, edit: 91.0, edit_in: 101.5, knob_label: 106.0, knobs: 113.5}
+
+elements:
+  - {name: DISPLAY, kind: widget, rect: {x: 1.5, y: 13.0, w: 47.8, h: 35.85}}
+
+  - row: {grid: main, at: recall_label, size: 2.0}
+    place: [FIRST, PREV, NEXT, RANDOM]
+  - row: {grid: main, at: recall}
+    place: [{name: FIRST_PARAM, widget: VCVButton}, {name: PREV_PARAM, widget: VCVButton}, {name: NEXT_PARAM, widget: VCVButton}, {name: RANDOM_PARAM, widget: VCVButton}]
+  - row: {grid: main, at: recall_in}
+    place: [{name: FIRST_INPUT}, {name: PREV_INPUT}, {name: NEXT_INPUT}, {name: RANDOM_INPUT}]
+
+  - row: {grid: main, at: edit_label, size: 2.0}
+    place: [SAVE, UPDATE, RESET, DELETE]
+  - row: {grid: main, at: edit}
+    place: [{name: SAVE_PARAM, widget: VCVButton}, {name: UPDATE_PARAM, widget: VCVButton}, {name: RESET_PARAM, widget: VCVButton}, {name: DELETE_PARAM, widget: VCVButton}]
+  - {name: SAVE_INPUT, x: 7.9, y: 101.5}
+
+  - {text: GLIDE, x: 19.57, y: 106.0, size: 2.0}
+  - {text: SELECT, x: 31.23, y: 106.0, size: 2.0}
+  - {text: CV, x: 42.9, y: 106.0, size: 2.0}
+  - {name: GLIDE_PARAM, x: 19.57, y: 113.5}
+  - {name: SELECT_PARAM, x: 31.23, y: 113.5}
+  - {name: SELECT_INPUT, x: 42.9, y: 113.5}

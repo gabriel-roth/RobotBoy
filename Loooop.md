@@ -4,7 +4,7 @@
 
 <img src="screenshots/Loooop.png" alt="Loooop module" height="500">
 
-A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document.
+A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document, along with **[Fraaames](#fraaames)**, an expander that saves and recalls the playhead knobs.
 
 ---
 
@@ -124,3 +124,23 @@ Open the context menu on the panel in VCV Rack, or open Options on MetaModule:
 Its **Speed** knob controls playback rate (`1` = normal, below zero = backward); turning near `1` or `−1` snaps to exactly that value, just like Loooop's playheads.
 
 <img src="screenshots/Lop.png" alt="Löp module" height="500">
+
+---
+
+## Fraaames
+
+**Fraaames** is an expander for Loooop and Löp that saves the playhead knobs as **keyframes** and recalls them from buttons, triggers, or CV. In VCV Rack, place it directly beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu.
+
+A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level (on Löp, the first four). Recalling one moves the knobs and restarts the playheads that are playing. CVs still add to the knobs. There's room for 64 keyframes, which are saved with the patch, and they still work after you record a new loop.
+
+- **SAVE** — adds a keyframe with the current settings after the last one.
+- **UPDATE** — stores the current settings in the current keyframe.
+- **RESET** — goes back to the current keyframe as stored.
+- **DELETE** — removes the current keyframe and recalls the next.
+- **FIRST**, **PREV**, **NEXT**, **RANDOM** — recall another keyframe. PREV and NEXT wrap around.
+- **SELECT** — recalls a keyframe by number. Its **CV** adds one keyframe per semitone (1/12 V).
+- **GLIDE** — the time the knobs take to reach the new keyframe, up to 10 seconds. With GLIDE up, the playheads carry on without restarting. A knob you turn during a glide stays where you put it.
+
+The display shows the current keyframe's number, how many there are, and each playhead's window. It says *edited* when the knobs have moved away from the keyframe.
+
+In the options menu, **Recall** picks which knobs a keyframe moves, **Restart playheads** can be turned off, and **Delete all keyframes** clears the list. On MetaModule, a recalled knob won't match the physical knob mapped to it until you turn that knob.

@@ -2,7 +2,7 @@
   "MetaModuleBrandName": "Robot Boy",
   "MetaModuleBrandSlug": "RobotBoy",
   "MetaModulePluginMaintainer": "Gabriel Roth",
-  "MetaModuleDescription": "Combined plugin: Loooop and Löp loopers, MF-20, Onbetap, and Vespid filters, Particules granular texture synth, Ondes wavetable oscillator, Retours delay, Lucarne display expander for Particules and Retours, Skylark, Weaver and Lyrebird shape modulators, Mockingbird step recorder/sequencer with its Chick and Cuckoo expanders, Tune tuner, and Descartes drum sequencer with its Comte display expander.",
+  "MetaModuleDescription": "Combined plugin: Loooop and Löp loopers with their Fraaames keyframe expander, MF-20, Onbetap, and Vespid filters, Particules granular texture synth, Ondes wavetable oscillator, Retours delay, Lucarne display expander for Particules and Retours, Skylark, Weaver and Lyrebird shape modulators, Mockingbird step recorder/sequencer with its Chick and Cuckoo expanders, Tune tuner, and Descartes drum sequencer with its Comte display expander.",
   "MetaModuleIncludedModules": [
     {
       "slug": "Loooop", "name": "Loooop", "displayName": "Loooop",
@@ -22,6 +22,11 @@
       }
     },
     { "slug": "Lop", "name": "Löp", "displayName": "Löp",
+      "names": { "Display 0": "Display" } },
+    { "slug": "Fraaames", "name": "Fraaames", "displayName": "Fraaames",
+      "order": ["Display 0", "First", "Previous", "Next", "Random", "Save", "Update", "Reset", "Delete",
+                "Select", "Select CV In", "Glide",
+                "First trigger In", "Previous trigger In", "Next trigger In", "Random trigger In", "Save trigger In"],
       "names": { "Display 0": "Display" } },
     { "slug": "MF20Filter", "name": "MF-20", "displayName": "MF-20" },
     { "slug": "Onbetap", "name": "Onbetap", "displayName": "Onbetap" },

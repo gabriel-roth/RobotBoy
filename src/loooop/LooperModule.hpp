@@ -1,6 +1,7 @@
 #pragma once
 #include "plugin.hpp"
 #include "LooperModuleDSP.hpp"
+#include "Keyframes.hpp"
 #ifdef METAMODULE
 #include "PixelLoopDisplay.hpp"
 #include "gui/notification.hh"
@@ -15,7 +16,7 @@
 // common menu items. M is the module itself; its enums supply the ids, which
 // differ between the two. The menu-only params come last in both.
 template <class M>
-struct LooperModule : Module {
+struct LooperModule : Module, loooop::KeyframeHost {
 	static constexpr float kSmoothingTau = 0.002f;   // pan and dry/wet smoothing, seconds
 	// Trigger and gate thresholds. MetaModule's are a plain 1 V.
 #ifdef METAMODULE
@@ -33,6 +34,19 @@ struct LooperModule : Module {
 	loooop::VOctSpeedMemo vOctMemo[LoopEngine::NUM_HEADS];
 	robotboy::OnePoleSmoother mixSmoother{1.f, 1.f};   // starts at the Dry/wet default
 	float overdubPhase = 0.f;                          // Lock blink phase, [0,1)
+
+	// Fraaames, when one is attached (Keyframes.hpp)
+	static constexpr int kKeyframeInterval = 32;   // samples between control blocks
+	loooop::KeyframeLink* keyframes = nullptr;
+	Module* keyframesModule = nullptr;   // the same, to check it's still there
+	bool keyframesLeft = false;
+	int keyframeCountdown = 0;
+	uint32_t recallsSeen = 0;
+	loooop::KeyframeGlide keyframeGlide;
+	// What the playheads do once the setters have their new knobs, and how many
+	enum KeyframeMove { MOVE_NONE, MOVE_WINDOW, MOVE_RECALL, MOVE_RESTART };
+	KeyframeMove keyframeMove = MOVE_NONE;
+	int keyframeMoveHeads = 0;
 
 	// One playhead's param and input ids.
 	struct HeadIds {
@@ -147,6 +161,96 @@ struct LooperModule : Module {
 		if (clearPressed || clearTriggered)
 			engine.clear();
 		return od;
+	}
+
+	// The knobs a keyframe holds, as they are now
+	loooop::Keyframe readKnobs() {
+		loooop::Keyframe f;
+		f.heads = M::kHeads;
+		for (int h = 0; h < loooop::kKeyframeHeads; h++)
+			for (int k = 0; k < loooop::KF_KNOBS; k++)
+				if (f.has(h, k))
+					f.values[f.index(h, k)] = params[M::keyframeParam(h, k)].getValue();
+		return f;
+	}
+
+	// The Fraaames on either side that has chosen this looper
+	void linkKeyframes() {
+		loooop::KeyframeLink* found = nullptr;
+		for (bool left : {false, true}) {
+			Module* m = left ? leftExpander.module : rightExpander.module;
+			// dynamic_cast, not model ==: MetaModule SDK < 2.4 leaves model unset.
+			found = m ? dynamic_cast<loooop::KeyframeLink*>(m) : nullptr;
+			if (found && found->host.load(std::memory_order_relaxed) == this) {
+				keyframesModule = m;
+				keyframesLeft = left;
+				break;
+			}
+			found = nullptr;
+		}
+		if (found && found != keyframes)
+			recallsSeen = found->recalls.load(std::memory_order_relaxed);   // its earlier ones don't count
+		keyframes = found;
+	}
+
+	void publishKnobs() {
+		loooop::KeyframeLink::write(keyframes->now, keyframes->nowHeads, readKnobs());
+		keyframes->gliding.store(keyframeGlide.active(), std::memory_order_relaxed);
+	}
+
+	void recallKeyframe() {
+		recallsSeen = keyframes->recalls.load(std::memory_order_acquire);
+		const loooop::Keyframe f = loooop::KeyframeLink::read(keyframes->target, keyframes->targetHeads);
+		const int knobs = keyframes->recallKnobs.load(std::memory_order_relaxed);
+		const float seconds = keyframes->glideSeconds.load(std::memory_order_relaxed);
+		if (seconds > 0.f)
+			keyframeGlide.begin(readKnobs(), f, knobs, seconds);
+		else {
+			keyframeGlide.stop();
+			keyframeMove = keyframes->restart.load(std::memory_order_relaxed) ? MOVE_RESTART : MOVE_RECALL;
+			keyframeMoveHeads = std::min(M::kHeads, f.heads);
+			for (int h = 0; h < keyframeMoveHeads; h++)
+				for (int k = 0; k < loooop::KF_KNOBS; k++)
+					if ((knobs >> k & 1) && f.has(h, k) && (M::kHeads > 1 || k <= loooop::KF_JITTER))
+						params[M::keyframeParam(h, k)].setValue(f.values[f.index(h, k)]);
+		}
+		publishKnobs();
+	}
+
+	// Fraaames, before anything reads the knobs. Recalls are looked for every
+	// sample; the rest happens each control block.
+	void processKeyframes(float sampleTime) {
+		if (keyframes && (keyframesLeft ? leftExpander.module : rightExpander.module) != keyframesModule)
+			keyframes = nullptr;   // removed or moved away
+		if (--keyframeCountdown <= 0) {
+			keyframeCountdown = kKeyframeInterval;
+			linkKeyframes();
+			engine.setSmoothJumps(keyframes || keyframeGlide.active());
+			if (keyframeGlide.active()) {
+				keyframeGlide.step(readKnobs(), kKeyframeInterval * sampleTime, [this](int h, int k, float v) {
+					params[M::keyframeParam(h, k)].setValue(v);
+				});
+				keyframeMove = MOVE_WINDOW;
+				keyframeMoveHeads = M::kHeads;
+			}
+			if (keyframes)
+				publishKnobs();
+		}
+		if (keyframes && keyframes->recalls.load(std::memory_order_relaxed) != recallsSeen)
+			recallKeyframe();
+	}
+
+	// After the playheads' setters: moves them to a recalled keyframe
+	void moveKeyframeHeads() {
+		if (keyframeMove == MOVE_NONE)
+			return;
+		for (int h = 0; h < keyframeMoveHeads; h++) {
+			if (keyframeMove == MOVE_WINDOW)
+				engine.keepHeadInWindow(h);
+			else
+				engine.recallHead(h, keyframeMove == MOVE_RESTART);
+		}
+		keyframeMove = MOVE_NONE;
 	}
 
 	// One playhead's knobs, CVs and jacks. 10 V of CV spans a param's range.

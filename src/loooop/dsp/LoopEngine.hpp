@@ -83,6 +83,17 @@ public:
 	void triggerOneShot(int head);        // (re)start a one-shot pass
 	void jumpHead(int head, float t01);   // pos = winStart + t01 * (winLen - 1)
 
+	// Keyframe recall, called after the setters have the new window. Both
+	// leave a silent one-shot head waiting. With setSmoothJumps on they fade
+	// over the jump, unless Crossfade is off; it costs a little every sample,
+	// so hosts turn it on only while an expander is attached.
+	void setSmoothJumps(bool on) { smoothJumps_ = on; }
+	// recallHead: restart the head, or let it run on (from the window's
+	// start if its position is now outside).
+	void recallHead(int head, bool restart);
+	// While the window glides: carries a head it has left behind with it.
+	void keepHeadInWindow(int head);
+
 	// Real record-buffer capacity in samples. Normally
 	// sampleRate * maxSeconds, but after a failed sample-rate change it is the
 	// (smaller) capacity the engine kept — always == the actual buffer size,
@@ -159,6 +170,12 @@ private:
 		float osRamp = 1.f;   // one-shot retrigger ramp-in gain
 		float levelSm = 1.f;  // one-pole-smoothed level, matches the 1.0 level default
 		bool gridExclude = false;   // this head ignores Grid quantization
+		// Fade over a jump: the step between the last output before it and
+		// the first after, added back and faded out.
+		bool fadeStart = false;
+		float fade = 0.f;                  // 1 -> 0 over the fade
+		float fadeL = 0.f, fadeR = 0.f;    // the step
+		float lastL = 0.f, lastR = 0.f;    // the previous sample's output
 	};
 
 	// Non-hot uncached entry points (restartHead, jumpHead, triggerOneShot):
@@ -204,6 +221,11 @@ private:
 	// head.
 	int oneShotFadeLen(const PlayHead& h, double winLen) const;
 	float oneShotFadeGain(const PlayHead& h, double winStart, double winLen, int F) const;
+	void startFade(PlayHead& h);
+	void fadeJumps(std::array<HeadOut, NUM_HEADS>& heads);
+	// Moves a head outside its window to the window's start (its end in
+	// reverse); true if it had to.
+	bool enterWindow(PlayHead& h);
 	void rollJitter(PlayHead& h);
 	void commitJitter(PlayHead& h);
 	// dispTick gates the position/window display-mirror stores:
@@ -227,6 +249,7 @@ private:
 	bool recording_ = false;
 	bool overdubEnabled_ = true;
 	bool crossfade_ = true;
+	bool smoothJumps_ = false;
 	int grid_ = 0;                     // window snap grid, segments; 0 = off
 	WriteMode writeMode_ = WriteMode::Add;
 	// Decay-mode one-pole LP along the write path (HF rolloff per pass).
@@ -249,6 +272,7 @@ private:
 		}
 	}
 	std::uint32_t xfadeSamples_ = 0;   // ~5 ms at the current sample rate; set in reset()
+	float fadeStep_ = 1.f;     // 1 / xfadeSamples_
 	float osRampStep_ = 1.f;   // ~1 ms retrigger ramp-in; set with xfadeSamples_
 	// Head-level one-pole smoothing coefficient, ~2 ms; ==1 at test rates.
 	float levelAlpha_ = 1.f;

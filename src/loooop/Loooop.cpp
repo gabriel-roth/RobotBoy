@@ -47,6 +47,9 @@ struct Loooop : LooperModule<Loooop> {
 
 	static constexpr int HEAD_PARAMS = 6;   // Size, Position, Speed, Jitter, Pan, Level
 	static constexpr int HEAD_INPUTS = 8;   // their CVs, then Trig and Jump
+	static constexpr int kHeads = LoopEngine::NUM_HEADS;
+	// The HEAD_PARAMS are in KeyframeKnob order
+	static constexpr int keyframeParam(int head, int knob) { return SIZE1_PARAM + HEAD_PARAMS * head + knob; }
 
 	robotboy::OnePoleSmoother panSmoother[LoopEngine::NUM_HEADS];
 
@@ -120,6 +123,7 @@ struct Loooop : LooperModule<Loooop> {
 	}
 
 	void process(const ProcessArgs& args) override {
+		processKeyframes(args.sampleTime);
 		int od = processTransport();
 
 		for (int h = 0; h < LoopEngine::NUM_HEADS; ++h) {
@@ -132,6 +136,8 @@ struct Loooop : LooperModule<Loooop> {
 				params[LEVEL1_PARAM + p].getValue(), inputs[LEVEL1_CV_INPUT + in].getVoltage()));
 			engine.setGridExclude(h, params[EXCLUDE_GRID1_PARAM + h].getValue() > 0.5f);
 		}
+
+		moveKeyframeHeads();
 
 		loooop::StereoInput in = readInput();
 		std::array<LoopEngine::HeadOut, LoopEngine::NUM_HEADS> heads;

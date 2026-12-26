@@ -1,0 +1,172 @@
+// Fraaames: the keyframe bank, SELECT, GLIDE, and the engine's recall fade.
+#include "../../src/loooop/Keyframes.hpp"
+#include <cstdio>
+#include <cmath>
+#include <numbers>
+
+using namespace loooop;
+
+static int failures = 0;
+static void check(bool ok, const char* name) {
+	std::printf("%s %s\n", ok ? "ok:  " : "FAIL:", name);
+	failures += !ok;
+}
+
+static Keyframe frame(float v, int heads = 4) {
+	Keyframe f;
+	f.heads = heads;
+	f.values.fill(v);
+	return f;
+}
+
+static void testBank() {
+	KeyframeBank b;
+	check(!b.select(0) && !b.step(1) && !b.random(5) && !b.update(frame(1)) && !b.remove(), "an empty bank does nothing");
+	for (int i = 0; i < 4; ++i)
+		b.save(frame(i));
+	check(b.count() == 4 && b.current() == 3, "save adds at the end and makes it current");
+	b.step(1);
+	check(b.current() == 0, "next wraps");
+	b.step(-1);
+	check(b.current() == 3, "previous wraps");
+	b.select(1);
+	b.update(frame(9));
+	check(b.frame(1).values[0] == 9 && b.count() == 4, "update replaces the current one");
+	b.remove();
+	check(b.count() == 3 && b.current() == 1 && b.frame(1).values[0] == 2, "after a delete the next one takes its number");
+	b.select(2);
+	b.remove();
+	check(b.count() == 2 && b.current() == 1, "deleting the last one goes back one");
+	b.select(50);
+	check(b.current() == 1, "select stops at the last one");
+	b.save(frame(5));
+	bool same = false, seen[3] = {};
+	for (uint32_t r = 0; r < 64; ++r) {
+		b.select(1);
+		b.random(r << 26);
+		same |= b.current() == 1;
+		seen[b.current()] = true;
+	}
+	check(!same && seen[0] && seen[2], "random never repeats the current one and reaches the rest");
+	b.remove(), b.remove(), b.remove();
+	check(b.count() == 0 && b.current() == -1, "deleting them all leaves none current");
+	while (b.save(frame(1))) {}
+	check(b.count() == KeyframeBank::kMax, "a full bank refuses more");
+}
+
+static void testMatches() {
+	Keyframe a = frame(0.5f), b = a;
+	b.values[Keyframe::index(2, KF_LEVEL)] = 0.7f;
+	check(a.matches(a, kAllKnobs) && !a.matches(b, kAllKnobs), "an edited knob shows");
+	check(a.matches(b, kAllKnobs & ~(1 << KF_LEVEL)), "an excluded knob doesn't");
+	Keyframe lop = frame(0.5f, 1);
+	check(lop.has(0, KF_JITTER) && !lop.has(0, KF_PAN) && !lop.has(1, KF_SIZE), "one head has four knobs");
+	check(lop.matches(b, kAllKnobs), "only shared knobs are compared");
+}
+
+static void testSelector() {
+	KeyframeSelector s;
+	s.prime(6.f, 0.f);
+	check(!s.process(6.f, 0.f) && s.number() == 6, "a patch's saved SELECT recalls nothing");
+	check(!s.process(7.f, 0.f) && s.process(7.f, 0.f) && s.number() == 7, "a new number needs two readings");
+	check(!s.process(7.f, 0.f), "and counts once");
+	bool any = false;
+	for (int i = 0; i < 100; ++i)
+		any |= s.process(7.f, (0.5f + (i & 1 ? 0.05f : -0.05f)) / 12.f);
+	check(!any, "noise halfway between two doesn't flicker");
+	any = false;
+	for (int i = 1; i < 8; ++i)
+		any |= s.process(0.f, float(i) * 3.f / 12.f);
+	check(!any, "a voltage on the move recalls nothing");
+	check(s.process(0.f, 21.f / 12.f) && s.number() == 21, "until it settles");
+	s.process(0.f, NAN);
+	s.process(0.f, NAN);
+	check(s.number() >= 0 && s.number() < KeyframeBank::kMax, "NaN stays in range");
+}
+
+static void testGlide() {
+	KeyframeGlide g;
+	Keyframe now = frame(0.f);
+	const Keyframe to = frame(1.f);
+	auto set = [&](int h, int k, float v) { now.values[Keyframe::index(h, k)] = v; };
+	g.begin(now, to, kAllKnobs & ~(1 << KF_SPEED), 1.f);
+	for (int i = 0; i < 5; ++i)
+		g.step(now, 0.1f, set);
+	check(std::fabs(now.values[0] - 0.5f) < 1e-5f && now.values[KF_SPEED] == 0.f, "halfway at half time, excluded knob still");
+	now.values[KF_POSITION] = 0.2f;
+	for (int i = 0; i < 6; ++i)
+		g.step(now, 0.1f, set);
+	check(now.values[0] == 1.f && !g.active(), "lands exactly, then stops");
+	check(now.values[KF_POSITION] == 0.2f, "a knob turned meanwhile stays put");
+}
+
+// A loud sine loop; the largest step between samples around a recall
+static float recallStep(bool restart, bool crossfade, float speed, bool glide = false) {
+	LoopEngine e(1);
+	e.reset(48000.f, 2.f);
+	e.setCrossfade(crossfade);
+	e.setSmoothJumps(true);
+	const float w = 2.f * std::numbers::pi_v<float> * 110.f / 48000.f;
+	e.toggleRecord();
+	for (int i = 0; i < 48000; ++i)
+		e.process(std::sin(w * i));
+	e.toggleRecord();
+	e.setSize(0, 0.25f);
+	e.setPosition(0, 0.2f);
+	e.setSpeed(0, speed);
+	float last = 0.f, step = 0.f;
+	for (int i = 0; i < 6100; ++i)
+		last = e.process(0.f);
+	for (int n = 0; n < 40; ++n) {
+		e.setPosition(0, n & 1 ? 0.2f : 0.713f);
+		if (glide)
+			e.keepHeadInWindow(0);
+		else
+			e.recallHead(0, restart);
+		for (int i = 0; i < 1237; ++i) {
+			const float v = e.process(0.f);
+			step = std::max(step, std::fabs(v - last));
+			last = v;
+		}
+	}
+	return step;
+}
+
+static void testFade() {
+	const float smooth = 0.03f;   // the sine's own steepest step is 0.0144
+	check(recallStep(true, false, 1.f) > 0.3f, "without crossfade a recall jumps");
+	check(recallStep(true, true, 1.f) < smooth, "recall with restart is smooth");
+	check(recallStep(false, true, 1.f) < smooth, "recall without restart is smooth");
+	check(recallStep(true, true, -1.f) < smooth, "reversed, with restart");
+	check(recallStep(false, true, -1.f) < smooth, "reversed, without restart");
+	check(recallStep(false, true, 1.f, true) < smooth, "a window gliding off the playhead is smooth");
+}
+
+static void testOneShot() {
+	LoopEngine e(1);
+	e.reset(48000.f, 1.f);
+	e.toggleRecord();
+	for (int i = 0; i < 9600; ++i)
+		e.process(0.5f);
+	e.toggleRecord();
+	e.process(0.f);
+	e.setOneShot(0, true);
+	e.recallHead(0, true);
+	bool silent = true;
+	for (int i = 0; i < 2000; ++i)
+		silent &= e.process(0.f) == 0.f;
+	check(silent, "a waiting one-shot stays silent");
+	e.recallHead(3, true);
+	e.keepHeadInWindow(-1);
+	check(true, "heads it doesn't have are ignored");
+}
+
+int main() {
+	testBank();
+	testMatches();
+	testSelector();
+	testGlide();
+	testFade();
+	testOneShot();
+	return failures ? 1 : 0;
+}

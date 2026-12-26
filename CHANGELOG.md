@@ -2,6 +2,11 @@
 
 What's new in Robot Boy, newest first. For how anything works, see the module manuals linked from the [README](README.md).
 
+## Unreleased
+
+- New module: Fraaames, an expander for Loooop and Löp that saves and recalls keyframes of the playhead knobs.
+- On MetaModule, the settings for Loooop and Löp are now in the options menu instead of the list of controls.
+
 ## [2.7.2] — 2026-12-22
 
 - New option for Mockingbird: limit the EDIT knob and CV to a range around the sequence's notes.

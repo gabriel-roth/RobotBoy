@@ -19,6 +19,10 @@ struct Lop : LooperModule<Lop> {
 	enum OutputId { MIX_L_OUTPUT, MIX_R_OUTPUT, OUTPUTS_LEN };
 	enum LightId { RECORD_LIGHT, OVERDUB_R_LIGHT, OVERDUB_G_LIGHT, OVERDUB_B_LIGHT, LIGHTS_LEN };
 
+	static constexpr int kHeads = 1;
+	// The first four params are in KeyframeKnob order
+	static constexpr int keyframeParam(int, int knob) { return SIZE_PARAM + knob; }
+
 	// A single playhead, whose level stays at its 1.0 default.
 	Lop() : LooperModule(1) {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
@@ -69,10 +73,13 @@ struct Lop : LooperModule<Lop> {
 	}
 
 	void process(const ProcessArgs& args) override {
+		processKeyframes(args.sampleTime);
 		int od = processTransport();
 		processHead(0, {SPEED_PARAM, SPEED_VOCT_PARAM, POSITION_PARAM, SIZE_PARAM, JITTER_PARAM,
 		                TRIG_MODE_PARAM, SPEED_CV_INPUT, POSITION_CV_INPUT, SIZE_CV_INPUT,
 		                JITTER_CV_INPUT, TRIG_INPUT, JUMP_INPUT});
+
+		moveKeyframeHeads();
 
 		loooop::StereoInput in = readInput();
 		std::array<LoopEngine::HeadOut, LoopEngine::NUM_HEADS> heads;

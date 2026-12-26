@@ -17,7 +17,7 @@ class RobotBoyIdentityTest(unittest.TestCase):
         self.assertIn("GNU GENERAL PUBLIC LICENSE", (ROOT / "LICENSE").read_text()[:100])
         self.assertEqual(
             [module["slug"] for module in plugin["modules"]],
-            ["Loooop", "Lop", "MF20Filter", "Onbetap", "Particules", "Ondes", "Vespid", "Retours", "Lucarne", "Skylark", "Weaver", "Lyrebird", "Mockingbird", "MockingbirdChick", "Cuckoo", "Tune", "Descartes", "Comte"],
+            ["Loooop", "Lop", "Fraaames", "MF20Filter", "Onbetap", "Particules", "Ondes", "Vespid", "Retours", "Lucarne", "Skylark", "Weaver", "Lyrebird", "Mockingbird", "MockingbirdChick", "Cuckoo", "Tune", "Descartes", "Comte"],
         )
 
         mm = json.loads((ROOT / "metamodule/plugin-mm.json").read_text())

@@ -105,6 +105,7 @@ void LoopEngine::setSampleRate(float sampleRate) noexcept {
 void LoopEngine::updateRateScalars(float sampleRate) {
 	sampleRate_ = sampleRate;
 	xfadeSamples_ = static_cast<std::uint32_t>(0.005f * sampleRate + 0.5f);   // ~5 ms declick
+	fadeStep_ = 1.f / std::max(1.f, static_cast<float>(xfadeSamples_));
 	osRampStep_ = 1.f / std::max(1.f, 0.001f * sampleRate);                  // ~1 ms
 	decayLpA_ = 1.f - std::exp(-2.f * std::numbers::pi_v<float> * DECAY_LP_HZ / sampleRate);
 	levelAlpha_ = 1.f - std::exp(-1.f / (0.002f * sampleRate));               // ~2 ms
@@ -207,6 +208,8 @@ void LoopEngine::clear() {
 	for (int i = 0; i < numHeads_; ++i) {   // re-arm one-shots
 		heads_[i].pos = 0.0;
 		heads_[i].playing = !heads_[i].oneShot;
+		heads_[i].fade = 0.f;
+		heads_[i].lastL = heads_[i].lastR = 0.f;
 		dispPlaying_[i].store(heads_[i].playing, std::memory_order_relaxed);
 	}
 	dispLoopLen_.store(0, std::memory_order_relaxed);
@@ -316,6 +319,53 @@ void LoopEngine::jumpHead(int head, float t01) {
 	double winStart, winLen;
 	windowBounds(h, winStart, winLen);
 	h.pos = winStart + static_cast<double>(clamp01(t01)) * (winLen - 1.0);
+}
+
+void LoopEngine::startFade(PlayHead& h) {
+	if (!smoothJumps_ || !crossfade_ || xfadeSamples_ == 0) return;
+	h.fade = 1.f;
+	h.fadeStart = true;
+}
+
+void LoopEngine::fadeJumps(std::array<HeadOut, NUM_HEADS>& heads) {
+	for (int i = 0; i < numHeads_; ++i) {
+		PlayHead& h = heads_[i];
+		HeadOut& o = heads[i];
+		if (!h.playing) h.fade = 0.f;
+		if (h.fade > 0.f) {
+			if (h.fadeStart) {
+				h.fadeL = h.lastL - o.l;
+				h.fadeR = h.lastR - o.r;
+				h.fadeStart = false;
+			}
+			const float g = h.fade * h.fade;
+			o.l += h.fadeL * g;
+			o.r += h.fadeR * g;
+			h.fade -= fadeStep_;
+		}
+		h.lastL = o.l;
+		h.lastR = o.r;
+	}
+}
+
+bool LoopEngine::enterWindow(PlayHead& h) {
+	double winStart, winLen;
+	windowBounds(h, winStart, winLen);
+	if (h.pos >= winStart && h.pos < winStart + winLen) return false;
+	h.pos = h.speed < 0.f ? winStart + winLen - 1.0 : winStart;
+	return true;
+}
+
+void LoopEngine::recallHead(int head, bool restart) {
+	if (head < 0 || head >= numHeads_ || loopLen_ == 0 || !heads_[head].playing) return;
+	startFade(heads_[head]);
+	if (restart) restartHead(head);
+	else enterWindow(heads_[head]);
+}
+
+void LoopEngine::keepHeadInWindow(int head) {
+	if (head < 0 || head >= numHeads_ || loopLen_ == 0 || !heads_[head].playing) return;
+	if (enterWindow(heads_[head])) startFade(heads_[head]);
 }
 
 void LoopEngine::windowBounds(const PlayHead& h, double& winStart, double& winLen) const {
@@ -675,6 +725,7 @@ void LoopEngine::process(float inL, float inR, std::array<HeadOut, NUM_HEADS>& h
 			heads[i].r = r;
 			advanceHead(h, i, winStart, winLen, dispTick);
 		}
+		if (smoothJumps_) fadeJumps(heads);
 	}
 }
 
