@@ -52,12 +52,12 @@ static void testTransport() {
 	check(t.speed() == 1.f, "a saved tape opens up to speed");
 }
 
-static void testSelect() {
-	auto at = [](int range, float v, bool fast) { return tapeSelectPosition(range, v, fast); };
-	check(near(at(kSelectSemitones, 0.f, false), 1.f) && near(at(kSelectSemitones, 5.f / 12.f, false), 6.f), "semitones: -2x at 0 V, 2x five up");
-	check(near(at(kSelectSemitones, 0.f, true), 0.f) && near(at(kSelectSemitones, 7.f / 12.f, true), 7.f), "semitones, superfast: -4x at 0 V, 4x seven up");
+static void testSpeedCv() {
+	auto at = [](int range, float v, bool fast) { return tapeSpeedPosition(range, v, fast); };
+	check(near(at(kSpeedSemitones, 0.f, false), 1.f) && near(at(kSpeedSemitones, 5.f / 12.f, false), 6.f), "semitones: -2x at 0 V, 2x five up");
+	check(near(at(kSpeedSemitones, 0.f, true), 0.f) && near(at(kSpeedSemitones, 7.f / 12.f, true), 7.f), "semitones, superfast: -4x at 0 V, 4x seven up");
 	const struct { int range; float lo, hi; } ranges[] = {
-		{kSelectBipolar5, -5.f, 5.f}, {kSelectBipolar10, -10.f, 10.f}, {kSelectUnipolar5, 0.f, 5.f}, {kSelectUnipolar10, 0.f, 10.f}};
+		{kSpeedBipolar5, -5.f, 5.f}, {kSpeedBipolar10, -10.f, 10.f}, {kSpeedUnipolar5, 0.f, 5.f}, {kSpeedUnipolar10, 0.f, 10.f}};
 	bool ends = true, inside = true;
 	for (auto& r : ranges)
 		for (bool fast : {false, true}) {
@@ -133,7 +133,7 @@ static void testClick() {
 
 int main() {
 	testTransport();
-	testSelect();
+	testSpeedCv();
 	testScrub();
 	testClick();
 	return failures ? 1 : 0;

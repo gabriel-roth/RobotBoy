@@ -12,17 +12,17 @@ constexpr int kTapeNormal = 5;   // forward at normal speed
 constexpr int tapeFirst(bool superfast) { return superfast ? 0 : 1; }
 constexpr int tapeLast(bool superfast) { return kTapeSpeeds - 1 - tapeFirst(superfast); }
 
-// SELECT's voltage as a place in that list, before rounding
-enum TapeSelectRange { kSelectSemitones, kSelectBipolar5, kSelectBipolar10, kSelectUnipolar5, kSelectUnipolar10, kSelectRanges };
-inline float tapeSelectPosition(int range, float volts, bool superfast) {
+// SPEED's CV as a place in that list, before rounding
+enum TapeSpeedRange { kSpeedSemitones, kSpeedBipolar5, kSpeedBipolar10, kSpeedUnipolar5, kSpeedUnipolar10, kSpeedRanges };
+inline float tapeSpeedPosition(int range, float volts, bool superfast) {
 	const float first = float(tapeFirst(superfast)), last = float(tapeLast(superfast));
 	float along;   // steps past the first
 	switch (range) {
 		default: along = volts * 12.f; break;
-		case kSelectBipolar5: along = (volts + 5.f) * 0.1f * (last - first); break;
-		case kSelectBipolar10: along = (volts + 10.f) * 0.05f * (last - first); break;
-		case kSelectUnipolar5: along = volts * 0.2f * (last - first); break;
-		case kSelectUnipolar10: along = volts * 0.1f * (last - first); break;
+		case kSpeedBipolar5: along = (volts + 5.f) * 0.1f * (last - first); break;
+		case kSpeedBipolar10: along = (volts + 10.f) * 0.05f * (last - first); break;
+		case kSpeedUnipolar5: along = volts * 0.2f * (last - first); break;
+		case kSpeedUnipolar10: along = volts * 0.1f * (last - first); break;
 	}
 	return std::clamp(first + along, first, last);
 }

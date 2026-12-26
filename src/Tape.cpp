@@ -14,7 +14,7 @@ Tape::Tape() {
 	configParam(WOW_PARAM, 0.f, 1.f, 0.f, "Wow", "%", 0.f, 10.f);
 	configParam(INERTIA_PARAM, 0.1f, 2.f, 0.5f, "Inertia", " s");
 	configParam(CLICK_PARAM, 0.f, 1.f, 0.25f, "Click level", "%", 0.f, 100.f);
-	configInput(SELECT_INPUT, "Select CV");
+	configInput(SPEED_INPUT, "Speed CV");
 	configInput(MOD_INPUT, "Speed mod");
 	configInput(PLAY_INPUT, "Play");
 	configInput(REVERSE_INPUT, "Reverse trigger");
@@ -99,19 +99,19 @@ void Tape::control(const ProcessArgs& args, bool settling) {
 		changed = true;
 	}
 
-	// SELECT turns the knob when its voltage moves on, or a cable goes in
-	const bool patched = inputs[SELECT_INPUT].isConnected();
-	const float select = loooop::tapeSelectPosition(selectRange.load(std::memory_order_relaxed),
-		inputs[SELECT_INPUT].getVoltage(), fast);
+	// SPEED's CV turns the knob when its voltage moves on, or a cable goes in
+	const bool patched = inputs[SPEED_INPUT].isConnected();
+	const float wanted = loooop::tapeSpeedPosition(speedRange.load(std::memory_order_relaxed),
+		inputs[SPEED_INPUT].getVoltage(), fast);
 	if (settling)
-		selector.prime(select, 0.f);
+		selector.prime(wanted, 0.f);
 	else {
-		if (patched && !selectPatched)
+		if (patched && !speedPatched)
 			selector.forget();
-		if (patched && selector.process(select, 0.f))
+		if (patched && selector.process(wanted, 0.f))
 			params[SPEED_PARAM].setValue(float(selector.number()));
 	}
-	selectPatched = patched;
+	speedPatched = patched;
 	changed |= transport.choose(clamp(int(params[SPEED_PARAM].getValue() + 0.5f),
 		loooop::tapeFirst(fast), loooop::tapeLast(fast)));
 
@@ -151,7 +151,7 @@ void Tape::onReset(const ResetEvent& e) {
 	Module::onReset(e);
 	setSuperfast(false);
 	playGate = false;
-	selectRange = loooop::kSelectSemitones;
+	speedRange = loooop::kSpeedSemitones;
 	wowRate = 1;
 	transport.play(true);
 	transport.choose(loooop::kTapeNormal);
@@ -165,7 +165,7 @@ json_t* Tape::dataToJson() {
 	json_object_set_new(rootJ, "superfast", json_boolean(superfast));
 	json_object_set_new(rootJ, "speed", json_real(params[SPEED_PARAM].getValue()));
 	json_object_set_new(rootJ, "playGate", json_boolean(playGate));
-	json_object_set_new(rootJ, "selectRange", json_integer(selectRange));
+	json_object_set_new(rootJ, "speedRange", json_integer(speedRange));
 	json_object_set_new(rootJ, "wowRate", json_integer(wowRate));
 	return rootJ;
 }
@@ -182,8 +182,8 @@ void Tape::dataFromJson(json_t* rootJ) {
 #endif
 	if (json_t* j = json_object_get(rootJ, "playGate"))
 		playGate = json_is_true(j);
-	if (json_t* j = json_object_get(rootJ, "selectRange"))
-		selectRange = clamp((int) json_integer_value(j), 0, loooop::kSelectRanges - 1);
+	if (json_t* j = json_object_get(rootJ, "speedRange"))
+		speedRange = clamp((int) json_integer_value(j), 0, loooop::kSpeedRanges - 1);
 	if (json_t* j = json_object_get(rootJ, "wowRate"))
 		wowRate = clamp((int) json_integer_value(j), 0, 2);
 }
@@ -203,7 +203,7 @@ struct TapeWidget : ModuleWidget {
 		static constexpr float x[4] = {7.9f, 19.57f, 31.23f, 42.9f};
 		addParam(createParamCentered<RoundHugeBlackKnob>(mm2px(Vec(25.4, 31.0)), module, T::SCRUB_PARAM));
 		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(x[0], 62.0)), module, T::SPEED_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[1], 62.0)), module, T::SELECT_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[1], 62.0)), module, T::SPEED_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[2], 62.0)), module, T::MOD_INPUT));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[3], 62.0)), module, T::CLICK_PARAM));
 		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(x[0], 84.0)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
@@ -240,10 +240,10 @@ struct TapeWidget : ModuleWidget {
 			[=](int i) {
 				withMenuUndo(module, "change PLAY input", [=]() { module->playGate = i == 1; });
 			}));
-		menu->addChild(createIndexSubmenuItem("SELECT range", {"1 semitone per speed", "+-5 V", "+-10 V", "0-5 V", "0-10 V"},
-			[=]() { return module->selectRange.load(); },
+		menu->addChild(createIndexSubmenuItem("SPEED CV range", {"1 semitone per speed", "+-5 V", "+-10 V", "0-5 V", "0-10 V"},
+			[=]() { return module->speedRange.load(); },
 			[=](int i) {
-				withMenuUndo(module, "change SELECT range", [=]() { module->selectRange = i; });
+				withMenuUndo(module, "change SPEED CV range", [=]() { module->speedRange = i; });
 			}));
 		menu->addChild(createIndexSubmenuItem("Wow rate", {"0.5 Hz", "1 Hz", "2 Hz"},
 			[=]() { return module->wowRate.load(); },

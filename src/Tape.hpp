@@ -20,7 +20,7 @@ struct Tape : Module, loooop::TapeLink {
 		PARAMS_LEN
 	};
 	enum InputId {
-		SELECT_INPUT,
+		SPEED_INPUT,
 		MOD_INPUT,
 		PLAY_INPUT,
 		REVERSE_INPUT,
@@ -40,7 +40,7 @@ struct Tape : Module, loooop::TapeLink {
 	dsp::BooleanTrigger playButton, reverseButton;
 	dsp::SchmittTrigger playTrigger, reverseTrigger;
 	int countdown = 0;
-	bool selectPatched = false;
+	bool speedPatched = false;
 	float wowPhase = 0.f;
 	int unserved = 0;
 	// Seconds after the module starts during which no jack counts, so
@@ -51,7 +51,7 @@ struct Tape : Module, loooop::TapeLink {
 	// Menu, saved with the patch
 	std::atomic<bool> superfast{false};   // SPEED has 4x at each end
 	std::atomic<bool> playGate{false};    // PLAY's jack takes a gate, not triggers
-	std::atomic<int> selectRange{loooop::kSelectSemitones};
+	std::atomic<int> speedRange{loooop::kSpeedSemitones};
 	std::atomic<int> wowRate{1};          // index into kWowRates
 	static constexpr float kWowRates[3] = {0.5f, 1.f, 2.f};   // Hz
 

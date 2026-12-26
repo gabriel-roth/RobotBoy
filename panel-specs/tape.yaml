@@ -30,9 +30,9 @@ elements:
   - {name: SCRUB_PARAM, widget: RoundHugeBlackKnob, x: 25.4, y: 31.0}
 
   - row: {grid: main, at: label1, size: 2.0}
-    place: [SPEED, SELECT, MOD, CLICK]
+    place: [SPEED, CV, MOD, CLICK]
   - row: {grid: main, at: row1}
-    place: [{name: SPEED_PARAM}, {name: SELECT_INPUT}, {name: MOD_INPUT}, {name: CLICK_PARAM}]
+    place: [{name: SPEED_PARAM}, {name: SPEED_INPUT}, {name: MOD_INPUT}, {name: CLICK_PARAM}]
 
   - row: {grid: main, at: label2, size: 2.0}
     place: [PLAY, REVERSE, WOW, INERTIA]
