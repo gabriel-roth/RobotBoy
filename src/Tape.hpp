@@ -23,6 +23,7 @@ struct Tape : Module, loooop::TapeLink {
 		PARAMS_LEN
 	};
 	enum InputId {
+		SCRUB_INPUT,
 		SPEED_INPUT,
 		PLAY_INPUT,
 		REVERSE_INPUT,
@@ -44,7 +45,7 @@ struct Tape : Module, loooop::TapeLink {
 	dsp::BooleanTrigger playButton, reverseButton;
 	dsp::SchmittTrigger playTrigger, reverseTrigger;
 	int countdown = 0;
-	bool speedPatched = false;
+	bool speedPatched = false, scrubPatched = false;
 	float wowPhase = 0.f;
 	int unserved = 0;
 	// Seconds after the module starts during which no jack counts, so

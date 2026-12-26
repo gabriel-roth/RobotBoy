@@ -16,6 +16,7 @@ Tape::Tape() {
 	configParam(WOW_PARAM, 0.f, 1.f, 0.f, "Wow", "%", 0.f, 10.f);
 	configParam(INERTIA_PARAM, 0.1f, 2.f, 0.5f, "Inertia", " s");
 	configParam(CLICK_PARAM, 0.f, 1.f, 0.25f, "Click level", "%", 0.f, 100.f);
+	configInput(SCRUB_INPUT, "Scrub CV");
 	configInput(SPEED_INPUT, "Speed CV");
 	configInput(PLAY_INPUT, "Play");
 	configInput(REVERSE_INPUT, "Reverse trigger");
@@ -125,10 +126,14 @@ void Tape::control(const ProcessArgs& args, bool settling) {
 	else if (changed)
 		clunk();
 
-	const float scrubKnob = params[SCRUB_PARAM].getValue();
-	if (settling)
-		scrub.prime(scrubKnob);
-	if (scrub.process(scrubKnob, dt))
+	// 5 V is a full turn of SCRUB. Only movement counts, so the sum needs no
+	// limits, and a cable going in or out isn't movement.
+	const float pull = params[SCRUB_PARAM].getValue() + inputs[SCRUB_INPUT].getVoltage() * 0.2f;
+	const bool scrubCv = inputs[SCRUB_INPUT].isConnected();
+	if (settling || scrubCv != scrubPatched)
+		scrub.prime(pull);
+	scrubPatched = scrubCv;
+	if (scrub.process(pull, dt))
 		transport.hold(scrub.speed());
 	else {
 		const float inertia = params[INERTIA_PARAM].getValue() + inputs[INERTIA_INPUT].getVoltage() * 0.4f;
@@ -167,7 +172,7 @@ void Tape::onReset(const ResetEvent& e) {
 	transport.play(true);
 	transport.choose(loooop::kTapeNormal);
 	transport.settle();
-	scrub.prime(params[SCRUB_PARAM].getValue());
+	scrub.prime(params[SCRUB_PARAM].getValue() + inputs[SCRUB_INPUT].getVoltage() * 0.2f);
 }
 
 json_t* Tape::dataToJson() {
@@ -215,6 +220,7 @@ struct TapeWidget : ModuleWidget {
 		// Positions match panel-specs/tape.yaml
 		using T = Tape;
 		addParam(createParamCentered<RoundHugeBlackKnob>(mm2px(Vec(25.4f, 27.4f)), module, T::SCRUB_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.4f, 41.5f)), module, T::SCRUB_INPUT));
 		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(9.5f, 47.8f)), module, T::SPEED_PARAM));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(41.3f, 47.8f)), module, T::INERTIA_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.5f, 57.6f)), module, T::SPEED_INPUT));
