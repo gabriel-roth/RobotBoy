@@ -1,6 +1,7 @@
 #include "Frame.hpp"
 #include "ShapeGenerator.hpp"
 #include "loooop/ExpanderChain.hpp"
+#include "loooop/LooperModuleDSP.hpp"
 #include "loooop/HeadColors.hpp"
 
 using loooop::Keyframe;
@@ -166,7 +167,7 @@ struct FrameDisplay : shapeui::Screen {
 		// In the module browser, an example
 		Keyframe f;
 		f.heads = 4;
-		f.values = {0.5f, 0.25f, 0, 0, 0, 0, 0.2f, 0.7f, 0, 0, 0, 0, 0.35f, 0.5f, 0, 0, 0, 0, 0.12f, 0.12f};
+		f.values = {0.5f, 0.25f, 0, 0, 0, 0, 0.2f, 0.7f, -1, 0, 0, 0, 0.35f, 0.5f, 0, 0, 0, 0, 0.12f, 0.12f};
 		int current = 2, count = 8;
 		const char* message = nullptr;
 		const char* status = "";
@@ -215,6 +216,17 @@ struct FrameDisplay : shapeui::Screen {
 			const float start = clamp(f.values[f.index(i, loooop::KF_POSITION)] - size / 2.f, 0.f, 1.f - size);
 			const loooop::HeadColor& c = loooop::kHeadColors[i];
 			rect(vg, pad + start * track, ly, size * track, bar, nvgRGB(c.r, c.g, c.b));
+			// Backward: an arrowhead in the margin
+			if (loooop::applySpeedNotch(f.values[f.index(i, loooop::KF_SPEED)]) < 0.f) {
+				const float side = std::min(bar, pad * 0.7f), right = pad * 0.85f, mid = ly + bar / 2.f;
+				nvgBeginPath(vg);
+				nvgMoveTo(vg, right - side, mid);
+				nvgLineTo(vg, right, mid - side / 2.f);
+				nvgLineTo(vg, right, mid + side / 2.f);
+				nvgClosePath(vg);
+				nvgFillColor(vg, shapeui::screenColor(nvgRGB(c.r, c.g, c.b)));
+				nvgFill(vg);
+			}
 		}
 	}
 };
