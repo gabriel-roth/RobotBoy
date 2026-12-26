@@ -10,6 +10,8 @@ What's new in Robot Boy, newest first. For how anything works, see the module ma
 - New module: Frame, an expander for Loooop and Löp that saves and recalls keyframes of the playhead knobs.
 - New module: Tape, an expander for Loooop and Löp that starts, stops, slows, and reverses the loop like a tape machine.
 - On MetaModule, the settings for Loooop and Löp are now in the options menu instead of the list of controls.
+- New features for Cuckoo: a NOTES control that limits how many different notes a random sequence uses, a BIAS control that favors low or high notes, and a display that shows both.
+- Cuckoo is wider, and shows scale names in full.
 
 ## [2.7.3] — 2026-12-26
 

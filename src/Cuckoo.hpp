@@ -2,6 +2,7 @@
 #include "plugin.hpp"
 #include "shapes/ScaleQuantizer.hpp"
 #include "shapes/StepSequence.hpp"
+#include "shared/Published.hpp"
 
 #include <atomic>
 
@@ -9,7 +10,9 @@
 // new random value on every step, LENGTH left alone. RANGE sets how far the
 // values spread inside Mockingbird's Range; BASE sets the lowest value (both
 // with CV). "Limit to pitch range" (menu, on by default) keeps them to 0-6
-// octaves from C1-C5, in semitones. SCALE and ROOT (with
+// octaves from C1-C5, in semitones. NOTES picks how many of the scale's notes
+// in there RANDOM uses, and BIAS makes low or high ones likelier (both with
+// CV); the notes display shows them. SCALE and ROOT (with
 // CV) set Mockingbird's output quantizer settings while Cuckoo is attached;
 // they stay once it goes. Attaching fills a sequence of fewer than 16 steps
 // with 0 V steps. Mockingbird does the work (Mockingbird.cpp): it looks for
@@ -24,13 +27,15 @@
 // over the window RANGE and BASE set inside the Pitch knob's +-24 semitones
 // (Particules.cpp does the work).
 struct Cuckoo : Module {
-	// In panel order (unreleased: no saved patches to keep)
+	// Released in 2.7.0: saved patches go by these numbers, so new ones go last
 	enum ParamId {
 		RANDOM_PARAM,
 		RANGE_PARAM,
 		BASE_PARAM,
 		SCALE_PARAM,
 		ROOT_PARAM,
+		NOTES_PARAM,
+		BIAS_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -39,6 +44,8 @@ struct Cuckoo : Module {
 		BASE_INPUT,
 		SCALE_INPUT,
 		ROOT_INPUT,
+		NOTES_INPUT,
+		BIAS_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId {
@@ -84,6 +91,21 @@ struct Cuckoo : Module {
 	// Cuckoo to Mockingbird: RANGE and BASE plus CV / 10 (0-10 V the whole
 	// travel), 0..1, written before each request
 	std::atomic<float> rangePos{1.f / 6.f}, basePos{0.5f};
+	// The same for NOTES, 0..1, and BIAS, -1..1 (its CV / 5: 10 V the whole travel)
+	std::atomic<float> notesPos{1.f}, biasPos{0.f};
+	// Menu: NOTES takes its notes from equal parts of the window. Saved as
+	// "spreadNotes".
+	std::atomic<bool> spreadNotes{true};
+	// Mockingbird to Cuckoo: its Edit mode, and in Matching the set it holds
+	std::atomic<int> hostMode{(int) shapes::EditMode::Chromatic};
+	struct MatchingSet {
+		int count = 0;
+		float values[shapes::kMaxSet] = {};
+	};
+	Published<MatchingSet> hostSet;
+	// Mockingbird to Cuckoo: what the last RANDOM's notes came from, so the
+	// display shows the same ones. Saved as "notesSeed".
+	std::atomic<uint32_t> notesSeed{0};
 
 	dsp::BooleanTrigger button;
 	dsp::SchmittTrigger trigger;
@@ -116,6 +138,54 @@ struct Cuckoo : Module {
 		else
 			shapes::cuckooWindow(range, base, lo, hi, wLo, wHi);
 	}
+
+	// NOTES, BIAS and the scale, as RANDOM uses them
+	shapes::PoolOptions poolOptions(double notes) const {
+		shapes::PoolOptions o;
+		o.notes = notes;
+		o.bias = biasPos.load(std::memory_order_relaxed);
+		o.spread = spreadNotes.load(std::memory_order_relaxed);
+		o.scale = shapes::kScales[clamp(scale.load(std::memory_order_relaxed), 0, shapes::kNumScales - 1)].notes;
+		o.root = root.load(std::memory_order_relaxed);
+		return o;
+	}
+
+	// NOTES as a count of the notes there are
+	struct NotesQuantity : ParamQuantity {
+		// How many there are to pick from; 0 where a count means nothing
+		int size() {
+			Cuckoo* c = static_cast<Cuckoo*>(module);
+			shapes::EditMode mode = (shapes::EditMode) c->hostMode.load(std::memory_order_relaxed);
+			if (c->particules() || mode == shapes::EditMode::Matching)
+				return 0;
+			double lo, hi;
+			c->window(c->params[RANGE_PARAM].getValue(), c->params[BASE_PARAM].getValue(),
+				c->hostLo.load(std::memory_order_relaxed), c->hostHi.load(std::memory_order_relaxed), lo, hi);
+			return shapes::poolSize(nullptr, 0, lo, hi, mode, c->poolOptions(1.0));
+		}
+		std::string getDisplayValueString() override {
+			int n = module ? size() : 0;
+			if (n == 0)
+				return string::f("%.0f%%", getValue() * 100.f);
+			int m = shapes::poolPicks(getValue(), n);
+			return m == n ? "All" : string::f("%d of %d", m, n);
+		}
+		void setDisplayValueString(std::string s) override {
+			int n = module ? size() : 0;
+			if (string::lowercase(string::trim(s)) == "all") {
+				setValue(1.f);
+				return;
+			}
+			char* end = nullptr;
+			double v = std::strtod(s.c_str(), &end);
+			if (end == s.c_str())
+				return;
+			if (n == 0)
+				setValue(clamp((float) (v / 100.0), 0.f, 1.f));
+			else if (n > 1)
+				setValue(clamp((float) ((v - 1.0) / (n - 1)), 0.f, 1.f));
+		}
+	};
 
 	// RANGE and BASE in semitones and as a note with the pitch limits on.
 	// Otherwise in volts (semitones for Particules) while attached, else as
@@ -253,11 +323,16 @@ struct Cuckoo : Module {
 			scales.push_back(sc.name);
 		configSwitch<ScaleQuantity>(SCALE_PARAM, 0.f, shapes::kNumScales - 1, 0.f, "Scale", scales);
 		configSwitch(ROOT_PARAM, 0.f, 11.f, 0.f, "Root", std::vector<std::string>(shapes::kRootNames, shapes::kRootNames + 12));
+		configParam<NotesQuantity>(NOTES_PARAM, 0.f, 1.f, 1.f, "Notes");
+		configParam(BIAS_PARAM, -1.f, 1.f, 0.f, "Bias", "%", 0.f, 100.f);
 		configInput(RANDOM_INPUT, "Random sequence trigger");
 		configInput(RANGE_INPUT, "Range CV");
 		configInput(BASE_INPUT, "Base CV");
 		configInput(SCALE_INPUT, "Scale CV");
 		configInput(ROOT_INPUT, "Root CV");
+		configInput(NOTES_INPUT, "Notes CV");
+		configInput(BIAS_INPUT, "Bias CV");
+		notesSeed = random::u32();
 		updateScale();
 	}
 
@@ -286,6 +361,8 @@ struct Cuckoo : Module {
 		json_t* rootJ = json_object();
 		json_object_set_new(rootJ, "clearChord", json_integer(clearChord.load()));
 		json_object_set_new(rootJ, "pitchLimits", json_boolean(pitchLimits.load()));
+		json_object_set_new(rootJ, "spreadNotes", json_boolean(spreadNotes.load()));
+		json_object_set_new(rootJ, "notesSeed", json_integer(notesSeed.load()));
 		return rootJ;
 	}
 	void dataFromJson(json_t* rootJ) override {
@@ -293,6 +370,11 @@ struct Cuckoo : Module {
 		clearChord = j ? clamp((int) json_integer_value(j), 0, 3) : (int) CLEAR_BUTTON;
 		j = json_object_get(rootJ, "pitchLimits");
 		pitchLimits = !j || json_is_true(j);
+		j = json_object_get(rootJ, "spreadNotes");
+		spreadNotes = !j || json_is_true(j);
+		j = json_object_get(rootJ, "notesSeed");
+		if (j)
+			notesSeed = (uint32_t) json_integer_value(j);
 	}
 
 	// A host taking this Cuckoo on: SCALE and ROOT turn to the host's own
@@ -339,6 +421,16 @@ struct Cuckoo : Module {
 
 		rangePos.store(position(RANGE_PARAM, RANGE_INPUT), std::memory_order_relaxed);
 		basePos.store(position(BASE_PARAM, BASE_INPUT), std::memory_order_relaxed);
+		// A hardware knob at its end or middle may read a hair off
+		float notes = position(NOTES_PARAM, NOTES_INPUT);
+		notes = notes > 0.995f ? 1.f : notes < 0.005f ? 0.f : notes;
+		// Still knobs jitter too: don't let the count flicker between two
+		if (std::fabs(notes - notesPos.load(std::memory_order_relaxed)) > 0.001f || notes == 0.f || notes == 1.f)
+			notesPos.store(notes, std::memory_order_relaxed);
+		float bias = params[BIAS_PARAM].getValue();
+		if (inputs[BIAS_INPUT].isConnected())
+			bias += inputs[BIAS_INPUT].getVoltage() / 5.f;
+		biasPos.store(std::fabs(bias) < 0.02f ? 0.f : clamp(bias, -1.f, 1.f), std::memory_order_relaxed);
 		bool settling = settleTime > 0.0;
 		if (settling)
 			settleTime -= args.sampleTime;
