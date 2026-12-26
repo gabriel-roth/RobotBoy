@@ -20,7 +20,7 @@ static inline float clamp01(float v) { return v < 0.f ? 0.f : (v > 1.f ? 1.f : v
 // through a null pointer.
 //
 // bad_alloc deliberately still escapes: the construction path
-// (LoooopCore/LopCore) relies on it reaching the firmware, which then refuses
+// (the modules' constructors) relies on it reaching the firmware, which then refuses
 // to add the module with "Not enough memory to load module". setSampleRate()
 // is the path that must not throw, and it catches this itself.
 //

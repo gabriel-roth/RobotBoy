@@ -5,19 +5,24 @@
 #include <string>
 
 // Playhead names follow the head colors on the panel and display: "Red
-// playhead", "Yellow playhead", ...
+// playhead", "Yellow playhead", ... MetaModule's narrow list gets the color
+// alone.
 static std::string headName(int h) {
+#ifdef METAMODULE
+	return loooop::kHeadColors[h].name;
+#else
 	return std::string(loooop::kHeadColors[h].name) + " playhead";
+#endif
 }
 
 struct Loooop : LooperModule<Loooop> {
+	static constexpr const char* kNotifyName = "Loooop";
+
 	// Global params first, then the panel knobs in a block of HEAD_PARAMS
 	// per head (index with X1_PARAM + HEAD_PARAMS * h), then the menu-only
 	// params, each a run of four for the per-head ones (X1_PARAM + h).
-	// This order is the MetaModule Elements order
-	// (metamodule/loooop/Loooop_info.hh), which assigns param ids by
-	// position; patch conversion between the two maps by id, so they must
-	// stay in lockstep.
+	// The menu-only params must stay one run at the end (LooperModule saves
+	// them on MetaModule).
 	enum ParamId { RECORD_PARAM, OVERDUB_PARAM, CLEAR_PARAM, GRID_PARAM, DRYWET_PARAM,
 	               SIZE1_PARAM, POSITION1_PARAM, SPEED1_PARAM, JITTER1_PARAM, PAN1_PARAM, LEVEL1_PARAM,
 	               SIZE2_PARAM, POSITION2_PARAM, SPEED2_PARAM, JITTER2_PARAM, PAN2_PARAM, LEVEL2_PARAM,
@@ -87,7 +92,7 @@ struct Loooop : LooperModule<Loooop> {
 		// an inspiring variation.
 		configSwitch(OVERDUB_PARAM, 0.f, 4.f, 0.f, "Overdub mode",
 			{"Layer", "Decay", "Add", "Replace", "Lock"})->randomizeEnabled = false;
-		// 0 = On: inverted to match the MetaModule alt-param, which zero-inits.
+		// 0 = On: inverted, and kept that way for released patches.
 		configSwitch(CROSSFADE_PARAM, 0.f, 1.f, 0.f, "Crossfade", {"On", "Off"})->randomizeEnabled = false;
 		configSwitch(GRID_PARAM, 0.f, 5.f, 0.f, "Grid",
 			{"Off", "4", "8", "16", "32", "64"})->randomizeEnabled = false;
@@ -158,11 +163,15 @@ struct LoooopWidget : ModuleWidget {
 
 		auto* display = new LoopDisplayWidget();
 		display->engine = module ? &module->engine : nullptr;
-		// The SVG's screen rect (mm), kept in sync with res/Loooop.svg and
-		// metamodule/loooop/Loooop_info.hh by
-		// metamodule/loooop/sync_info_positions.py; run it after a panel change.
+#ifdef METAMODULE
+		// 16:9 in the middle, for the full-screen view
+		display->box.pos = mm2px(Vec(76.653, 10.400));
+		display->box.size = mm2px(Vec(39.733, 22.350));
+#else
+		// The SVG's SCREEN rect (mm)
 		display->box.pos = mm2px(Vec(1.500, 10.400));
 		display->box.size = mm2px(Vec(190.040, 22.350));
+#endif
 		addChild(display);
 
 		// Dark screws: the SVG's screw dots are near-invisible on this panel.
@@ -205,7 +214,7 @@ struct LoooopWidget : ModuleWidget {
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(17.05, 116.05)), module, Loooop::AUDIO_R_INPUT));
 		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<RedLight>>>(mm2px(Vec(36.452, 116.05)), module, Loooop::RECORD_PARAM, Loooop::RECORD_LIGHT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(47.302, 116.05)), module, Loooop::RECORD_TRIG_INPUT));
-		addParam(createLightParamCentered<OverdubButton>(mm2px(Vec(69.543, 116.05)), module, Loooop::OVERDUB_PARAM, Loooop::OVERDUB_R_LIGHT));
+		addParam(createOverdubParamCentered(mm2px(Vec(69.543, 116.05)), module));
 		addParam(createParamCentered<VCVButton>(mm2px(Vec(91.785, 116.05)), module, Loooop::CLEAR_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(102.64, 116.05)), module, Loooop::CLEAR_TRIG_INPUT));
 		addParam(createParamCentered<RoundSmallBlackSnapKnob>(mm2px(Vec(122.69, 116.05)), module, Loooop::GRID_PARAM));

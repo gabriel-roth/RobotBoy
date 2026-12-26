@@ -3,10 +3,11 @@
 #include <array>
 
 struct Lop : LooperModule<Lop> {
-	// This order is the MetaModule Elements order (Lop_info.hh), which
-	// assigns param ids by position; patch conversion between the two maps
-	// by id, so they must stay in lockstep. Panel knobs, then globals, then
-	// the menu-only params.
+	static constexpr const char* kNotifyName = "Lop";   // MetaModule's font lacks the umlaut
+
+	// Panel knobs, then globals, then the menu-only params, which must stay
+	// one run at the end (LooperModule saves them on MetaModule). MetaModule
+	// lists the controls in this order.
 	enum ParamId { SIZE_PARAM, POSITION_PARAM, SPEED_PARAM, JITTER_PARAM,
 	               DRYWET_PARAM, RECORD_PARAM, CLEAR_PARAM, OVERDUB_PARAM, GRID_PARAM,
 	               REC_GATE_MODE_PARAM, TRIG_WHEN_REC_PARAM, CROSSFADE_PARAM, TRIG_MODE_PARAM,
@@ -39,7 +40,7 @@ struct Lop : LooperModule<Lop> {
 			{"Off", "On"})->randomizeEnabled = false;
 		configSwitch(SPEED_VOCT_PARAM, 0.f, 1.f, 0.f, "Speed CV V/Oct",
 			{"Off", "On"})->randomizeEnabled = false;
-		// 0 = On: inverted to match the MetaModule alt-param, which zero-inits.
+		// 0 = On: inverted, and kept that way for released patches.
 		configSwitch(CROSSFADE_PARAM, 0.f, 1.f, 0.f, "Crossfade",
 			{"On", "Off"})->randomizeEnabled = false;
 		configSwitch(GRID_PARAM, 0.f, 5.f, 0.f, "Grid",
@@ -89,9 +90,7 @@ struct LopWidget : ModuleWidget {
 		auto* display = new LoopDisplayWidget();
 		display->engine = module ? &module->engine : nullptr;
 		display->demoHeads = 1;
-		// The SVG's screen rect (mm), kept in sync with res/Lop.svg and
-		// metamodule/loooop/Lop_info.hh by
-		// metamodule/loooop/sync_info_positions.py; run it after a panel change.
+		// The SVG's SCREEN rect (mm)
 		display->box.pos = mm2px(Vec(1.500, 10.400));
 		display->box.size = mm2px(Vec(57.960, 22.350));
 		addChild(display);
@@ -122,7 +121,7 @@ struct LopWidget : ModuleWidget {
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(48.8, 104.9)), module, Lop::CLEAR_TRIG_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(7.35, 116.05)), module, Lop::AUDIO_L_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(17.05, 116.05)), module, Lop::AUDIO_R_INPUT));
-		addParam(createLightParamCentered<OverdubButton>(mm2px(Vec(30.48, 116.05)), module, Lop::OVERDUB_PARAM, Lop::OVERDUB_R_LIGHT));
+		addParam(createOverdubParamCentered(mm2px(Vec(30.48, 116.05)), module));
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(43.91, 116.05)), module, Lop::MIX_L_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(53.61, 116.05)), module, Lop::MIX_R_OUTPUT));
 	}

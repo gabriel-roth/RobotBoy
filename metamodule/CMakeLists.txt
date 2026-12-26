@@ -59,9 +59,9 @@ target_sources(RobotBoy PRIVATE
     ${SRC}/src/descartes/Fills.cpp
     ${SRC}/src/descartes/GridsResources.cpp
     ${SRC}/src/descartes/PercTables.cpp
-    # Native Loooop/Löp cores
-    ${CMAKE_CURRENT_LIST_DIR}/loooop/LoooopCore.cc
-    ${CMAKE_CURRENT_LIST_DIR}/loooop/LopCore.cc
+    # Loooop + Löp
+    ${SRC}/src/loooop/Loooop.cpp
+    ${SRC}/src/loooop/Lop.cpp
     ${SRC}/src/loooop/dsp/LoopEngine.cpp
     ${SRC}/src/loooop/display/LoopWaveformRenderer.cpp
     # Mutable Instruments Beads and Clouds (vendored) + RobotBoy host adapter:
@@ -84,7 +84,6 @@ target_include_directories(RobotBoy PRIVATE
     ${SRC}/src/mf20
     ${SRC}/src/beads
     ${SRC}/src/beads/vendor
-    ${CMAKE_CURRENT_LIST_DIR}/loooop
 )
 target_compile_definitions(RobotBoy PRIVATE METAMODULE_BUILTIN ROBOTBOY_COMBINED)
 # Vendored Beads: portable stmlib code paths (TEST) and a private stmlib

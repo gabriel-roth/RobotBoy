@@ -7,14 +7,22 @@
     {
       "slug": "Loooop", "name": "Loooop", "displayName": "Loooop",
       "groups": {
-        "Red": ["Red Size", "Red Position", "Red Speed", "Red Jitter", "Red Pan", "Red Level", "Red Size CV", "Red Pos CV", "Red Speed CV", "Red Jitter CV", "Red Pan CV", "Red Level CV", "Red Trig", "Red Jump", "Red Out L", "Red Out R", "Red Trig mode", "Red Speed V/Oct", "Red Grid exclude"],
-        "Yellow": ["Yellow Size", "Yellow Position", "Yellow Speed", "Yellow Jitter", "Yellow Pan", "Yellow Level", "Yellow Size CV", "Yellow Pos CV", "Yellow Speed CV", "Yellow Jitter CV", "Yellow Pan CV", "Yellow Level CV", "Yellow Trig", "Yellow Jump", "Yellow Out L", "Yellow Out R", "Yellow Trig mode", "Yellow Speed V/Oct", "Yellow Grid exclude"],
-        "Blue": ["Blue Size", "Blue Position", "Blue Speed", "Blue Jitter", "Blue Pan", "Blue Level", "Blue Size CV", "Blue Pos CV", "Blue Speed CV", "Blue Jitter CV", "Blue Pan CV", "Blue Level CV", "Blue Trig", "Blue Jump", "Blue Out L", "Blue Out R", "Blue Trig mode", "Blue Speed V/Oct", "Blue Grid exclude"],
-        "Purple": ["Purple Size", "Purple Position", "Purple Speed", "Purple Jitter", "Purple Pan", "Purple Level", "Purple Size CV", "Purple Pos CV", "Purple Speed CV", "Purple Jitter CV", "Purple Pan CV", "Purple Level CV", "Purple Trig", "Purple Jump", "Purple Out L", "Purple Out R", "Purple Trig mode", "Purple Speed V/Oct", "Purple Grid exclude"]
+        "Red": ["Red size", "Red position", "Red speed", "Red jitter", "Red pan", "Red level", "Red size CV In", "Red position CV In", "Red speed CV In", "Red jitter CV In", "Red pan CV In", "Red level CV In", "Red trigger In", "Red jump In", "Red L Out", "Red R Out"],
+        "Yellow": ["Yellow size", "Yellow position", "Yellow speed", "Yellow jitter", "Yellow pan", "Yellow level", "Yellow size CV In", "Yellow position CV In", "Yellow speed CV In", "Yellow jitter CV In", "Yellow pan CV In", "Yellow level CV In", "Yellow trigger In", "Yellow jump In", "Yellow L Out", "Yellow R Out"],
+        "Blue": ["Blue size", "Blue position", "Blue speed", "Blue jitter", "Blue pan", "Blue level", "Blue size CV In", "Blue position CV In", "Blue speed CV In", "Blue jitter CV In", "Blue pan CV In", "Blue level CV In", "Blue trigger In", "Blue jump In", "Blue L Out", "Blue R Out"],
+        "Purple": ["Purple size", "Purple position", "Purple speed", "Purple jitter", "Purple pan", "Purple level", "Purple size CV In", "Purple position CV In", "Purple speed CV In", "Purple jitter CV In", "Purple pan CV In", "Purple level CV In", "Purple trigger In", "Purple jump In", "Purple L Out", "Purple R Out"]
       },
-      "order": ["Red", "Yellow", "Blue", "Purple", "Record", "Overdub mode", "Clear", "Grid", "Dry/Wet", "In L", "In R", "Record Trigger", "Clear Trigger", "Dry/Wet CV", "Mix L", "Mix R", "Record jack", "When recording ends", "Crossfade", "Display"]
+      "order": ["Red", "Yellow", "Blue", "Purple", "Record", "Overdub mode", "Clear", "Grid", "Dry/wet", "Audio L In", "Audio R In", "Record trigger In", "Clear trigger In", "Dry/wet CV In", "Mix L Out", "Mix R Out", "Display 0"],
+      "names": {
+        "Red size": "Size", "Red position": "Position", "Red speed": "Speed", "Red jitter": "Jitter", "Red pan": "Pan", "Red level": "Level", "Red size CV In": "Size CV In", "Red position CV In": "Position CV In", "Red speed CV In": "Speed CV In", "Red jitter CV In": "Jitter CV In", "Red pan CV In": "Pan CV In", "Red level CV In": "Level CV In", "Red trigger In": "Trigger In", "Red jump In": "Jump In",
+        "Yellow size": "Size", "Yellow position": "Position", "Yellow speed": "Speed", "Yellow jitter": "Jitter", "Yellow pan": "Pan", "Yellow level": "Level", "Yellow size CV In": "Size CV In", "Yellow position CV In": "Position CV In", "Yellow speed CV In": "Speed CV In", "Yellow jitter CV In": "Jitter CV In", "Yellow pan CV In": "Pan CV In", "Yellow level CV In": "Level CV In", "Yellow trigger In": "Trigger In", "Yellow jump In": "Jump In",
+        "Blue size": "Size", "Blue position": "Position", "Blue speed": "Speed", "Blue jitter": "Jitter", "Blue pan": "Pan", "Blue level": "Level", "Blue size CV In": "Size CV In", "Blue position CV In": "Position CV In", "Blue speed CV In": "Speed CV In", "Blue jitter CV In": "Jitter CV In", "Blue pan CV In": "Pan CV In", "Blue level CV In": "Level CV In", "Blue trigger In": "Trigger In", "Blue jump In": "Jump In",
+        "Purple size": "Size", "Purple position": "Position", "Purple speed": "Speed", "Purple jitter": "Jitter", "Purple pan": "Pan", "Purple level": "Level", "Purple size CV In": "Size CV In", "Purple position CV In": "Position CV In", "Purple speed CV In": "Speed CV In", "Purple jitter CV In": "Jitter CV In", "Purple pan CV In": "Pan CV In", "Purple level CV In": "Level CV In", "Purple trigger In": "Trigger In", "Purple jump In": "Jump In",
+        "Display 0": "Display"
+      }
     },
-    { "slug": "Lop", "name": "Löp", "displayName": "Löp" },
+    { "slug": "Lop", "name": "Löp", "displayName": "Löp",
+      "names": { "Display 0": "Display" } },
     { "slug": "MF20Filter", "name": "MF-20", "displayName": "MF-20" },
     { "slug": "Onbetap", "name": "Onbetap", "displayName": "Onbetap" },
     { "slug": "Particules", "name": "Particules", "displayName": "Particules",
