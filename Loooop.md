@@ -4,7 +4,7 @@
 
 <img src="screenshots/Loooop.png" alt="Loooop module" height="500">
 
-A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document, along with two expanders: **[Frame](#frame)**, which saves and recalls the playhead knobs, and **[Tape](#tape)**, a tape machine's transport and sound.
+A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document, along with three expanders: **[Frame](#frame)**, which saves and recalls the playhead knobs, **[Tape](#tape)**, a tape machine's transport and sound, and **[Reel](#reel)**, which plays WAV files and saves recordings.
 
 ---
 
@@ -151,7 +151,7 @@ In the options menu, **Recall** picks which knobs a keyframe moves, **Restart pl
 
 ## Tape
 
-**Tape** is an expander for Loooop and Löp that makes the loop behave like a tape machine: it starts and stops with inertia, changes speed and direction, wobbles, saturates, and wears out. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. Tape and Frame can share a looper, one on each side or both in a row.
+**Tape** is an expander for Loooop and Löp that makes the loop behave like a tape machine: it starts and stops with inertia, changes speed and direction, wobbles, saturates, and wears out. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frame, Tape, and Reel, on either side and in any order.
 
 The tape speed multiplies the **Speed** of every playhead, so four playheads at different speeds keep their relationship as the tape slows down or reverses. The playheads fade out as the tape stops. Recording isn't affected.
 
@@ -168,3 +168,46 @@ The tape speed multiplies the **Speed** of every playhead, so four playheads at 
 DRIVE and WEAR color the loop in the looper's mix. They don't affect the dry signal, the recording, or Loooop's separate playhead outputs. With both at 0 the sound is untouched. WEAR follows the tape speed: slow tape is duller, and fast tape brighter.
 
 The options menu sets the **Wow rate** and turns **Tape hiss** on or off. **Superfast** adds -4x and 4x to the ends of the SPEED knob. On MetaModule the knob always has those positions, but they run at 2x until you turn Superfast on.
+
+---
+
+## Reel
+
+**Reel** is an expander for Loooop and Löp that loads WAV files into eight slots, switches between them, and saves your recordings to files. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frame, Tape, and Reel, on either side and in any order.
+
+The display lists the slots under **LIVE**, the looper's own recording. The looper plays whichever row is highlighted. A row that's only outlined is about to play. All the looper's controls work on a slot as they do on a recording.
+
+- **LIVE** — goes back to the looper's own recording.
+- **PREV**, **NEXT** — go to the slots on either side that have a file loaded, around the ends. They skip LIVE.
+- **SHUFFLE** — jumps to another loaded slot at random.
+- **SELECT** — chooses a slot. Its **CV** adds one slot per semitone from 0 V. It acts when the control moves, so you can still use the buttons.
+- **SAVE** — writes the recording to a new WAV file. The file takes the first empty slot, the looper carries on from there, and LIVE is empty again. If there's no empty slot, the file is only saved to disk. During a recording, it saves when the recording ends.
+- **LOAD** — chooses a WAV file for the first empty slot. It doesn't change what's playing.
+- **CLEAR** — empties the current slot and moves to the next loaded one. It doesn't delete the file.
+
+LIVE, PREV, NEXT, SHUFFLE, and SAVE have trigger inputs.
+
+**In VCV Rack** you can also click a row to play it, click an empty row to load a file, and drop files on the display.
+
+### Recording with Reel
+
+Recording never changes a slot or its file. **Record** on an empty LIVE makes a new loop there. While a slot plays, **Record** copies it to LIVE and overdubs the copy, which replaces the recording that was there. **LIVE** shows UNSAVED while it holds a recording that isn't in a file. The looper's **Clear** erases LIVE and goes there.
+
+A slot longer than the looper's 60 seconds plays in full, but can't be overdubbed.
+
+### Files
+
+Reel plays WAV files of 8 to 64 bits at any sample rate, in mono or stereo. It uses the first two channels of files with more. It keeps them in memory as 16-bit audio at the engine's sample rate, and saves recordings as 32-bit stereo.
+
+All the slots together hold 60 minutes of stereo at 48 kHz in VCV Rack, and 8 minutes on MetaModule. Mono files take half the room. A file that doesn't fit shows NO ROOM, and loads when there's room for it.
+
+Recordings are saved as `Loop 001.wav` and so on, in `RobotBoy/Reel` in the Rack user folder, or on the MetaModule's SD card (or USB drive, if there's no card).
+
+A patch stores where its files are, not the audio. If a file has moved, Reel looks for one with the same name in `RobotBoy/Reel` and, on MetaModule, beside the patch.
+
+### Options menu
+
+- **When switching** — **Restart now** (the default) starts the new slot from the playheads' start positions. **Keep position** carries on from the same time in the new slot. **Wait for loop end** switches when playhead 1 finishes its pass.
+- **Slot 1** to **Slot 8** — play, load, reload, or clear a slot. Reload also looks again for a file that wasn't found.
+- **Load folder** — fills the empty slots with a folder's WAV files, in alphabetical order.
+- **Clear all slots** — empties them. The files stay.

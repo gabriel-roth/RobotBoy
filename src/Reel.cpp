@@ -484,6 +484,7 @@ struct ReelWidget : ModuleWidget {
 			menu->addChild(createSubmenuItem(string::f("Slot %d", i + 1), empty ? "" : ReelDisplay::title(e.path), [=](Menu* sub) {
 				sub->addChild(createMenuItem("Play", "", [=]() { module->clicked = i; }, empty));
 				sub->addChild(createMenuItem("Load...", "", [=]() { module->dialogRequest = i; }));
+				sub->addChild(createMenuItem("Reload", "", [=]() { module->files.set(i, module->files.entry(i).path); }, empty));
 				sub->addChild(createMenuItem("Clear", "", [=]() { module->setSlot(i, ""); }, empty));
 			}));
 		}
