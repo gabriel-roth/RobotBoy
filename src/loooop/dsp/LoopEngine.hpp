@@ -4,6 +4,7 @@
 #include <array>
 #include <cstdint>
 #include <atomic>
+#include "LoopSlot.hpp"
 
 // Platform-agnostic loop recorder/player. One shared record buffer read by
 // NUM_HEADS independent interpolating playheads. Inspired by Cutlasses Gloop.
@@ -15,6 +16,7 @@ public:
 
 	explicit LoopEngine(int numHeads = NUM_HEADS)
 		: numHeads_(numHeads < 1 ? 1 : (numHeads > NUM_HEADS ? NUM_HEADS : numHeads)) {}
+	~LoopEngine();
 	int numHeads() const { return numHeads_; }
 
 	// Allocates the record buffers (sampleRate * maxSeconds per channel) and
@@ -94,6 +96,38 @@ public:
 	// While the window glides: carries a head it has left behind with it.
 	void keepHeadInWindow(int head);
 
+	// Slots: loops from outside (Reel's WAV files) that play in place of the
+	// recording, which waits untouched meanwhile. The engine takes over one of
+	// the caller's references to each block passed in, and releases it when
+	// it's done with it. Everything here is for the audio thread.
+	enum class Arrive {
+		Restart,   // the playheads start the new loop at once
+		Keep,      // they keep their place in it, in proportion
+		Wait       // they start it when playhead 1 gets to the end of its loop
+	};
+	// Both wait for a recording to end.
+	void playSlot(loooop::LoopSlot* slot, Arrive arrive);
+	void playLive(Arrive arrive);
+	// Moves the recording into a slot made from a copy of it (copyTake),
+	// without a change in the sound; the recording is then empty. False, with
+	// nothing changed, if it has been recorded on since the copy.
+	bool adoptSlot(loooop::LoopSlot* slot);
+	// Copies the recording, once nothing is being recorded, a few frames per
+	// process(). Sets the take's state when it has finished.
+	void copyTake(loooop::LoopTake* take);
+
+	uint32_t playingSlot() const { return slot_ ? slot_->id : 0; }   // its id; 0 is the recording
+	static constexpr uint32_t kNoSlot = ~0u;
+	uint32_t waitingSlot() const {   // the one it will switch to; kNoSlot is none
+		return !switchPending_ ? kNoSlot : nextSlot_ ? nextSlot_->id : 0;
+	}
+	std::size_t takeLength() const { return slot_ ? takeLen_ : loopLen_; }
+	// Changes each time the recording does; never 0
+	uint32_t takeVersion() const { return takeVersion_; }
+	// How often Record was refused because the slot playing is longer than the
+	// record buffer
+	uint32_t recordRefusals() const { return refusals_; }
+
 	// Real record-buffer capacity in samples. Normally
 	// sampleRate * maxSeconds, but after a failed sample-rate change it is the
 	// (smaller) capacity the engine kept — always == the actual buffer size,
@@ -111,6 +145,9 @@ public:
 	// the display snapshot: a torn read during overdub self-corrects on the
 	// next waveformRevision() bump.
 	const float* sampleData(int ch = 0) const { return (ch ? bufR_ : bufL_).data(); }
+	// Drawn in place of sampleData when the snapshot says so. The engine's own
+	// copy, so the slot can go while it's being drawn.
+	const loooop::LoopOutline& outline() const { return outline_; }
 
 	// GUI-thread introspection for the display. All fields cross the
 	// audio->GUI boundary via single-word atomics; the double playhead pos is
@@ -120,6 +157,7 @@ public:
 	// tear that self-corrects on the next waveformRevision() bump.
 	struct DisplaySnapshot {
 		std::uint32_t loopLen;      // frozen loop length, samples; 0 = no loop yet
+		bool outlined;              // draw outline(), not sampleData()
 		std::uint32_t recordedLen;  // samples written so far in the initial record pass
 		bool recording;
 		std::uint32_t grid;         // grid segments; 0 = off
@@ -200,18 +238,29 @@ private:
 	};
 	// [head][flavor]: flavor 0 = h.jitterOff calls, 1 = h.jitterNext calls.
 	mutable std::array<std::array<WinCache, 2>, NUM_HEADS> winCache_{};
-	float readInterpolated(const PlayHead& h, const std::vector<float>& buf,
+	// Where the playheads read: Src gives a sample by channel and index. The
+	// recording's, a slot's, or both while a slot is copied to be overdubbed.
+	struct LiveSource;
+	template <int Channels> struct SlotSource;
+	struct CopySource;
+	template <class Src>
+	void runHeads(const Src& src, std::array<HeadOut, NUM_HEADS>& heads, bool dispTick);
+	template <class Src>
+	float readInterpolated(const PlayHead& h, const Src& src, int ch,
 						   double winStart, double winLen) const;
 	// Shared L/R Catmull-Rom read: one index computation for both channels.
-	// Interior taps load bufL_/bufR_ directly, matching readInterpolated
+	// Interior taps are read directly, matching readInterpolated
 	// exactly; within 2 samples of a window edge it falls back to
 	// readInterpolated per channel.
-	void readInterpolatedLR(const PlayHead& h, double winStart, double winLen,
+	template <class Src>
+	void readInterpolatedLR(const PlayHead& h, const Src& src, double winStart, double winLen,
 							float& outL, float& outR) const;
-	float readRaw(double p, const std::vector<float>& buf) const;
-	float tapWrapped(double x, double winStart, double winLen,
-					 const std::vector<float>& buf) const;
-	void readHead(const PlayHead& h, int headIdx, double winStart, double winLen,
+	template <class Src>
+	float readRaw(double p, const Src& src, int ch) const;
+	template <class Src>
+	float tapWrapped(double x, double winStart, double winLen, const Src& src, int ch) const;
+	template <class Src>
+	void readHead(const PlayHead& h, int headIdx, const Src& src, double winStart, double winLen,
 				  float& outL, float& outR) const;
 	// Seam crossfade length in output samples for this head/window, capped to
 	// half the window's output period; 0 disables (window too short,
@@ -232,6 +281,30 @@ private:
 	// dispPlaying_ is NOT gated here — one-shot pass endings must
 	// publish immediately regardless of the throttle.
 	void advanceHead(PlayHead& h, int idx, double winStart, double winLen, bool dispTick);
+	// Slots
+	void requestSwitch(loooop::LoopSlot* slot, Arrive arrive);
+	void cancelSwitch();
+	bool switchDue() const;
+	void doSwitch();
+	bool copySlotToTake();
+	void copyFromSlot();
+	void dropSlots();
+	void fillTake();
+	void finishTake(int state);
+	void changeTake() {
+		if (++takeVersion_ == 0) takeVersion_ = 1;
+	}
+	// The loop length as the display sees it, in one word with how to draw it
+	void publishLoop() {
+		const bool outlined = slot_ || copying_;
+		dispLoopLen_.store(static_cast<std::uint32_t>(loopLen_) | (outlined ? kOutlined : 0u),
+						   std::memory_order_relaxed);
+	}
+	void setLoopLength(std::size_t n) {
+		loopLen_ = n;
+		invLoopLen_ = n > 0 ? 1.f / static_cast<float>(n) : 0.f;
+	}
+
 	// Waveform-cache invalidation: bumped (release) after any change to the
 	// recorded audio so display hosts re-render the static waveform only when
 	// recorded audio actually changed. Only the audio thread writes; the
@@ -246,6 +319,28 @@ private:
 	std::size_t writeIdx_ = 0;
 	std::size_t loopLen_ = 0;
 	float invLoopLen_ = 0.f;   // 1/loopLen_, kept in sync at every loopLen_ assignment; 0 when no loop
+	// The slot playing, if one is; loopLen_ is then its length, and takeLen_
+	// keeps the recording's
+	loooop::LoopSlot* slot_ = nullptr;
+	std::size_t takeLen_ = 0;
+	uint32_t takeVersion_ = 1;
+	uint32_t refusals_ = 0;
+	// Overdubbing a slot: it's copied to the record buffer from the start, well
+	// ahead of the write position. copying_ is the slot while that goes on.
+	static constexpr std::size_t kCopyFrames = 16;   // per sample
+	loooop::LoopSlot* copying_ = nullptr;
+	std::size_t copied_ = 0;
+	// A switch asked for that hasn't happened yet; nextSlot_ null is the recording
+	bool switchPending_ = false;
+	bool wrapped_ = false;   // playhead 1 has reached its loop's end
+	Arrive arrive_ = Arrive::Restart;
+	loooop::LoopSlot* nextSlot_ = nullptr;
+	// The copy being made for copyTake
+	loooop::LoopTake* take_ = nullptr;
+	std::size_t takeFilled_ = 0;
+	uint32_t takeFilling_ = 0;   // the version being copied
+	loooop::LoopOutline outline_;
+
 	bool recording_ = false;
 	bool overdubEnabled_ = true;
 	bool crossfade_ = true;
@@ -283,7 +378,8 @@ private:
 	PlayHead heads_[NUM_HEADS];
 
 	// display mirrors (audio thread stores, GUI thread loads)
-	std::atomic<std::uint32_t> dispLoopLen_{0};
+	static constexpr std::uint32_t kOutlined = 1u << 31;
+	std::atomic<std::uint32_t> dispLoopLen_{0};   // see publishLoop
 	std::atomic<std::uint32_t> dispRecLen_{0};
 	std::atomic<bool> dispRecording_{false};
 	std::atomic<std::uint32_t> dispGrid_{0};

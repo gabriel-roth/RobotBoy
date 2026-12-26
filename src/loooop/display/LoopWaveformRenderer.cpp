@@ -2,6 +2,7 @@
 #include <algorithm>
 #include <bit>
 #include <cmath>
+#include <utility>
 
 namespace {
 void vline(uint32_t* buf, int width, int height, int x, int y0, int y1, uint32_t c) {
@@ -81,12 +82,13 @@ void LoopWaveformRenderer::renderWaveform(uint32_t* buf, int width, int height,
 		const uint32_t wave = pack(WAVE[0], WAVE[1], WAVE[2], 0xFF);
 		const float* sampL = engine.sampleData(0);
 		const float* sampR = engine.sampleData(1);
+		const loooop::LoopOutline& outline = engine.outline();
 
 		// Level-aware height from one peak shared by both channels, so the
 		// bands keep their relative levels: a loop louder on the left draws
 		// taller on the left.
-		float peak = 0.f;
-		for (uint64_t i = 0; i < axisLen; ++i) {
+		float peak = s.outlined ? outline.peak : 0.f;
+		for (uint64_t i = 0; i < axisLen && !s.outlined; ++i) {
 			peak = std::max(peak, std::abs(sampL[i]));
 			peak = std::max(peak, std::abs(sampR[i]));
 		}
@@ -97,28 +99,14 @@ void LoopWaveformRenderer::renderWaveform(uint32_t* buf, int width, int height,
 			fullness = LEVEL_FLOOR + (HEADROOM - LEVEL_FLOOR) * t;
 		}
 
-		// One channel's band; a non-null second sample pointer widens each
-		// column to the union of both channels (tiny-display fallback).
-		auto drawBand = [&](const float* samp, const float* samp2,
-							int bandTop, int bandH) {
+		// One channel's band. range(x) gives the column's lowest and highest
+		// sample.
+		auto drawBand = [&](int bandTop, int bandH, auto&& range) {
 			const float midY = bandTop + (bandH - 1) * 0.5f;
 			const float yScale = (peak > 1e-6f)
 				? (bandH - 1) * 0.5f * fullness / peak : 0.f;
 			for (int x = 0; x < width; ++x) {
-				const uint64_t s0 = uint64_t(x) * axisLen / width;
-				uint64_t s1 = uint64_t(x + 1) * axisLen / width;
-				if (s1 <= s0) s1 = s0 + 1;
-				float lo = samp[s0], hi = samp[s0];
-				for (uint64_t i = s0 + 1; i < s1; ++i) {
-					lo = std::min(lo, samp[i]);
-					hi = std::max(hi, samp[i]);
-				}
-				if (samp2) {
-					for (uint64_t i = s0; i < s1; ++i) {
-						lo = std::min(lo, samp2[i]);
-						hi = std::max(hi, samp2[i]);
-					}
-				}
+				const auto [lo, hi] = range(x);
 				int y0 = int(std::lround(midY - hi * yScale));
 				int y1 = int(std::lround(midY - lo * yScale));
 				y0 = std::max(y0, bandTop);
@@ -126,13 +114,46 @@ void LoopWaveformRenderer::renderWaveform(uint32_t* buf, int width, int height,
 				vline(buf, width, height, x, y0, y1, wave);
 			}
 		};
+		// Channels first to last together: one, or both for the tiny-display
+		// fallback.
+		auto band = [&](int first, int last, int bandTop, int bandH) {
+			// Column x of `width` covers these of n
+			auto span = [&](int x, uint64_t n) {
+				const uint64_t s0 = uint64_t(x) * n / width, s1 = uint64_t(x + 1) * n / width;
+				return std::pair(s0, std::max(s1, s0 + 1));
+			};
+			if (s.outlined)
+				drawBand(bandTop, bandH, [&](int x) {
+					const auto [s0, s1] = span(x, loooop::LoopOutline::kColumns);
+					int lo = 127, hi = -127;
+					for (uint64_t i = s0; i < s1; ++i)
+						for (int ch = first; ch <= last; ++ch) {
+							lo = std::min<int>(lo, outline.columns[i].lo[ch]);
+							hi = std::max<int>(hi, outline.columns[i].hi[ch]);
+						}
+					return std::pair(lo * peak / 127.f, hi * peak / 127.f);
+				});
+			else
+				drawBand(bandTop, bandH, [&](int x) {
+					const auto [s0, s1] = span(x, axisLen);
+					float lo = (first ? sampR : sampL)[s0], hi = lo;
+					for (int ch = first; ch <= last; ++ch) {
+						const float* samp = ch ? sampR : sampL;
+						for (uint64_t i = s0; i < s1; ++i) {
+							lo = std::min(lo, samp[i]);
+							hi = std::max(hi, samp[i]);
+						}
+					}
+					return std::pair(lo, hi);
+				});
+		};
 
 		if (height >= MIN_SPLIT_ROWS) {
 			const int bandH = height / 2;     // odd height leaves a 1-row gap between bands
-			drawBand(sampL, nullptr, 0, bandH);
-			drawBand(sampR, nullptr, height - bandH, bandH);
+			band(0, 0, 0, bandH);
+			band(1, 1, height - bandH, bandH);
 		} else {
-			drawBand(sampL, sampR, 0, height);
+			band(0, 1, 0, height);
 		}
 	}
 
