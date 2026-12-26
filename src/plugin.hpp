@@ -11,6 +11,7 @@ extern Model* modelLoooop;
 extern Model* modelLop;
 extern Model* modelFrame;
 extern Model* modelTape;
+extern Model* modelReel;
 extern Model* modelMF20Filter;
 extern Model* modelOnbetap;
 extern Model* modelParticules;
