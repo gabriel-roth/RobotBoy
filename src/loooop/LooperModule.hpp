@@ -4,6 +4,7 @@
 #include "ExpanderChain.hpp"
 #include "Keyframes.hpp"
 #include "TapeMachine.hpp"
+#include "TapeSound.hpp"
 #ifdef METAMODULE
 #include "PixelLoopDisplay.hpp"
 #include "gui/notification.hh"
@@ -53,6 +54,8 @@ struct LooperModule : Module, loooop::LooperHost {
 	uint32_t clicksSeen = 0;
 	loooop::TapeClick tapeClick;
 	float clickVolts = 0.f;   // the current click's peak
+	loooop::TapeSound tapeSound;
+	static_assert(loooop::TapeSound::kInterval == kExpanderInterval);
 
 	// Frame, when one is attached (Keyframes.hpp)
 	loooop::KeyframeLink* keyframes = nullptr;
@@ -86,6 +89,7 @@ struct LooperModule : Module, loooop::LooperHost {
 			     model->name.c_str(), e.sampleRate, engine.maxLoopSamples() / (double)e.sampleRate);
 #endif
 		mixSmoother.setAlpha(robotboy::smootherAlpha(e.sampleRate, kSmoothingTau));
+		tapeSound.setSampleRate(e.sampleRate);
 	}
 
 	void onReset(const ResetEvent& e) override {
@@ -234,12 +238,15 @@ struct LooperModule : Module, loooop::LooperHost {
 		publishKnobs();
 	}
 
-	// The tape's speed and gain for the next control block
+	// The tape's speed, gain and sound for the next control block
 	void updateTape(float sampleRate) {
 		float speed = 1.f, gain = 1.f;
+		loooop::TapeSoundSettings sound;
 		if (tape) {
 			speed = tape->speed.load(std::memory_order_relaxed);
 			gain = tape->gain.load(std::memory_order_relaxed);
+			sound = {tape->drive.load(std::memory_order_relaxed), tape->wear.load(std::memory_order_relaxed),
+			         speed, gain, tape->hiss.load(std::memory_order_relaxed)};
 			tape->served.store(true, std::memory_order_relaxed);
 			const uint32_t clicks = tape->clicks.load(std::memory_order_relaxed);
 			if (clicks != clicksSeen) {
@@ -250,10 +257,11 @@ struct LooperModule : Module, loooop::LooperHost {
 			}
 			tapeOn = true;
 		}
-		else if (std::fabs(tapeSpeed - 1.f) < 1e-4f && std::fabs(tapeGain - 1.f) < 1e-4f) {
+		else if (std::fabs(tapeSpeed - 1.f) < 1e-4f && std::fabs(tapeGain - 1.f) < 1e-4f && !tapeSound.active()) {
 			tapeSpeed = tapeGain = 1.f;
 			tapeOn = false;
 		}
+		tapeSound.control(sound);
 		tapeSpeedStep = (speed - tapeSpeed) * (1.f / kExpanderInterval);
 		tapeGainStep = (gain - tapeGain) * (1.f / kExpanderInterval);
 	}
@@ -360,15 +368,17 @@ struct LooperModule : Module, loooop::LooperHost {
 		return {in.l * 0.2f, in.r * 0.2f};
 	}
 
-	// Dry/wet to the Mix outputs. While the first pass records there is
-	// nothing to play back yet, so the wet side monitors the input. Overdubs
-	// in Add mode stack without bound and Loooop sums four heads, so the
-	// output saturates toward the Eurorack ceiling.
+	// Dry/wet to the Mix outputs, the wet side through the tape. While the
+	// first pass records there is nothing to play back yet, so the wet side
+	// monitors the input. Overdubs in Add mode stack without bound and Loooop
+	// sums four heads, so the output saturates toward the Eurorack ceiling.
 	void writeMix(loooop::StereoInput in, float wetL, float wetR) {
 		if (loooop::monitorDryWhileEmpty(engine.isRecording(), engine.hasLoop())) {
 			wetL = in.l;
 			wetR = in.r;
 		}
+		else if (tapeOn && tapeSound.active())
+			tapeSound.process(wetL, wetR);
 		float w = mixSmoother.process(loooop::normalizedControl(
 			params[M::DRYWET_PARAM].getValue(), inputs[M::DRYWET_CV_INPUT].getVoltage()));
 		const float click = tapeOn ? tapeClick.next() * clickVolts : 0.f;

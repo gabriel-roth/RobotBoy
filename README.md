@@ -45,7 +45,7 @@ These modules split the Mutable Instruments Beads [source code](https://github.c
 
 <img src="screenshots/Loooop.png" alt="Loooop module" height="300"> <img src="screenshots/Lop.png" alt="Löp module" height="300">
 
-Capture a loop and play it back with four independent playheads, each with its own speed, position, length, and jitter. Löp is the single-playhead version. They have two expanders: **Frame** saves and recalls keyframes of the playhead knobs, and **Tape** is a tape machine's transport. [**[Manual]**](Loooop.md)
+Capture a loop and play it back with four independent playheads, each with its own speed, position, length, and jitter. Löp is the single-playhead version. They have two expanders: **Frame** saves and recalls keyframes of the playhead knobs, and **Tape** adds a tape machine's transport and sound. [**[Manual]**](Loooop.md)
 
 <a id="modulators"></a>
 ## Complex modulators
@@ -104,6 +104,7 @@ It includes code by others, under licenses compatible with the GPL:
 
 - **Mutable Instruments Beads, Clouds and stmlib** by Émilie Gillet, MIT ([notice](src/beads/vendor/NOTICE.md)).
 - **Mutable Instruments Grids** by Émilie Gillet, GPL 3 or later ([notice](src/descartes/NOTICE.md)).
+- **ChowDSP-VCV** by Jatin Chowdhury, GPL 3 or later: the models behind Tape's DRIVE and WEAR ([source](src/loooop/TapeSound.hpp)).
 - **CV Funk Tuner** by Cody Geary, MIT ([notice](src/tune/NOTICE.md)).
 
 ## Repository layout
