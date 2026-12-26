@@ -13,7 +13,7 @@
 #  - Blue plate (Mockingbird's PLAY blue, #61737e): the scale readout across both columns, 6.0 tall, wide
 #    enough for the scales' full names; SCALE and ROOT. Both displays black with square corners (inside a plate).
 #  - Title: Mockingbird's size (9.5: ink 6.65 tall), at the bottom so it stays clear of MOCKINGBIRD & CHICK
-#    along the top. Tracking 0.804 spreads the ink to the plates' width, 1.5..44.22; ink 116.35..123.0, 3.02
+#    along the top. Tracking 0.8 spreads the ink to the plates' width, 1.5..44.22; ink 116.35..123.0, 3.02
 #    below the blue plate, its bottom level with Mockingbird's EDIT plate and clear of the bottom screws (from 123.42).
 #  - Four screws (the widget places them).
 # Regenerate: ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/cuckoo.yaml --out res/Cuckoo.svg
@@ -22,7 +22,7 @@ slug: Cuckoo
 name: CUCKOO
 hp: 9
 theme: {title_color: "#e8e8e8"}
-title: {size: 9.5, tracking: 0.804, y: 123.0, x: 23.26}
+title: {size: 9.5, tracking: 0.8, y: 123.0, x: 23.26}
 zones:
   - {x: 1.5, y: 6.6, w: 42.72, h: 71.733, rx: 2, fill: '#713957', opacity: 0.65}
   - {x: 1.5, y: 80.333, w: 42.72, h: 32.997, rx: 2, fill: '#61737e', opacity: 1.0}
