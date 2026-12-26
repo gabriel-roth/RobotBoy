@@ -3,6 +3,7 @@
 #include "LooperModuleDSP.hpp"
 #include "ExpanderChain.hpp"
 #include "Keyframes.hpp"
+#include "ReelLink.hpp"
 #include "TapeMachine.hpp"
 #include "TapeSound.hpp"
 #ifdef METAMODULE
@@ -56,6 +57,10 @@ struct LooperModule : Module, loooop::LooperHost {
 	float clickVolts = 0.f;   // the current click's peak
 	loooop::TapeSound tapeSound;
 	static_assert(loooop::TapeSound::kInterval == kExpanderInterval);
+
+	// Reel, when one is attached (ReelLink.hpp). Only control blocks deal with it.
+	loooop::ReelLink* reel = nullptr;
+	loooop::ReelServer reelServer;
 
 	// Frame, when one is attached (Keyframes.hpp)
 	loooop::KeyframeLink* keyframes = nullptr;
@@ -203,6 +208,7 @@ struct LooperModule : Module, loooop::LooperHost {
 	void linkExpanders() {
 		loooop::KeyframeLink* foundKeyframes = nullptr;
 		loooop::TapeLink* foundTape = nullptr;
+		loooop::ReelLink* foundReel = nullptr;
 		chain.read(this, [&](loooop::LooperExpander* e) {
 			if (e->host.load(std::memory_order_relaxed) != this)
 				return;
@@ -210,6 +216,8 @@ struct LooperModule : Module, loooop::LooperHost {
 				foundKeyframes = dynamic_cast<loooop::KeyframeLink*>(e);
 			if (!foundTape)
 				foundTape = dynamic_cast<loooop::TapeLink*>(e);
+			if (!foundReel)
+				foundReel = dynamic_cast<loooop::ReelLink*>(e);
 		});
 		if (foundKeyframes && foundKeyframes != keyframes)
 			recallsSeen = foundKeyframes->recalls.load(std::memory_order_relaxed);
@@ -217,6 +225,7 @@ struct LooperModule : Module, loooop::LooperHost {
 		if (foundTape && foundTape != tape)
 			clicksSeen = foundTape->clicks.load(std::memory_order_relaxed);
 		tape = foundTape;
+		reel = foundReel;
 	}
 
 	void publishKnobs() {
@@ -285,7 +294,8 @@ struct LooperModule : Module, loooop::LooperHost {
 	// Each control block
 	void updateExpanders(const ProcessArgs& args) {
 		linkExpanders();
-		engine.setSmoothJumps(keyframes || keyframeGlide.active());
+		reelServer.serve(engine, reel);
+		engine.setSmoothJumps(keyframes || keyframeGlide.active() || reelServer.active());
 		if (keyframeGlide.active()) {
 			keyframeGlide.step(readKnobs(), kExpanderInterval * args.sampleTime, [this](int h, int k, float v) {
 				params[M::keyframeParam(h, k)].setValue(v);

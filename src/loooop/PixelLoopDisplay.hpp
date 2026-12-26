@@ -27,6 +27,7 @@ public:
 
 	// Returns whether the pixels may have changed.
 	bool draw(int displayId, const LoopEngine& engine) {
+		loooop::SharedBlock::sweep();   // slots the looper let go of after its Reel went
 		if (displayId != id_ || pixels_.empty())
 			return false;
 		const auto snap = engine.displaySnapshot();

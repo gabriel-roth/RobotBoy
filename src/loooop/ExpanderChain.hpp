@@ -2,19 +2,19 @@
 #include "../plugin.hpp"
 #include "ExpanderLink.hpp"
 
-// How a looper and its expanders find each other. A looper can have one on
-// each side, or two in a row on the same side.
+// How a looper and its expanders find each other. A looper can have one of
+// each, on either side of it, in any order.
 // dynamic_cast, not model ==: MetaModule SDK < 2.4 leaves model unset.
 namespace loooop {
 
-constexpr int kExpanderReach = 2;   // modules from the looper
+constexpr int kExpanderReach = 3;   // modules from the looper: one of each expander
 
 inline Module* neighbor(Module* m, bool left) {
 	return left ? m->leftExpander.module : m->rightExpander.module;
 }
 
 // The looper an expander works for: the one on its left, else on its right,
-// directly or past another expander.
+// directly or past other expanders.
 inline const LooperHost* findLooper(Module* self) {
 	for (bool left : {true, false}) {
 		Module* m = self;
@@ -31,36 +31,40 @@ inline const LooperHost* findLooper(Module* self) {
 	return nullptr;
 }
 
-// A looper's record of the modules around it: the two next to it, and the one
-// past each of those that is an expander.
+// A looper's record of the modules around it: on each side, its expanders and
+// the first module that isn't one.
 struct ExpanderChain {
-	Module* near[2] = {};
-	Module* far[2] = {};
-	bool passes[2] = {};   // near is an expander, so far counts
+	Module* links[2][kExpanderReach] = {};
+	int count[2] = {};   // of links looked at, one past the expanders if there's room
 
 	// Reads the chain and calls visit(module) for each expander, nearest
 	// first, the right side before the left.
 	template <class Visit>
 	void read(Module* self, Visit&& visit) {
 		for (bool left : {false, true}) {
-			near[left] = neighbor(self, left);
-			LooperExpander* e = near[left] ? dynamic_cast<LooperExpander*>(near[left]) : nullptr;
-			passes[left] = e != nullptr;
-			far[left] = e ? neighbor(near[left], left) : nullptr;
-			if (e)
+			Module* m = self;
+			count[left] = 0;
+			for (int i = 0; i < kExpanderReach; i++) {
+				m = links[left][count[left]++] = neighbor(m, left);
+				LooperExpander* e = m ? dynamic_cast<LooperExpander*>(m) : nullptr;
+				if (!e)
+					break;
 				visit(e);
-			if (far[left])
-				if (LooperExpander* e2 = dynamic_cast<LooperExpander*>(far[left]))
-					visit(e2);
+			}
 		}
 	}
 
 	// Everything is still where read() found it. Only compares pointers, and
 	// follows one only once a live link shows it's still there.
 	bool intact(Module* self) const {
-		for (bool left : {false, true})
-			if (neighbor(self, left) != near[left] || (passes[left] && neighbor(near[left], left) != far[left]))
-				return false;
+		for (bool left : {false, true}) {
+			Module* m = self;
+			for (int i = 0; i < count[left]; i++) {
+				if (neighbor(m, left) != links[left][i])
+					return false;
+				m = links[left][i];   // all but the last are expanders
+			}
+		}
 		return true;
 	}
 };
