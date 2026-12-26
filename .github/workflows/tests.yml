@@ -1,0 +1,31 @@
+name: Tests
+
+# tests/run.sh on the two compilers that matter: GCC on x86, which builds the
+# Linux and Windows plugins, and Apple's clang, where the pinned hashes were
+# recorded.
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    name: tests (${{ matrix.name }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-gcc, os: ubuntu-24.04, cxx: g++, flags: -mfma }
+          - { name: mac-clang, os: macos-15,     cxx: clang++ }
+    env:
+      CXX: ${{ matrix.cxx }}
+      CXXFLAGS: ${{ matrix.flags }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: ./tests/run.sh

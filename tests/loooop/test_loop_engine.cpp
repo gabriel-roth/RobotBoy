@@ -1,3 +1,4 @@
+#include "../pinned.hpp"
 #include "../../src/loooop/dsp/LoopEngine.hpp"
 #include <cstdio>
 #include <cmath>
@@ -1662,6 +1663,10 @@ static void runPinScenario(const PinScenario& s) {
 }
 
 static void test_readhead_pinning() {
+    if (!kPinnedHashesApply) {
+        std::printf("skipped: pinned hashes (Apple Silicon only)\n");
+        return;
+    }
     static const PinScenario scenarios[] = {
         // name                  size       pos     grid  speed    expected (captured against unmodified code, Step 2)
         {"pin_full_fwd",         1.f,       0.5f,   0,    0.73f,  0xa27d25802bb7e9deull},

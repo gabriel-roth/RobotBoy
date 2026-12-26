@@ -59,6 +59,16 @@ struct Channel {
 
 	struct Out { float lp, bp, hp, mix; };
 
+	// Four 4x samples down to one at host rate. The first stage keeps state,
+	// so its two calls have to run in order: as arguments of one call they
+	// may not (GCC on x86 runs them backward).
+	static float decimate(HalfbandDownInner& to2x, HalfbandDown& toHost,
+	                      float a, float b, float c, float d) {
+		const float first = to2x.process(a, b);
+		const float second = to2x.process(c, d);
+		return toHost.process(first, second);
+	}
+
 	// Returns host-rate, makeup'd, DC-blocked and saturated outputs for every
 	// signal selected in `mask` (the others read 0). g/h1/kC2 are already slewed by
 	// the caller and held across the sub-samples of one host sample, as is
@@ -95,14 +105,14 @@ struct Channel {
 
 		Out out{0.f, 0.f, 0.f, 0.f};
 		if (mask & kOutLp)
-			out.lp = robotboy::outputSaturate(makeup * dcLp.process(downLp.process(
-				downLp4a.process(o[0].lp, o[1].lp), downLp4a.process(o[2].lp, o[3].lp))));
+			out.lp = robotboy::outputSaturate(makeup * dcLp.process(decimate(downLp4a, downLp,
+				o[0].lp, o[1].lp, o[2].lp, o[3].lp)));
 		if (mask & kOutBp)
-			out.bp = robotboy::outputSaturate(makeup * dcBp.process(downBp.process(
-				downBp4a.process(o[0].bp, o[1].bp), downBp4a.process(o[2].bp, o[3].bp))));
+			out.bp = robotboy::outputSaturate(makeup * dcBp.process(decimate(downBp4a, downBp,
+				o[0].bp, o[1].bp, o[2].bp, o[3].bp)));
 		if (mask & kOutHp)
-			out.hp = robotboy::outputSaturate(makeup * hpScale * dcHp.process(downHp.process(
-				downHp4a.process(o[0].hp, o[1].hp), downHp4a.process(o[2].hp, o[3].hp))));
+			out.hp = robotboy::outputSaturate(makeup * hpScale * dcHp.process(decimate(downHp4a, downHp,
+				o[0].hp, o[1].hp, o[2].hp, o[3].hp)));
 		if (mask & kOutMix) {
 			// hpScale 1 keeps the original expression: folding the scale into
 			// it changed the classic voicings' Mix output in the last bits
@@ -116,8 +126,8 @@ struct Channel {
 				for (int i = 0; i < 4; i++)
 					b[i] = (1.f - m) * o[i].lp + mh * o[i].hp;
 			}
-			out.mix = robotboy::outputSaturate(makeup * dcMix.process(downMix.process(
-				downMix4a.process(b[0], b[1]), downMix4a.process(b[2], b[3]))));
+			out.mix = robotboy::outputSaturate(makeup * dcMix.process(decimate(downMix4a, downMix,
+				b[0], b[1], b[2], b[3])));
 		}
 		return out;
 	}
