@@ -11,12 +11,16 @@ Tape::Tape() {
 	};
 	configButton(REVERSE_PARAM, "Reverse");
 	configParam(SCRUB_PARAM, 0.f, 1.f, 0.5f, "Scrub", "%", 0.f, 100.f)->randomizeEnabled = false;
+	configParam(DRIVE_PARAM, 0.f, 1.f, 0.f, "Drive", "%", 0.f, 100.f);
+	configParam(WEAR_PARAM, 0.f, 1.f, 0.f, "Wear", "%", 0.f, 100.f);
 	configParam(WOW_PARAM, 0.f, 1.f, 0.f, "Wow", "%", 0.f, 10.f);
 	configParam(INERTIA_PARAM, 0.1f, 2.f, 0.5f, "Inertia", " s");
 	configParam(CLICK_PARAM, 0.f, 1.f, 0.25f, "Click level", "%", 0.f, 100.f);
 	configInput(SPEED_INPUT, "Speed CV");
 	configInput(PLAY_INPUT, "Play");
 	configInput(REVERSE_INPUT, "Reverse trigger");
+	configInput(DRIVE_INPUT, "Drive CV");
+	configInput(WEAR_INPUT, "Wear CV");
 	configInput(WOW_INPUT, "Wow CV");
 	configInput(INERTIA_INPUT, "Inertia CV");
 	setSuperfast(false);
@@ -77,6 +81,8 @@ void Tape::processBypass(const ProcessArgs& args) {
 	Module::processBypass(args);
 	TapeLink::speed.store(1.f, std::memory_order_relaxed);
 	gain.store(1.f, std::memory_order_relaxed);
+	drive.store(0.f, std::memory_order_relaxed);
+	wear.store(0.f, std::memory_order_relaxed);
 }
 
 void Tape::control(const ProcessArgs& args, bool settling) {
@@ -142,6 +148,11 @@ void Tape::control(const ProcessArgs& args, bool settling) {
 	TapeLink::speed.store(speed, std::memory_order_relaxed);
 	gain.store(loooop::tapeGain(speed), std::memory_order_relaxed);
 
+	// 5 V adds a full turn of either, as on WOW
+	drive.store(clamp(params[DRIVE_PARAM].getValue() + inputs[DRIVE_INPUT].getVoltage() * 0.2f, 0.f, 1.f), std::memory_order_relaxed);
+	wear.store(clamp(params[WEAR_PARAM].getValue() + inputs[WEAR_INPUT].getVoltage() * 0.2f, 0.f, 1.f), std::memory_order_relaxed);
+	hiss.store(tapeHiss.load(std::memory_order_relaxed), std::memory_order_relaxed);
+
 	// Dark without a looper: there's nothing to play
 	lights[PLAY_LIGHT].setBrightness(attached && transport.playing() ? 1.f : 0.f);
 }
@@ -152,6 +163,7 @@ void Tape::onReset(const ResetEvent& e) {
 	playGate = false;
 	speedRange = loooop::kSpeedSemitones;
 	wowRate = 1;
+	tapeHiss = true;
 	transport.play(true);
 	transport.choose(loooop::kTapeNormal);
 	transport.settle();
@@ -166,6 +178,7 @@ json_t* Tape::dataToJson() {
 	json_object_set_new(rootJ, "playGate", json_boolean(playGate));
 	json_object_set_new(rootJ, "speedRange", json_integer(speedRange));
 	json_object_set_new(rootJ, "wowRate", json_integer(wowRate));
+	json_object_set_new(rootJ, "tapeHiss", json_boolean(tapeHiss));
 	return rootJ;
 }
 
@@ -185,6 +198,8 @@ void Tape::dataFromJson(json_t* rootJ) {
 		speedRange = clamp((int) json_integer_value(j), 0, loooop::kSpeedRanges - 1);
 	if (json_t* j = json_object_get(rootJ, "wowRate"))
 		wowRate = clamp((int) json_integer_value(j), 0, 2);
+	if (json_t* j = json_object_get(rootJ, "tapeHiss"))
+		tapeHiss = json_is_true(j);
 }
 
 struct TapeWidget : ModuleWidget {
@@ -199,20 +214,24 @@ struct TapeWidget : ModuleWidget {
 
 		// Positions match panel-specs/tape.yaml
 		using T = Tape;
-		addParam(createParamCentered<RoundHugeBlackKnob>(mm2px(Vec(20.32f, 27.4f)), module, T::SCRUB_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(11.4f, 50.2f)), module, T::WOW_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(29.24f, 50.2f)), module, T::INERTIA_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.4f, 60.f)), module, T::WOW_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(29.24f, 60.f)), module, T::INERTIA_INPUT));
+		addParam(createParamCentered<RoundHugeBlackKnob>(mm2px(Vec(25.4f, 27.4f)), module, T::SCRUB_PARAM));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(9.5f, 47.8f)), module, T::SPEED_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(41.3f, 47.8f)), module, T::INERTIA_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.5f, 57.6f)), module, T::SPEED_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(41.3f, 57.6f)), module, T::INERTIA_INPUT));
 
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(11.4f, 77.8f)), module, T::SPEED_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.4f, 87.6f)), module, T::SPEED_INPUT));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(29.24f, 77.8f)), module, T::CLICK_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(9.5f, 77.2f)), module, T::WOW_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(25.4f, 77.2f)), module, T::DRIVE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(41.3f, 77.2f)), module, T::WEAR_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.5f, 87.f)), module, T::WOW_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.4f, 87.f)), module, T::DRIVE_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(41.3f, 87.f)), module, T::WEAR_INPUT));
 
-		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(11.4f, 106.9f)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(29.24f, 106.9f)), module, T::REVERSE_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(11.4f, 116.7f)), module, T::PLAY_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(29.24f, 116.7f)), module, T::REVERSE_INPUT));
+		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(9.5f, 106.9f)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(25.4f, 106.9f)), module, T::REVERSE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(41.3f, 106.9f)), module, T::CLICK_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.5f, 116.7f)), module, T::PLAY_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.4f, 116.7f)), module, T::REVERSE_INPUT));
 	}
 
 #ifndef METAMODULE
@@ -250,6 +269,11 @@ struct TapeWidget : ModuleWidget {
 			[=]() { return module->wowRate.load(); },
 			[=](int i) {
 				withMenuUndo(module, "change wow rate", [=]() { module->wowRate = i; });
+			}));
+		menu->addChild(createBoolMenuItem("Tape hiss", "",
+			[=]() { return module->tapeHiss.load(); },
+			[=](bool on) {
+				withMenuUndo(module, "change tape hiss", [=]() { module->tapeHiss = on; });
 			}));
 		menu->addChild(createBoolMenuItem("Superfast", "",
 			[=]() { return module->superfast.load(); },

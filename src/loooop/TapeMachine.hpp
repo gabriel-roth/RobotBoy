@@ -195,6 +195,8 @@ struct TapeLink : LooperExpander {
 	std::atomic<float> speed{1.f}, gain{1.f};
 	std::atomic<uint32_t> clicks{0};         // one more for each button sound
 	std::atomic<float> clickLevel{0.f};      // 0..1: how loud the looper plays them
+	std::atomic<float> drive{0.f}, wear{0.f};   // 0..1: how the tape sounds (TapeSound.hpp)
+	std::atomic<bool> hiss{true};
 	// The looper sets it every control block; Tape clears it to see
 	std::atomic<bool> served{false};
 };

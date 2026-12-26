@@ -6,7 +6,8 @@
 // It multiplies the speed of every playhead by the tape's: play and pause with
 // inertia, three speeds each way (four when superfast), wow, and SCRUB to pull it by
 // hand. The transport is loooop::TapeTransport; the looper follows it, and plays the clunk of its
-// buttons, through TapeLink (LooperModule::updateTape).
+// buttons, through TapeLink (LooperModule::updateTape). DRIVE and WEAR color the looper's mix like
+// tape: the looper runs that too (loooop::TapeSound), so no audio passes between the modules.
 struct Tape : Module, loooop::TapeLink {
 	// The order MetaModule maps knobs in (unreleased: no saved patches to keep)
 	enum ParamId {
@@ -14,6 +15,8 @@ struct Tape : Module, loooop::TapeLink {
 		PLAY_PARAM,
 		REVERSE_PARAM,
 		SCRUB_PARAM,
+		DRIVE_PARAM,
+		WEAR_PARAM,
 		WOW_PARAM,
 		INERTIA_PARAM,
 		CLICK_PARAM,
@@ -23,6 +26,8 @@ struct Tape : Module, loooop::TapeLink {
 		SPEED_INPUT,
 		PLAY_INPUT,
 		REVERSE_INPUT,
+		DRIVE_INPUT,
+		WEAR_INPUT,
 		WOW_INPUT,
 		INERTIA_INPUT,
 		INPUTS_LEN
@@ -52,6 +57,7 @@ struct Tape : Module, loooop::TapeLink {
 	std::atomic<bool> playGate{false};    // PLAY's jack takes a gate, not triggers
 	std::atomic<int> speedRange{loooop::kSpeedSemitones};
 	std::atomic<int> wowRate{1};          // index into kWowRates
+	std::atomic<bool> tapeHiss{true};     // WEAR brings hiss with it
 	static constexpr float kWowRates[3] = {0.5f, 1.f, 2.f};   // Hz
 
 	bool attached = false;   // to a looper that answers
