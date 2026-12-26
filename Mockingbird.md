@@ -49,7 +49,7 @@ The display shows the sequence as a row of columns, one per step. Here’s how i
 8. **Which Chick:** with more than one Chick connected, a run of steps selected by the same Chick gets a bracket with that Chick's number...
 9. ... and any other step selected by a Chick gets the number next to its column. Here, steps 1-8 are selected by the first Chick, and steps 9 and 10 are selected by Chick 2.
 10. **The playhead** shows which step is playing. 
-11. **Trigger dots** appear once you've used SET TRIG: filled where the step sends a trigger, empty where it doesn't.
+11. **Trigger dots** appear once you've used SET TRIG, or loaded a sequence with a trigger off: filled where the step sends a trigger, empty where it doesn't.
 12. **The sequence's name,** when it matches a saved file.
 
 The display shows up to 64 steps at a time. In longer sequences, it shows the page that holds the selected step, and the bottom right corner says which steps those are.

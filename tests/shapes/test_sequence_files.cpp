@@ -89,6 +89,12 @@ static void roundTrip() {
 	assert(sameSteps(s, t));
 	assert(t.setCount == s.setCount && t.tempoBpm == 97.5 && t.refBpm == 101.25);
 	assert(t.swing == 0.6f && !t.grid && t.trigRow);
+
+	// A sequence file has no trigRow: the dots show if a trigger is off
+	f.trigRow = false;
+	assert(sequenceFrom(f).trigRow);
+	f.trigOff.clear();
+	assert(!sequenceFrom(f).trigRow);
 }
 
 // Bad or missing data is brought into range rather than refused

@@ -6,6 +6,7 @@ What's new in Robot Boy, newest first. For how anything works, see the module ma
 
 - New for Mockingbird: a CLOCK output, which copies the CLOCK input or, with nothing patched, sends the internal clock.
 - Mockingbird's TRIGGER input is now labeled CLOCK, its TRIGGER output TRIG, and its STEP TRIG button SET TRIG.
+- Fixed an issue where loading a Mockingbird sequence with some step triggers off didn't show the trigger dots.
 
 ## [2.7.3] — 2026-12-26
 

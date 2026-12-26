@@ -71,7 +71,8 @@ inline StepSequence sequenceFrom(const SequenceFields& f) {
 	for (long long i : f.trigOff)
 		if (i >= 0 && i < n)
 			s.trigOff[i] = true;
-	s.trigRow = f.trigRow;
+	// A step with its trigger off always shows the dots (sequence files leave trigRow out)
+	s.trigRow = f.trigRow || anyTrigOff(s);
 	return s;
 }
 
