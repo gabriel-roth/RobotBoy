@@ -842,6 +842,10 @@ void LoopEngine::playLive(Arrive arrive) { requestSwitch(nullptr, arrive); }
 
 void LoopEngine::requestSwitch(LoopSlot* slot, Arrive arrive) {
 	cancelSwitch();
+	if (slot == slot_) {   // there already
+		if (slot) slot->release();
+		return;
+	}
 	nextSlot_ = slot;
 	arrive_ = arrive;
 	switchPending_ = true;
