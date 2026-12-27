@@ -1,4 +1,4 @@
-#include "Reel.hpp"
+#include "Reels.hpp"
 #include "FolderAccess.hpp"
 #include "ShapeGenerator.hpp"
 #include "shapes/TakeFile.hpp"
@@ -10,15 +10,15 @@
 #include "system/time.hh"
 #endif
 
-using loooop::ReelFiles;
-using loooop::kReelSlots;
+using loooop::ReelsFiles;
+using loooop::kReelsSlots;
 
 static std::string saveFolder() {
 #ifdef METAMODULE
-	const std::string dir = driveFolder("RobotBoy/Reel");
+	const std::string dir = driveFolder("RobotBoy/Reels");
 	return dir.empty() ? "" : dialogFolder(dir);   // the drive's root if folders can't be made
 #else
-	const std::string dir = asset::user("RobotBoy/Reel");
+	const std::string dir = asset::user("RobotBoy/Reels");
 	return ensureDirectory(dir) ? dir : "";
 #endif
 }
@@ -35,15 +35,15 @@ static std::vector<std::string> elsewhere(const std::string& path) {
 	for (const char* root : {"sdc:/", "usb:/"}) {
 		if (shapes::isVolumePath(path))
 			places.push_back(root + path.substr(5));
-		places.push_back(std::string(root) + "RobotBoy/Reel/" + name);
+		places.push_back(std::string(root) + "RobotBoy/Reels/" + name);
 	}
 #else
-	places.push_back(asset::user("RobotBoy/Reel/" + name));
+	places.push_back(asset::user("RobotBoy/Reels/" + name));
 #endif
 	return places;
 }
 
-Reel::Reel() : files(board, kMemory, {saveFolder, fileNames, elsewhere, [this](const std::string& s) { say(s); },
+Reels::Reels() : files(board, kMemory, {saveFolder, fileNames, elsewhere, [this](const std::string& s) { say(s); },
 		[](const std::string& path) { system::remove(path); }}) {
 	config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 	configButton(LIVE_PARAM, "Live");
@@ -74,7 +74,7 @@ Reel::Reel() : files(board, kMemory, {saveFolder, fileNames, elsewhere, [this](c
 #endif
 }
 
-Reel::~Reel() {
+Reels::~Reels() {
 #ifdef METAMODULE
 	worker.stop();
 #else
@@ -83,7 +83,7 @@ Reel::~Reel() {
 #endif
 }
 
-void Reel::press(int button) {
+void Reels::press(int button) {
 	switch (button) {
 		case LIVE_PARAM: deck.live(); break;
 		case PREV_PARAM: deck.step(-1); break;
@@ -95,7 +95,7 @@ void Reel::press(int button) {
 	}
 }
 
-void Reel::process(const ProcessArgs& args) {
+void Reels::process(const ProcessArgs& args) {
 	const bool settling = settleTime > 0.f;
 	if (settling)
 		settleTime -= args.sampleTime;
@@ -131,7 +131,7 @@ void Reel::process(const ProcessArgs& args) {
 }
 
 // Bypassed, it leaves the looper to its own recording
-void Reel::processBypass(const ProcessArgs& args) {
+void Reels::processBypass(const ProcessArgs& args) {
 	Module::processBypass(args);
 	host.store(nullptr, std::memory_order_relaxed);
 	attached.store(false, std::memory_order_relaxed);
@@ -139,14 +139,14 @@ void Reel::processBypass(const ProcessArgs& args) {
 }
 
 // Empties the slots. The files stay, and so does the looper's recording.
-void Reel::onReset(const ResetEvent& e) {
+void Reels::onReset(const ResetEvent& e) {
 	Module::onReset(e);
 	arrive = int(LoopEngine::Arrive::Restart);
 	for (int i = 0; i < kSlots; i++)
 		files.set(i, "");
 }
 
-json_t* Reel::dataToJson() {
+json_t* Reels::dataToJson() {
 	json_t* rootJ = json_object();
 	json_t* slotsJ = json_array();
 	for (int i = 0; i < kSlots; i++)
@@ -157,7 +157,7 @@ json_t* Reel::dataToJson() {
 	return rootJ;
 }
 
-void Reel::dataFromJson(json_t* rootJ) {
+void Reels::dataFromJson(json_t* rootJ) {
 	if (json_t* slotsJ = json_object_get(rootJ, "slots")) {
 		for (int i = 0; i < kSlots; i++) {
 			const char* s = json_string_value(json_array_get(slotsJ, i));
@@ -173,7 +173,7 @@ void Reel::dataFromJson(json_t* rootJ) {
 }
 
 // A setting's undo step doesn't bring back other files
-void Reel::filterMenuUndoJson(json_t* moduleJ) {
+void Reels::filterMenuUndoJson(json_t* moduleJ) {
 	json_t* dataJ = json_object_get(moduleJ, "data");
 	json_object_del(dataJ, "slots");
 	json_object_del(dataJ, "current");
@@ -184,7 +184,7 @@ struct SlotChange : history::ModuleAction {
 	int slot = 0;
 	std::string before, after;
 	void put(const std::string& path) {
-		if (Reel* m = dynamic_cast<Reel*>(APP->engine->getModule(moduleId)))
+		if (Reels* m = dynamic_cast<Reels*>(APP->engine->getModule(moduleId)))
 			m->files.set(slot, path);
 	}
 	void undo() override { put(before); }
@@ -192,7 +192,7 @@ struct SlotChange : history::ModuleAction {
 };
 #endif
 
-void Reel::setSlot(int i, const std::string& path) {
+void Reels::setSlot(int i, const std::string& path) {
 #ifndef METAMODULE
 	SlotChange* h = new SlotChange;
 	h->name = path.empty() ? "clear slot" : "load WAV";
@@ -205,7 +205,7 @@ void Reel::setSlot(int i, const std::string& path) {
 	files.set(i, path);
 }
 
-std::string Reel::browseFolder() const {
+std::string Reels::browseFolder() const {
 	const int current = board.current;
 	for (int k = -1; k < kSlots; k++) {
 		const int i = k < 0 ? current : k;
@@ -222,18 +222,18 @@ std::string Reel::browseFolder() const {
 
 // A file dialog for a slot, or for a folder to fill the empty ones from. On
 // MetaModule it's opened from the file thread, as it looks at the drives.
-static void openDialog(Reel* m, int request) {
-	if (request == Reel::NO_DIALOG)
+static void openDialog(Reels* m, int request) {
+	if (request == Reels::NO_DIALOG)
 		return;
-	const int slot = request == Reel::FIRST_EMPTY ? m->files.firstEmpty() : request;
-	if (request != Reel::FOLDER_DIALOG && slot < 0) {
+	const int slot = request == Reels::FIRST_EMPTY ? m->files.firstEmpty() : request;
+	if (request != Reels::FOLDER_DIALOG && slot < 0) {
 		m->say("SLOTS FULL");
 		return;
 	}
 	const std::string dir = m->browseFolder();
 	osdialog_filters* filters = osdialog_filters_parse("WAV:wav,WAV");
 #ifdef METAMODULE
-	if (request == Reel::FOLDER_DIALOG)
+	if (request == Reels::FOLDER_DIALOG)
 		async_open_dir(dir, "Load folder", [m](char* path) {
 			if (!path)
 				return;
@@ -248,11 +248,11 @@ static void openDialog(Reel* m, int request) {
 			std::free(path);
 		});
 #else
-	char* path = request == Reel::FOLDER_DIALOG
+	char* path = request == Reels::FOLDER_DIALOG
 		? osdialog_file(OSDIALOG_OPEN_DIR, dir.c_str(), nullptr, nullptr)
 		: osdialog_file(OSDIALOG_OPEN, dir.c_str(), nullptr, filters);
 	if (path) {
-		if (request == Reel::FOLDER_DIALOG)
+		if (request == Reels::FOLDER_DIALOG)
 			m->files.loadFolder(path);
 		else
 			m->setSlot(slot, path);
@@ -265,7 +265,7 @@ static void openDialog(Reel* m, int request) {
 #ifdef METAMODULE
 // Every 0.5 ms or so. The screen and knobs wait while a pass runs, so after
 // one it rests as long as it took.
-void Reel::filePass() {
+void Reels::filePass() {
 	const uint32_t start = MetaModule::System::get_ticks();
 	if (int32_t(start - restUntil) < 0)
 		return;
@@ -278,9 +278,9 @@ void Reel::filePass() {
 
 // The slots, with LIVE, the looper's own recording, above them. The one
 // that's playing is filled in; one it's about to switch to is outlined.
-struct ReelDisplay : shapeui::Screen {
-	Reel* module = nullptr;
-	static constexpr int kRows = kReelSlots + 1;
+struct ReelsDisplay : shapeui::Screen {
+	Reels* module = nullptr;
+	static constexpr int kRows = kReelsSlots + 1;
 
 	float rowHeight() const { return box.size.y * 0.96f / kRows; }
 	// The slot there, -1 for LIVE
@@ -328,15 +328,15 @@ struct ReelDisplay : shapeui::Screen {
 			static const Row example[] = {{"DRONE IN D", "1:04"}, {"PIANO LOOP", "8.0 S"}, {"RAIN", "2:31"}, {"LOOP 001", "0:12"}};
 			return i < 4 ? example[i] : Row{};
 		}
-		const ReelFiles::Entry e = module->files.entry(i);
+		const ReelsFiles::Entry e = module->files.entry(i);
 		const std::string name = title(e.path);
 		switch (e.state) {
-			case ReelFiles::EMPTY: return {};
-			case ReelFiles::LOADING: return {name, "LOADING", true};
-			case ReelFiles::READY: return {name, duration(e.seconds)};
-			case ReelFiles::MISSING: return {name, "NOT FOUND", true, true};
-			case ReelFiles::BAD_FILE: return {name, "CAN'T READ", true, true};
-			case ReelFiles::NO_ROOM: return {name, "NO ROOM", true, true};
+			case ReelsFiles::EMPTY: return {};
+			case ReelsFiles::LOADING: return {name, "LOADING", true};
+			case ReelsFiles::READY: return {name, duration(e.seconds)};
+			case ReelsFiles::MISSING: return {name, "NOT FOUND", true, true};
+			case ReelsFiles::BAD_FILE: return {name, "CAN'T READ", true, true};
+			case ReelsFiles::NO_ROOM: return {name, "NO ROOM", true, true};
 		}
 		return {};
 	}
@@ -353,7 +353,7 @@ struct ReelDisplay : shapeui::Screen {
 		const bool switching = module && module->board.switching;
 		const NVGcolor alarm = nvgRGB(0xf0, 0x6a, 0x5e);
 
-		for (int i = -1; i < kReelSlots; i++) {
+		for (int i = -1; i < kReelsSlots; i++) {
 			const Row row = i < 0 ? live() : slot(i);
 			const float y = top + rowH * (i + 1), middle = y + rowH * 0.5f;
 			if (i == current) {
@@ -402,7 +402,7 @@ struct ReelDisplay : shapeui::Screen {
 	void onButton(const ButtonEvent& e) override {
 		if (module && e.action == GLFW_PRESS && e.button == GLFW_MOUSE_BUTTON_LEFT) {
 			const int i = slotAt(e.pos);
-			if (i < 0 || module->files.entry(i).state != ReelFiles::EMPTY)
+			if (i < 0 || module->files.entry(i).state != ReelsFiles::EMPTY)
 				module->clicked = i;
 			else
 				module->dialogRequest = i;
@@ -429,25 +429,25 @@ struct ReelDisplay : shapeui::Screen {
 #endif
 };
 
-struct ReelWidget : ModuleWidget {
-	ReelWidget(Reel* module) {
+struct ReelsWidget : ModuleWidget {
+	ReelsWidget(Reels* module) {
 		setModule(module);
-		setPanel(createPanel(asset::plugin(pluginInstance, "res/Reel.svg")));
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Reels.svg")));
 
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Positions match panel-specs/reel.yaml. The display is 4:3, to fill
+		// Positions match panel-specs/reels.yaml. The display is 4:3, to fill
 		// MetaModule's screen
-		ReelDisplay* display = createWidget<ReelDisplay>(mm2px(Vec(1.5f, 10.4f)));
+		ReelsDisplay* display = createWidget<ReelsDisplay>(mm2px(Vec(1.5f, 10.4f)));
 		display->box.size = mm2px(Vec(57.96f, 43.47f));
 		display->radiusMm = 2.f;   // as the plates
 		display->module = module;
 		addChild(display);
 
-		using R = Reel;
+		using R = Reels;
 		static constexpr float x[4] = {8.72f, 23.23f, 37.73f, 52.24f};
 		static constexpr float control[2] = {70.02f, 104.51f}, jack[2] = {81.52f, 116.01f};
 		for (int i = 0; i < R::kButtons; i++) {   // LOAD and CLEAR, the last two, have no jacks
@@ -461,14 +461,14 @@ struct ReelWidget : ModuleWidget {
 
 #ifndef METAMODULE
 	void step() override {
-		if (Reel* m = getModule<Reel>())
-			openDialog(m, m->dialogRequest.exchange(Reel::NO_DIALOG));
+		if (Reels* m = getModule<Reels>())
+			openDialog(m, m->dialogRequest.exchange(Reels::NO_DIALOG));
 		ModuleWidget::step();
 	}
 #endif
 
 	void appendContextMenu(Menu* menu) override {
-		Reel* module = getModule<Reel>();
+		Reels* module = getModule<Reels>();
 		if (!module)
 			return;
 		menu->addChild(new MenuSeparator);
@@ -477,24 +477,24 @@ struct ReelWidget : ModuleWidget {
 			[=](size_t i) { withMenuUndo(module, "change switching", [=]() { module->arrive = int(i); }); }));
 		menu->addChild(new MenuSeparator);
 		bool any = false;
-		for (int i = 0; i < kReelSlots; i++) {
-			const ReelFiles::Entry e = module->files.entry(i);
-			const bool empty = e.state == ReelFiles::EMPTY;
+		for (int i = 0; i < kReelsSlots; i++) {
+			const ReelsFiles::Entry e = module->files.entry(i);
+			const bool empty = e.state == ReelsFiles::EMPTY;
 			any |= !empty;
-			menu->addChild(createSubmenuItem(string::f("Slot %d", i + 1), empty ? "" : ReelDisplay::title(e.path), [=](Menu* sub) {
+			menu->addChild(createSubmenuItem(string::f("Slot %d", i + 1), empty ? "" : ReelsDisplay::title(e.path), [=](Menu* sub) {
 				sub->addChild(createMenuItem("Play", "", [=]() { module->clicked = i; }, empty));
 				sub->addChild(createMenuItem("Load...", "", [=]() { module->dialogRequest = i; }));
 				sub->addChild(createMenuItem("Reload", "", [=]() { module->files.set(i, module->files.entry(i).path); }, empty));
 				sub->addChild(createMenuItem("Clear", "", [=]() { module->setSlot(i, ""); }, empty));
 			}));
 		}
-		menu->addChild(createMenuItem("Load folder...", "", [=]() { module->dialogRequest = int(Reel::FOLDER_DIALOG); }));
+		menu->addChild(createMenuItem("Load folder...", "", [=]() { module->dialogRequest = int(Reels::FOLDER_DIALOG); }));
 		menu->addChild(createMenuItem("Clear all slots", "", [=]() {
-			for (int i = 0; i < kReelSlots; i++)
-				if (module->files.entry(i).state != ReelFiles::EMPTY)
+			for (int i = 0; i < kReelsSlots; i++)
+				if (module->files.entry(i).state != ReelsFiles::EMPTY)
 					module->setSlot(i, "");
 		}, !any));
 	}
 };
 
-Model* modelReel = createModel<Reel, ReelWidget>("Reel");
+Model* modelReels = createModel<Reels, ReelsWidget>("Reels");

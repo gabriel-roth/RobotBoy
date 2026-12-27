@@ -1,6 +1,6 @@
 #pragma once
 #include "plugin.hpp"
-#include "loooop/ReelFiles.hpp"
+#include "loooop/ReelsFiles.hpp"
 #include "shapes/ScreenMessage.hpp"
 #ifdef METAMODULE
 #include "shared/ModuleThread.hpp"
@@ -8,11 +8,11 @@
 #include <thread>
 #endif
 
-// Reel: a bank of WAV files for Loooop and Löp, on either side of one. The
+// Reels: a bank of WAV files for Loooop and Löp, on either side of one. The
 // looper plays a slot's audio straight from memory (LoopSlot.hpp). The parts:
-// ReelFiles loads and saves on a background thread, ReelDeck chooses the slot
-// on the audio thread, and ReelServer, in the looper, does as ReelDeck asks.
-struct Reel : Module, loooop::ReelLink, MenuUndoFilter {
+// ReelsFiles loads and saves on a background thread, ReelsDeck chooses the slot
+// on the audio thread, and ReelsServer, in the looper, does as ReelsDeck asks.
+struct Reels : Module, loooop::ReelsLink, MenuUndoFilter {
 	// In panel order (unreleased: no saved patches to keep)
 	enum ParamId {
 		LIVE_PARAM,
@@ -47,7 +47,7 @@ struct Reel : Module, loooop::ReelLink, MenuUndoFilter {
 #endif
 	static constexpr size_t kMemory = kMinutes * 60 * 48000 * 4;
 
-	static constexpr int kSlots = loooop::kReelSlots;
+	static constexpr int kSlots = loooop::kReelsSlots;
 	static constexpr int kButtons = CLEAR_PARAM + 1;    // the first params, all buttons
 	static constexpr int kTriggers = SAVE_INPUT + 1;    // the first inputs, for the first buttons
 	static constexpr int kControlInterval = 32;         // samples between button and knob reads
@@ -58,8 +58,8 @@ struct Reel : Module, loooop::ReelLink, MenuUndoFilter {
 	shapes::ScreenMessage<40> message;
 
 	loooop::SlotBoard board;
-	loooop::ReelDeck deck{board};
-	loooop::ReelFiles files;
+	loooop::ReelsDeck deck{board};
+	loooop::ReelsFiles files;
 
 	// The UI to the audio thread: a slot clicked, -1 for LIVE
 	static constexpr int kNothing = -2;
@@ -68,8 +68,8 @@ struct Reel : Module, loooop::ReelLink, MenuUndoFilter {
 	enum { NO_DIALOG = -1, FOLDER_DIALOG = -2, FIRST_EMPTY = -3 };
 	std::atomic<int> dialogRequest{NO_DIALOG};
 
-	Reel();
-	~Reel() override;
+	Reels();
+	~Reels() override;
 	void process(const ProcessArgs& args) override;
 	void processBypass(const ProcessArgs& args) override;
 	void onReset(const ResetEvent& e) override;

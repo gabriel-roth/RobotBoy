@@ -45,7 +45,7 @@ These modules split the Mutable Instruments Beads [source code](https://github.c
 
 <img src="screenshots/Loooop.png" alt="Loooop module" height="300"> <img src="screenshots/Lop.png" alt="Löp module" height="300">
 
-Capture a loop and play it back with four independent playheads, each with its own speed, position, length, and jitter. Löp is the single-playhead version. They have three expanders: **Frame** saves and recalls keyframes of the playhead knobs, **Tape** adds a tape machine's transport and sound, and **Reel** loads WAV files to switch between and saves recordings. [**[Manual]**](Loooop.md)
+Capture a loop and play it back with four independent playheads, each with its own speed, position, length, and jitter. Löp is the single-playhead version. They have three expanders: **Frame** saves and recalls keyframes of the playhead knobs, **Tape** adds a tape machine's transport and sound, and **Reels** loads WAV files to switch between and saves recordings. [**[Manual]**](Loooop.md)
 
 <a id="modulators"></a>
 ## Complex modulators

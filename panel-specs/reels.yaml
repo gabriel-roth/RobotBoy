@@ -1,9 +1,9 @@
-# Reel panel spec (vcv-panel-gen) - generates res/Reel.svg. Regenerate with
+# Reels panel spec (vcv-panel-gen) - generates res/Reels.svg. Regenerate with
 # (see panel-specs/README.md for setup):
-#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/reel.yaml --out res/Reel.svg
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/reels.yaml --out res/Reels.svg
 #
 # Expander for Loooop and Löp. 12 HP. Keep every position in sync with
-# src/Reel.cpp.
+# src/Reels.cpp.
 #  - Display 4:3, to fill MetaModule's screen, across the panel. All jacks
 #    are below it, so cables don't cross it.
 #  - As on Frame: choosing on the blue plate, files on the plum, SELECT on the
@@ -13,8 +13,8 @@
 #    that, and the jack 11.5 below the control.
 #  - Four columns 14.507 apart, so the plate under one of them is 13.0 wide
 #    with the gaps between plates halfway between columns.
-slug: Reel
-name: REEL
+slug: Reels
+name: REELS
 hp: 12
 
 theme:
@@ -24,8 +24,8 @@ title:
   size: 9
   valign: center
   dy: 0.2
-  tracking: 3
-  x: 31.98   # centers the letters on the panel: half the tracking to the right
+  tracking: 2   # clear of the screws
+  x: 31.48   # centers the letters on the panel: half the tracking to the right
 
 zones:
   - {x: 1.5, y: 10.4, w: 57.96, h: 43.47, rx: 2, fill: '#0c0e10', opacity: 1.0}

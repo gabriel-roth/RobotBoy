@@ -2,11 +2,11 @@
 #include "ExpanderLink.hpp"
 #include "dsp/LoopEngine.hpp"
 
-// How Reel and a looper talk, and Reel's half of choosing slots. Apart from
+// How Reels and a looper talk, and Reels' half of choosing slots. Apart from
 // Rack so the tests can reach it.
 namespace loooop {
 
-constexpr int kReelSlots = 8;
+constexpr int kReelsSlots = 8;
 
 // Hands one item at a time from one thread to another
 template <class T>
@@ -33,7 +33,7 @@ private:
 	T item_{};
 };
 
-struct ReelOrder {
+struct ReelsOrder {
 	enum Kind { PLAY, ADOPT, COPY };
 	Kind kind = PLAY;
 	LoopSlot* slot = nullptr;   // PLAY: nullptr is the looper's own recording
@@ -49,10 +49,10 @@ struct ReelOrder {
 };
 
 // The link (see LooperExpander)
-struct ReelLink : LooperExpander {
-	// Reel to the looper. Each order carries its own reference to its block.
-	Mailbox<ReelOrder> orders;
-	// The looper to Reel, every control block
+struct ReelsLink : LooperExpander {
+	// Reels to the looper. Each order carries its own reference to its block.
+	Mailbox<ReelsOrder> orders;
+	// The looper to Reels, every control block
 	std::atomic<uint32_t> done{0};       // the last order carried out; written last
 	std::atomic<uint32_t> playing{0};    // slot ids, as LoopEngine gives them
 	std::atomic<uint32_t> waiting{LoopEngine::kNoSlot};
@@ -60,22 +60,22 @@ struct ReelLink : LooperExpander {
 	std::atomic<bool> recording{false};
 	std::atomic<uint32_t> refusals{0};   // of Record, on a slot too long for it
 	std::atomic<uint32_t> session{0};    // one more each time a looper takes it on
-	std::atomic<bool> served{false};     // Reel clears it to see
+	std::atomic<bool> served{false};     // Reels clears it to see
 
-	~ReelLink() override {
-		ReelOrder o;
+	~ReelsLink() override {
+		ReelsOrder o;
 		if (orders.take(o))
 			o.drop();
 	}
 };
 
 // The looper's half
-class ReelServer {
+class ReelsServer {
 public:
-	// Every control block. found: the Reel attached, if any.
-	void serve(LoopEngine& engine, ReelLink* found) {
+	// Every control block. found: the Reels attached, if any.
+	void serve(LoopEngine& engine, ReelsLink* found) {
 		if (found != link_) {
-			// Without the Reel they came from, the slots go
+			// Without the Reels they came from, the slots go
 			engine.playLive(LoopEngine::Arrive::Restart);
 			if (found) {
 				found->refusals.store(engine.recordRefusals(), std::memory_order_relaxed);
@@ -89,19 +89,19 @@ public:
 			return;
 		}
 		easing_ = kEasing;
-		ReelOrder o;
+		ReelsOrder o;
 		uint32_t number = found->done.load(std::memory_order_relaxed);
 		if (found->orders.take(o)) {
 			number = o.number;
 			switch (o.kind) {
-				case ReelOrder::PLAY:
+				case ReelsOrder::PLAY:
 					if (o.slot)
 						engine.playSlot(o.slot, o.arrive);
 					else
 						engine.playLive(o.arrive);
 					break;
-				case ReelOrder::ADOPT: engine.adoptSlot(o.slot); break;
-				case ReelOrder::COPY: engine.copyTake(o.take); break;
+				case ReelsOrder::ADOPT: engine.adoptSlot(o.slot); break;
+				case ReelsOrder::COPY: engine.copyTake(o.take); break;
 			}
 		}
 		found->playing.store(engine.playingSlot(), std::memory_order_release);
@@ -118,18 +118,18 @@ public:
 
 private:
 	static constexpr int kEasing = 100;   // control blocks
-	const ReelLink* link_ = nullptr;
+	const ReelsLink* link_ = nullptr;
 	int easing_ = 0;
 };
 
-// Reel's slots as its other threads and its audio thread share them. Files are
-// ReelFiles' business (ReelFiles.hpp).
+// Reels' slots as its other threads and its audio thread share them. Files are
+// ReelsFiles' business (ReelsFiles.hpp).
 struct SlotBoard {
 	// Another thread's: one more each time a slot's file changes, and
 	// whether it's on its way (cleared only once it's delivered, or has failed)
-	std::array<std::atomic<uint32_t>, kReelSlots> generation{};
+	std::array<std::atomic<uint32_t>, kReelsSlots> generation{};
 	std::atomic<uint32_t> loading{0};   // a bit each
-	std::array<std::atomic<LoopSlot*>, kReelSlots> delivery{};
+	std::array<std::atomic<LoopSlot*>, kReelsSlots> delivery{};
 	std::atomic<LoopTake*> emptyTake{nullptr};   // for a recording to be saved
 	std::atomic<uint32_t> savedVersion{0};       // saved, but with no slot for it
 	enum SaveResult { SAVE_NONE, SAVE_OVER, SAVE_AGAIN };
@@ -158,12 +158,12 @@ struct SlotBoard {
 };
 
 // Which slot the looper plays, for the audio thread, at control rate
-class ReelDeck {
+class ReelsDeck {
 public:
 	using Arrive = LoopEngine::Arrive;
 
-	explicit ReelDeck(SlotBoard& board) : board_(board) {}
-	~ReelDeck() {
+	explicit ReelsDeck(SlotBoard& board) : board_(board) {}
+	~ReelsDeck() {
 		for (LoopSlot* s : loaded_)
 			if (s)
 				s->release();
@@ -178,9 +178,9 @@ public:
 	// The next loaded slot either way, around the end. LIVE is before the first
 	// and after the last.
 	void step(int by) {
-		int i = target_ >= 0 ? target_ : by > 0 ? -1 : kReelSlots;
-		for (int n = 0; n < kReelSlots; n++) {
-			i = (i + by + kReelSlots) % kReelSlots;
+		int i = target_ >= 0 ? target_ : by > 0 ? -1 : kReelsSlots;
+		for (int n = 0; n < kReelsSlots; n++) {
+			i = (i + by + kReelsSlots) % kReelsSlots;
 			if (loaded_[i]) {
 				target_ = i;
 				return;
@@ -190,8 +190,8 @@ public:
 	}
 	// Any loaded slot but the current one, from a random 32-bit number
 	void shuffle(uint32_t r) {
-		int others[kReelSlots], n = 0;
-		for (int i = 0; i < kReelSlots; i++)
+		int others[kReelsSlots], n = 0;
+		for (int i = 0; i < kReelsSlots; i++)
 			if (loaded_[i] && i != target_)
 				others[n++] = i;
 		if (n > 0)
@@ -205,12 +205,12 @@ public:
 		if (gone < 0)
 			return;
 		target_ = -1;
-		for (int k = 1; k < kReelSlots && target_ < 0; k++)
-			if (loaded_[(gone + k) % kReelSlots])
-				target_ = (gone + k) % kReelSlots;
+		for (int k = 1; k < kReelsSlots && target_ < 0; k++)
+			if (loaded_[(gone + k) % kReelsSlots])
+				target_ = (gone + k) % kReelsSlots;
 		board_.toEmpty.fetch_or(1u << gone, std::memory_order_relaxed);
 	}
-	void save(const ReelLink& link) {
+	void save(const ReelsLink& link) {
 		if (saving_ != IDLE)
 			return;
 		const uint32_t version = link.takeVersion.load(std::memory_order_relaxed);
@@ -225,14 +225,14 @@ public:
 	}
 
 	// Every control block, after the controls. attached: a looper answers.
-	void update(ReelLink& link, bool attached, Arrive arrive) {
+	void update(ReelsLink& link, bool attached, Arrive arrive) {
 		const int restore = board_.restore.exchange(SlotBoard::kNoRestore, std::memory_order_acquire);
 		if (restore != SlotBoard::kNoRestore)
 			target_ = restore;
 		// Before the deliveries, as a slot no longer loading has been delivered,
 		// and after, as a slot let go of may be on its way again
 		uint32_t loading = board_.loading.load(std::memory_order_acquire);
-		for (int i = 0; i < kReelSlots; i++)
+		for (int i = 0; i < kReelsSlots; i++)
 			collect(i);
 		loading |= board_.loading.load(std::memory_order_acquire);
 		const bool failed = target_ >= 0 && !loaded_[target_] && !(loading >> target_ & 1);
@@ -246,13 +246,13 @@ public:
 			if (adopting_ >= 0 && !link.orders.full()) {
 				LoopSlot* s = loaded_[adopting_];
 				if (s && s->takeVersion && link.session.load(std::memory_order_relaxed) == copiedFrom_)
-					order(link, {ReelOrder::ADOPT, hold(s)});
+					order(link, {ReelsOrder::ADOPT, hold(s)});
 				adopting_ = -1;
 			}
 			const uint32_t want = target_ < 0 ? 0 : loaded_[target_] ? loaded_[target_]->id : asked_;
 			if (want != asked_ && !link.orders.full()) {
 				LoopSlot* s = target_ < 0 ? nullptr : loaded_[target_];
-				order(link, {ReelOrder::PLAY, hold(s), nullptr, s && s->keepPosition ? Arrive::Keep : arrive});
+				order(link, {ReelsOrder::PLAY, hold(s), nullptr, s && s->keepPosition ? Arrive::Keep : arrive});
 				asked_ = want;
 			}
 		}
@@ -260,7 +260,7 @@ public:
 			target_ = -1;
 
 		uint32_t mask = 0;
-		for (int i = 0; i < kReelSlots; i++)
+		for (int i = 0; i < kReelsSlots; i++)
 			mask |= uint32_t(loaded_[i] != nullptr) << i;
 		board_.loaded.store(mask, std::memory_order_relaxed);
 		board_.current.store(target_, std::memory_order_relaxed);
@@ -283,12 +283,12 @@ private:
 	bool isSaved(uint32_t version) const {
 		return version != 0 && board_.savedVersion.load(std::memory_order_relaxed) == version;
 	}
-	void order(ReelLink& link, ReelOrder o) {
+	void order(ReelsLink& link, ReelsOrder o) {
 		o.number = ++number_;
 		link.orders.post(o);
 	}
 	int indexOf(uint32_t id) const {
-		for (int i = 0; i < kReelSlots; i++)
+		for (int i = 0; i < kReelsSlots; i++)
 			if (loaded_[i] && loaded_[i]->id == id)
 				return i;
 		return -1;
@@ -315,7 +315,7 @@ private:
 
 	// Takes note of what the looper has done by itself: Record on a slot and
 	// Clear both go to the recording.
-	void follow(ReelLink& link) {
+	void follow(ReelsLink& link) {
 		const bool upToDate = link.done.load(std::memory_order_acquire) == number_;
 		const uint32_t waiting = link.waiting.load(std::memory_order_acquire);
 		const uint32_t playing = link.playing.load(std::memory_order_acquire);
@@ -351,7 +351,7 @@ private:
 		}
 	}
 
-	void keepSaving(ReelLink& link) {
+	void keepSaving(ReelsLink& link) {
 		const int result = board_.saveResult.exchange(SlotBoard::SAVE_NONE, std::memory_order_acquire);
 		if (result == SlotBoard::SAVE_OVER)
 			saving_ = IDLE;
@@ -368,13 +368,13 @@ private:
 		if (saving_ == WAITING_FOR_ROOM && !link.orders.full())
 			if (LoopTake* t = board_.emptyTake.exchange(nullptr, std::memory_order_acquire)) {
 				copiedFrom_ = session_;
-				order(link, {ReelOrder::COPY, nullptr, t});
+				order(link, {ReelsOrder::COPY, nullptr, t});
 				saving_ = COPYING;
 			}
 	}
 
 	SlotBoard& board_;
-	std::array<LoopSlot*, kReelSlots> loaded_{};
+	std::array<LoopSlot*, kReelsSlots> loaded_{};
 	int target_ = -1;          // what's to play, -1 for LIVE
 	uint32_t asked_ = 0;       // the id of what the looper was last asked for, or went to
 	uint32_t number_ = 0;      // the last order's

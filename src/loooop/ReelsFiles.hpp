@@ -1,15 +1,15 @@
 #pragma once
-#include "ReelLink.hpp"
+#include "ReelsLink.hpp"
 #include "SlotFiles.hpp"
 #include <array>
 #include <cctype>
 #include <functional>
 
-// Reel's files: which slot has which, loading them, and saving recordings.
+// Reels' files: which slot has which, loading them, and saving recordings.
 // Apart from Rack so the tests can reach it.
 namespace loooop {
 
-class ReelFiles {
+class ReelsFiles {
 public:
 	enum State { EMPTY, LOADING, READY, MISSING, BAD_FILE, NO_ROOM };
 	struct Entry {
@@ -27,8 +27,8 @@ public:
 		std::function<void(const std::string&)> remove;   // deletes a file, only ever one it was writing
 	};
 
-	ReelFiles(SlotBoard& board, size_t limit, Host host) : board_(board), limit_(limit), host_(std::move(host)) {}
-	~ReelFiles() {
+	ReelsFiles(SlotBoard& board, size_t limit, Host host) : board_(board), limit_(limit), host_(std::move(host)) {}
+	~ReelsFiles() {
 		if (save_ == WRITING)
 			host_.remove(savePath_);   // what there is of it
 		if (take_)
@@ -79,7 +79,7 @@ private:
 	// On MetaModule the background thread can interrupt the UI while it has
 	// the lock, so it only tries, and comes back later. The UI can wait.
 	struct Lock {
-		explicit Lock(const ReelFiles& f) : flag(f.lock_) {
+		explicit Lock(const ReelsFiles& f) : flag(f.lock_) {
 			while (flag.test_and_set(std::memory_order_acquire)) {
 			}
 		}
@@ -87,7 +87,7 @@ private:
 		std::atomic_flag& flag;
 	};
 	struct TryLock {
-		explicit TryLock(const ReelFiles& f) : flag(f.lock_), got(!flag.test_and_set(std::memory_order_acquire)) {}
+		explicit TryLock(const ReelsFiles& f) : flag(f.lock_), got(!flag.test_and_set(std::memory_order_acquire)) {}
 		~TryLock() {
 			if (got)
 				flag.clear(std::memory_order_release);
@@ -112,7 +112,7 @@ private:
 
 	// With the lock held
 	int findEmpty() const {
-		for (int i = 0; i < kReelSlots; i++)
+		for (int i = 0; i < kReelsSlots; i++)
 			if (entries_[i].state == EMPTY)
 				return i;
 		return -1;
@@ -163,7 +163,7 @@ private:
 			if (!lock)
 				return true;
 			if (const uint32_t mask = board_.toEmpty.exchange(0, std::memory_order_relaxed))
-				for (int i = 0; i < kReelSlots; i++)
+				for (int i = 0; i < kReelsSlots; i++)
 					if (mask >> i & 1)
 						change(i, "");
 			if (!found_.empty())
@@ -196,7 +196,7 @@ private:
 	// The current slot first, then the others in order. With the lock held.
 	bool startLoad(float rate) {
 		if (rate != loadedRate_) {
-			for (int i = 0; i < kReelSlots; i++)
+			for (int i = 0; i < kReelsSlots; i++)
 				if (entries_[i].state == READY || entries_[i].state == NO_ROOM)
 					change(i, std::string(entries_[i].path), true);
 			loadedRate_ = rate;
@@ -204,12 +204,12 @@ private:
 		// Files there was no room for, once something has gone
 		if (LoopSlot::bytesUsed() < usedAtRefusal_) {
 			usedAtRefusal_ = 0;
-			for (int i = 0; i < kReelSlots; i++)
+			for (int i = 0; i < kReelsSlots; i++)
 				if (entries_[i].state == NO_ROOM)
 					change(i, std::string(entries_[i].path), keepPosition_[i]);
 		}
 		const int current = board_.current.load(std::memory_order_relaxed);
-		for (int k = -1; k < kReelSlots; k++) {
+		for (int k = -1; k < kReelsSlots; k++) {
 			const int i = k < 0 ? current : k;
 			if (i < 0 || entries_[i].state != LOADING)
 				continue;
@@ -424,8 +424,8 @@ private:
 	Host host_;
 
 	mutable std::atomic_flag lock_ = ATOMIC_FLAG_INIT;
-	std::array<Entry, kReelSlots> entries_;          // the lock's
-	std::array<bool, kReelSlots> keepPosition_{};    // the lock's
+	std::array<Entry, kReelsSlots> entries_;          // the lock's
+	std::array<bool, kReelsSlots> keepPosition_{};    // the lock's
 	std::string folder_;                             // the lock's
 	std::atomic<float> rate_{0.f};
 

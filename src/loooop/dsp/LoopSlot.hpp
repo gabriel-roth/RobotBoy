@@ -6,7 +6,7 @@
 #include <memory>
 #include <new>
 
-// The audio that Reel and a looper share, apart from Rack so the tests can
+// The audio that Reels and a looper share, apart from Rack so the tests can
 // reach it.
 namespace loooop {
 
@@ -101,7 +101,7 @@ public:
 	LoopOutline outline;
 
 	uint32_t id = nextId();               // never 0
-	// For Reel
+	// For Reels
 	uint32_t generation = 0;              // the request that loaded it
 	uint32_t takeVersion = 0;             // the recording it's a copy of, or 0
 	bool keepPosition = false;            // replaces the same audio

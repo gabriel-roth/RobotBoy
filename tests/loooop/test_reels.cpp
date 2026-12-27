@@ -1,5 +1,5 @@
-// Reel and a looper together: choosing slots, recording over them, saving
-#include "../../src/loooop/ReelFiles.hpp"
+// Reels and a looper together: choosing slots, recording over them, saving
+#include "../../src/loooop/ReelsFiles.hpp"
 #include <chrono>
 #include <cmath>
 #include <cstdio>
@@ -31,13 +31,13 @@ static std::string file(const std::string& name, float level, size_t frames = 48
 
 struct Rig {
 	LoopEngine engine{1};
-	ReelServer server;
-	ReelLink link;
+	ReelsServer server;
+	ReelsLink link;
 	SlotBoard board;
-	ReelDeck deck{board};
+	ReelsDeck deck{board};
 	std::string said;
 	std::vector<std::string> spare;   // for `elsewhere`
-	ReelFiles files;
+	ReelsFiles files;
 	LoopEngine::Arrive arrive = LoopEngine::Arrive::Restart;
 	bool attached = true;
 	std::array<LoopEngine::HeadOut, 4> out{};
@@ -121,7 +121,7 @@ static void choosing() {
 	r.deck.select(1); r.run();
 	check(r.current() != 1, "an empty slot can't be chosen");
 	r.deck.select(2); r.run(); r.deck.empty(); r.settle();
-	check(r.current() == 5 && r.plays(0.6f) && r.files.entry(2).state == ReelFiles::EMPTY && fs::exists(dir + "/c2.wav"), "CLEAR empties the slot, keeps the file, and moves on");
+	check(r.current() == 5 && r.plays(0.6f) && r.files.entry(2).state == ReelsFiles::EMPTY && fs::exists(dir + "/c2.wav"), "CLEAR empties the slot, keeps the file, and moves on");
 	r.files.set(5, ""); r.settle();
 	check(r.current() == -1 && r.plays(0.9f), "emptying the one that's playing goes to LIVE");
 	r.deck.step(1); r.run(); r.deck.empty(); r.settle();
@@ -143,10 +143,10 @@ static void loading() {
 	r.settle();
 	check(r.plays(0.5f) && r.current() == 3, "until that's ready");
 	r.files.set(3, dir + "/gone.wav"); r.settle();
-	check(r.files.entry(3).state == ReelFiles::MISSING && r.said == "NOT FOUND: gone.wav" && r.current() == -1, "a missing file is named, and LIVE plays");
+	check(r.files.entry(3).state == ReelsFiles::MISSING && r.said == "NOT FOUND: gone.wav" && r.current() == -1, "a missing file is named, and LIVE plays");
 	r.spare = {dir + "/nor/this.wav", dir + "/l3.wav"};
 	r.files.set(3, dir + "/gone.wav"); r.settle();
-	check(r.files.entry(3).state == ReelFiles::READY && r.files.entry(3).path == dir + "/l3.wav", "unless it turns up elsewhere");
+	check(r.files.entry(3).state == ReelsFiles::READY && r.files.entry(3).path == dir + "/l3.wav", "unless it turns up elsewhere");
 	r.files.set(4, file("l4.wav", 0.2f)); r.deck.select(4); r.run(3);
 	r.engine.toggleRecord(); r.run(20); r.engine.toggleRecord(); r.settle();
 	check(r.current() == -1, "recording calls off a slot that hasn't loaded yet");
@@ -155,7 +155,7 @@ static void loading() {
 	r.files.setRate(96000.f);
 	r.engine.setSampleRate(96000.f);
 	r.deck.select(4); r.run(); r.settle();
-	check(r.files.entry(4).state == ReelFiles::READY && r.engine.loopLength() == 9600 && r.plays(0.2f), "a new sample rate loads them again");
+	check(r.files.entry(4).state == ReelsFiles::READY && r.engine.loopLength() == 9600 && r.plays(0.2f), "a new sample rate loads them again");
 
 }
 
@@ -180,9 +180,9 @@ static void limits() {   // plugin-wide, so on its own
 	for (int i = 0; i < 3; i++)
 		s.files.set(i, file("s" + std::to_string(i) + ".wav", 0.1f));
 	s.settle();
-	check(s.files.entry(1).state == ReelFiles::READY && s.files.entry(2).state == ReelFiles::NO_ROOM && s.said == "NO ROOM: s2.wav", "a file that doesn't fit is refused by name");
+	check(s.files.entry(1).state == ReelsFiles::READY && s.files.entry(2).state == ReelsFiles::NO_ROOM && s.said == "NO ROOM: s2.wav", "a file that doesn't fit is refused by name");
 	s.files.set(0, ""); s.settle();
-	check(s.files.entry(2).state == ReelFiles::READY, "and loads once there's room");
+	check(s.files.entry(2).state == ReelsFiles::READY, "and loads once there's room");
 }
 
 static void recording() {
@@ -203,7 +203,7 @@ static void recording() {
 	r.deck.select(1); r.run(); r.engine.toggleRecord(); r.settle();
 	check(!r.engine.isRecording() && r.said == "TOO LONG TO OVERDUB" && r.plays(0.3f), "a slot too long to overdub says so");
 	r.engine.clear(); r.run();
-	check(r.current() == -1 && !r.engine.hasLoop() && r.files.entry(0).state == ReelFiles::READY, "Clear goes to LIVE and leaves the slots");
+	check(r.current() == -1 && !r.engine.hasLoop() && r.files.entry(0).state == ReelsFiles::READY, "Clear goes to LIVE and leaves the slots");
 }
 
 static void saving() {
@@ -224,7 +224,7 @@ static void saving() {
 	r.deck.live(); r.run(); r.record(0.6f); r.deck.save(r.link); r.run(3); r.work(3); r.run(30);
 	r.deck.step(-1); r.run(3); r.settle();
 	check(r.said == "SAVED Loop 002.wav" && r.current() == 2 && r.plays(0.4f) && r.engine.takeLength() == 0, "choosing another slot while it saves");
-	check(r.files.entry(3).state == ReelFiles::READY && r.files.entry(3).path == dir + "/saves/Loop 002.wav", "the next empty slot has it");
+	check(r.files.entry(3).state == ReelsFiles::READY && r.files.entry(3).path == dir + "/saves/Loop 002.wav", "the next empty slot has it");
 
 	for (int i = 0; i < 8; i++)
 		r.files.set(i, dir + "/v0.wav");
@@ -247,7 +247,7 @@ static void saving() {
 	a.deck.save(a.link); a.run(3); a.work(); a.run(500);
 	for (int i = 0; i < 6; i++) a.files.step();   // copied, now writing
 	a.engine.toggleRecord(); a.run(40, 0.1f); a.engine.toggleRecord(); a.settle();
-	check(a.current() == -1 && a.board.unsaved && a.files.entry(0).state == ReelFiles::READY, "one after that leaves the take in LIVE, unsaved, and the copy in its slot");
+	check(a.current() == -1 && a.board.unsaved && a.files.entry(0).state == ReelsFiles::READY, "one after that leaves the take in LIVE, unsaved, and the copy in its slot");
 
 	Rig c;
 	c.record(0.5f, 1000); c.deck.save(c.link); c.run(4); c.work(); c.run(4); c.engine.clear(); c.settle();
@@ -259,7 +259,7 @@ static void moving() {
 	r.files.set(0, file("m0.wav", 0.2f));
 	r.record(0.9f); r.settle(); r.deck.step(1); r.run();
 	r.attached = false; r.run();
-	check(r.plays(0.9f), "without Reel the looper plays its own recording");
+	check(r.plays(0.9f), "without Reels the looper plays its own recording");
 	r.attached = true; r.run();
 	check(r.plays(0.2f) && r.current() == 0, "and the slot again when it's back");
 
@@ -270,12 +270,12 @@ static void moving() {
 	p.board.restore = 6; p.run();
 	check(p.current() == 4, "one that's empty changes nothing");
 
-	LoopEngine e{1};   // outlives its Reel
+	LoopEngine e{1};   // outlives its Reels
 	e.reset(48000.f, 1.f);
 	{
 		Rig q;
 		q.files.set(0, dir + "/m0.wav"); q.settle();
-		ReelServer s;
+		ReelsServer s;
 		std::array<LoopEngine::HeadOut, 4> out;
 		for (int i = 0; i < 400; i++) {
 			s.serve(e, &q.link);
@@ -285,7 +285,7 @@ static void moving() {
 		}
 	}
 	SharedBlock::sweep();
-	check(e.playingSlot() != 0 && std::fabs(e.process(0.f) - 0.2f) < 1e-3f, "a slot outlives its Reel while the looper plays it");
+	check(e.playingSlot() != 0 && std::fabs(e.process(0.f) - 0.2f) < 1e-3f, "a slot outlives its Reels while the looper plays it");
 }
 
 // Three threads at once, for ThreadSanitizer as much as for the result
@@ -331,7 +331,7 @@ static void together() {
 }
 
 int main() {
-	char name[] = "/tmp/reel-test-XXXXXX";
+	char name[] = "/tmp/reels-test-XXXXXX";
 	dir = mkdtemp(name);
 	choosing();
 	loading();
