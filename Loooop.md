@@ -147,7 +147,7 @@ A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level 
 - **SAVE** — adds a keyframe with the current settings after the last one.
 - **RESET** — goes back to the current keyframe as stored.
 - **DELETE** — removes the current keyframe and recalls the next.
-- **FIRST**, **PREV**, **NEXT** — recall another keyframe. PREV and NEXT wrap around.
+- **FIRST**, **<**, **>** — recall the first, previous or next keyframe. **<** and **>** wrap around.
 - **SELECT** — recalls a keyframe by number. Its **CV** adds one keyframe per semitone (1/12 V).
 - **GLIDE** — the time the knobs take to reach the new keyframe, up to 10 seconds. Its **CV** adds to the knob, and 10 V covers its whole range. The playheads restart as the glide begins. A knob you turn during a glide stays where you put it.
 
@@ -184,27 +184,27 @@ The options menu sets the **Wow rate** and turns **Tape hiss** on or off. **Supe
 
 **Reels** is an expander for Loooop and Löp that loads WAV files into eight slots, switches between them, and saves your recordings to files. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frames, Tape, and Reels, on either side and in any order. See [Using several expanders](#using-several-expanders).
 
-The display lists the slots under **LIVE**, the looper's own recording. The looper plays whichever row is highlighted. A row that's only outlined is about to play. All the looper's controls work on a slot as they do on a recording.
+The display lists the slots under **TAKE**, the looper's own recording. The looper plays whichever row is highlighted. A row that's only outlined is about to play. All the looper's controls work on a slot as they do on a recording.
 
-- **LIVE** — goes back to the looper's own recording.
-- **PREV**, **NEXT** — go to the slots on either side that have a file loaded, around the ends. They skip LIVE.
-- **SHUFFLE** — jumps to another loaded slot at random.
+- **TAKE** — goes back to the looper's own recording.
+- **<**, **>** — go to the slots on either side that have a file loaded, around the ends. They skip TAKE.
 - **SELECT** — chooses a slot. Its **CV** adds one slot per semitone from 0 V. It acts when the control moves, so you can still use the buttons.
-- **SAVE** — writes the recording to a new WAV file. The file takes the first empty slot, the looper carries on from there, and LIVE is empty again. If there's no empty slot, the file is only saved to disk. During a recording, it saves when the recording ends.
+- **SAVE** — writes the recording to a new WAV file. The file takes the first empty slot, the looper carries on from there, and TAKE is empty again. If there's no empty slot, the file is only saved to disk. During a recording, it saves when the recording ends.
 - **LOAD** — chooses a WAV file for the first empty slot. It doesn't change what's playing.
 - **CLEAR** — empties the current slot and moves to the next loaded one. It doesn't delete the file.
+- **RANDOM** — jumps to another loaded slot at random.
 
-LIVE, PREV, NEXT, SHUFFLE, and SAVE have trigger inputs.
+TAKE, <, >, SAVE, and RANDOM have trigger inputs.
 
 **In VCV Rack** you can also click a row to play it, click an empty row to load a file, and drop files on the display.
 
 ### Recording with Reels
 
-Recording never changes a slot or its file. **Record** on an empty LIVE makes a new loop there. While a slot plays, **Record** copies it to LIVE and overdubs the copy, which replaces the recording that was there. **LIVE** shows UNSAVED while it holds a recording that isn't in a file. The looper's **Clear** erases LIVE and goes there.
+Recording never changes a slot or its file. **Record** on an empty TAKE makes a new loop there. While a slot plays, **Record** copies it to TAKE and overdubs the copy, which replaces the recording that was there. **TAKE** shows UNSAVED while it holds a recording that isn't in a file. The looper's **Clear** erases TAKE and goes there.
 
 A slot longer than the looper's 60 seconds plays in full, but can't be overdubbed.
 
-**In VCV Rack**, the recording in LIVE is kept in the patch when you save the patch or quit, and it's back when you open it again. This makes the patch file bigger, by up to about 23 MB for a full 60 seconds at 48 kHz. On MetaModule, use **SAVE** to keep a recording.
+**In VCV Rack**, the recording in TAKE is kept in the patch when you save the patch or quit, and it's back when you open it again. This makes the patch file bigger, by up to about 23 MB for a full 60 seconds at 48 kHz. On MetaModule, use **SAVE** to keep a recording.
 
 ### Files
 

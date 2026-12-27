@@ -203,24 +203,24 @@ struct TapeWidget : ModuleWidget {
 
 		// Positions match panel-specs/tape.yaml
 		using T = Tape;
-		addParam(createParamCentered<RoundHugeBlackKnob>(mm2px(Vec(25.4f, 28.f)), module, T::SCRUB_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.4f, 42.1f)), module, T::SCRUB_INPUT));
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(9.5f, 48.4f)), module, T::SPEED_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(41.3f, 48.4f)), module, T::INERTIA_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.5f, 58.2f)), module, T::SPEED_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(41.3f, 58.2f)), module, T::INERTIA_INPUT));
+		addParam(createParamCentered<RoundHugeBlackKnob>(mm2px(Vec(25.4f, 28.3f)), module, T::SCRUB_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.4f, 44.2f)), module, T::SCRUB_INPUT));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(9.5f, 44.2f)), module, T::SPEED_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(41.3f, 44.2f)), module, T::INERTIA_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.5f, 55.8f)), module, T::SPEED_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(41.3f, 55.8f)), module, T::INERTIA_INPUT));
 
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(9.5f, 76.8f)), module, T::WOW_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(25.4f, 76.8f)), module, T::DRIVE_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(41.3f, 76.8f)), module, T::WEAR_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.5f, 86.6f)), module, T::WOW_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.4f, 86.6f)), module, T::DRIVE_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(41.3f, 86.6f)), module, T::WEAR_INPUT));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(9.5f, 75.6f)), module, T::WOW_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(25.4f, 75.6f)), module, T::DRIVE_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(41.3f, 75.6f)), module, T::WEAR_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.5f, 87.2f)), module, T::WOW_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.4f, 87.2f)), module, T::DRIVE_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(41.3f, 87.2f)), module, T::WEAR_INPUT));
 
-		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(17.45f, 105.5f)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(33.35f, 105.5f)), module, T::REVERSE_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(17.45f, 115.3f)), module, T::PLAY_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(33.35f, 115.3f)), module, T::REVERSE_INPUT));
+		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(17.45f, 105.2f)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(33.35f, 105.2f)), module, T::REVERSE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(17.45f, 115.1f)), module, T::PLAY_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(33.35f, 115.1f)), module, T::REVERSE_INPUT));
 	}
 
 #ifndef METAMODULE

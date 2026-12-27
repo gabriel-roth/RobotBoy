@@ -2,7 +2,7 @@
 # (see panel-specs/README.md for setup):
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/frames.yaml --out res/Frames.svg
 #
-# Expander for Loooop and Löp. 14 HP. Keep every position in sync with
+# Expander for Loooop and Löp. 12 HP. Keep every position in sync with
 # src/Frames.cpp.
 #  - Display 4:3, to fill MetaModule's screen, across the panel. All jacks
 #    are below it, so cables don't cross it.
@@ -10,12 +10,12 @@
 #    Loooop's fourth playhead, and Loooop's lines from each control to its jack. Recall
 #    buttons over editing buttons (DELETE has no jack), SELECT over GLIDE at
 #    the right, level with them.
-#  - In each row the control is 7.6 below the label's baseline and the jack 10
-#    below that. 5.0 between the rows, 3.7 above and below them.
-#  - Buttons 19.275 apart, and the knobs' column 15.25 on.
+#  - Rows and columns as on Reels, the same size: the control is 8.1 below the
+#    label's baseline and the jack 11.5 below that. 6.4 between the rows, 4.8
+#    above and below them. Four columns 14.1 apart.
 slug: Frames
 name: FRAMES
-hp: 14
+hp: 12
 
 theme:
   title_color: "#e8e8e8"  # softer than the white labels (white at 88% over #3d3d3d)
@@ -24,27 +24,31 @@ title:
   size: 9
   valign: center
   dy: 0.2
-  tracking: 2   # clear of the screws
-  x: 36.56   # centers the letters on the panel
+  tracking: 0.2   # clear of the screws
+  x: 30.58   # centers the letters on the panel
 
 zones:
-  - {x: 1.5, y: 10.4, w: 68.12, h: 51.09, rx: 2, fill: '#0c0e10', opacity: 1.0}
-  # The outline: a plate in the color (#ff5af0 at 80% over the grey), and Löp's
-  # grey (white at 7% over the panel) 0.4 inside it. Stacked plates, not a
+  - {x: 1.5, y: 10.4, w: 57.96, h: 43.47, rx: 2, fill: '#0c0e10', opacity: 1.0}
+  # The outline: a plate in the color (#ff5af0 at 80% over #4b4b4b), and Löp's
+  # grey (white at 14% over the panel) 0.4 inside it. Stacked plates, not a
   # glyph, so that the MetaModule faceplate has it too.
-  - {x: 1.5, y: 63.02, w: 68.12, h: 59.88, rx: 2, fill: '#db57cf', opacity: 1.0}
-  - {x: 1.9, y: 63.42, w: 67.32, h: 59.08, rx: 1.6, fill: '#4b4b4b', opacity: 1.0}
+  - {x: 1.5, y: 55.42, w: 57.96, h: 67.48, rx: 2, fill: '#db57cf', opacity: 1.0}
+  - {x: 1.9, y: 55.82, w: 57.16, h: 66.68, rx: 1.6, fill: '#585858', opacity: 1.0}
+
+glyphs:
+  - {src: glyphs/weaver/step-back.svg, at: [23.1, 61.26], scale: 1.65}
+  - {src: glyphs/weaver/step-forward.svg, at: [37.2, 61.26], scale: 1.65}
 
 grids:
   main:
-    cols: [8.2, 27.475, 46.75, 62.0]
-    rows: {label1: 68.86, control1: 76.46, jack1: 86.46, label2: 97.58, control2: 105.18, jack2: 115.18}
+    cols: [9.0, 23.1, 37.2, 51.3]
+    rows: {label1: 62.36, control1: 70.46, jack1: 81.96, label2: 94.48, control2: 102.58, jack2: 114.08}
 
 elements:
-  - {name: DISPLAY, kind: widget, rect: {x: 1.5, y: 10.4, w: 68.12, h: 51.09}}
+  - {name: DISPLAY, kind: widget, rect: {x: 1.5, y: 10.4, w: 57.96, h: 43.47}}
 
   - row: {grid: main, at: label1}
-    place: [FIRST, PREV, NEXT, SELECT]
+    place: [FIRST, null, null, SELECT]
   - row: {grid: main, at: control1}
     place: [{name: FIRST_PARAM, widget: VCVButton}, {name: PREV_PARAM, widget: VCVButton}, {name: NEXT_PARAM, widget: VCVButton}, {name: SELECT_PARAM, widget: RoundBlackKnob}]
   - row: {grid: main, at: jack1}
@@ -56,7 +60,7 @@ elements:
     place: [{name: SAVE_PARAM, widget: VCVButton}, {name: RESET_PARAM, widget: VCVButton}, {name: DELETE_PARAM, widget: VCVButton}, {name: GLIDE_PARAM, widget: RoundBlackKnob}]
   - row: {grid: main, at: jack2}
     place: [{name: SAVE_INPUT}, {name: RESET_INPUT}]
-  - {name: GLIDE_INPUT, x: 62.0, y: 115.18}
+  - {name: GLIDE_INPUT, x: 51.3, y: 114.08}
 
 connectors:
   - [FIRST_PARAM, FIRST_INPUT]
