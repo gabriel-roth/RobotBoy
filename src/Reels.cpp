@@ -448,8 +448,8 @@ struct ReelsWidget : ModuleWidget {
 		addChild(display);
 
 		using R = Reels;
-		static constexpr float x[4] = {8.72f, 23.23f, 37.73f, 52.24f};
-		static constexpr float control[2] = {70.02f, 104.51f}, jack[2] = {81.52f, 116.01f};
+		static constexpr float x[4] = {9.f, 23.1f, 37.2f, 51.3f};
+		static constexpr float control[2] = {70.46f, 102.58f}, jack[2] = {81.96f, 114.08f};
 		for (int i = 0; i < R::kButtons; i++) {   // LOAD and CLEAR, the last two, have no jacks
 			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i % 4], control[i / 4])), module, i));
 			if (i < R::kTriggers)
