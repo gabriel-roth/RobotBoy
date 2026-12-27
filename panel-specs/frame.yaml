@@ -6,8 +6,8 @@
 # src/Frame.cpp.
 #  - Display 4:3, to fill MetaModule's screen, across the panel. All jacks
 #    are below it, so cables don't cross it.
-#  - One plate with all the controls, in the purple of Loooop's fourth
-#    playhead, and Loooop's lines from each control to its jack. Recall
+#  - One plate with all the controls, in Löp's grey, outlined in the purple of
+#    Loooop's fourth playhead, and Loooop's lines from each control to its jack. Recall
 #    buttons over editing buttons (DELETE has no jack), SELECT over GLIDE at
 #    the right, level with them.
 #  - In each row the control is 7.6 below the label's baseline and the jack 10
@@ -29,7 +29,11 @@ title:
 
 zones:
   - {x: 1.5, y: 10.4, w: 68.12, h: 51.09, rx: 2, fill: '#0c0e10', opacity: 1.0}
-  - {x: 1.5, y: 63.02, w: 68.12, h: 59.88, rx: 2, fill: '#ff5af0', opacity: 0.14}
+  # The outline: a plate in the color (#ff5af0 at 80% over the grey), and Löp's
+  # grey (white at 7% over the panel) 0.4 inside it. Stacked plates, not a
+  # glyph, so that the MetaModule faceplate has it too.
+  - {x: 1.5, y: 63.02, w: 68.12, h: 59.88, rx: 2, fill: '#db57cf', opacity: 1.0}
+  - {x: 1.9, y: 63.42, w: 67.32, h: 59.08, rx: 1.6, fill: '#4b4b4b', opacity: 1.0}
 
 grids:
   main:

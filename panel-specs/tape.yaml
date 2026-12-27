@@ -4,8 +4,9 @@
 #
 # Expander for Loooop and Löp. 10 HP. Keep every position in sync with
 # src/Tape.cpp.
-#  - One plate with all the controls, in the red of Loooop's first playhead,
-#    and Loooop's lines from each control to its jack (CLICK has none).
+#  - One plate with all the controls, in Löp's grey, outlined in the red of
+#    Loooop's first playhead. The outline starts and ends at the title. And
+#    Loooop's lines from each control to its jack (CLICK has none).
 #  - From the top, how the tape moves: SCRUB, large, between arrows for its two
 #    directions, its jack as close under it as the other knobs' (1.0), over
 #    SPEED and INERTIA. Then how it sounds: WOW, DRIVE and WEAR. Then its
@@ -28,7 +29,12 @@ title:
   x: 26.08    # centers the letters on the panel
 
 zones:
-  - {x: 1.5, y: 10.9, w: 47.8, h: 112.0, rx: 2, fill: '#ff3b30', opacity: 0.14}
+  # The outline: a plate in the color (#ff3b30 at 80% over the grey), and Löp's
+  # grey (white at 7% over the panel) 0.4 inside it. Stacked plates, not a
+  # glyph, so that the MetaModule faceplate has it too.
+  - {x: 1.5, y: 5.4, w: 47.8, h: 117.5, rx: 2, fill: '#db3e35', opacity: 1.0}
+  - {x: 1.9, y: 5.8, w: 47.0, h: 116.7, rx: 1.6, fill: '#4b4b4b', opacity: 1.0}
+  - {x: 10.8, y: 5.4, w: 29.2, h: 0.5, rx: 0, fill: '#4b4b4b', opacity: 1.0}   # the gap at the title
 
 glyphs:
   - {src: glyphs/weaver/step-back.svg, at: [11.8, 28.0], scale: 1.8}

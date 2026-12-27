@@ -6,8 +6,8 @@
 # src/Reels.cpp.
 #  - Display 4:3, to fill MetaModule's screen, across the panel. All jacks
 #    are below it, so cables don't cross it.
-#  - One plate with all the controls, in the blue of Loooop's third playhead,
-#    and Loooop's lines from each control to its jack (LOAD and CLEAR have
+#  - One plate with all the controls, in Löp's grey, outlined in the blue of
+#    Loooop's third playhead, and Loooop's lines from each control to its jack (LOAD and CLEAR have
 #    none). Choosing over files, with SELECT at the end.
 #  - In each row the control is 8.1 below the label's baseline and the jack
 #    11.5 below that. 6.4 between the rows, 4.8 above and below them.
@@ -28,7 +28,11 @@ title:
 
 zones:
   - {x: 1.5, y: 10.4, w: 57.96, h: 43.47, rx: 2, fill: '#0c0e10', opacity: 1.0}
-  - {x: 1.5, y: 55.42, w: 57.96, h: 67.48, rx: 2, fill: '#3f8cff', opacity: 0.14}
+  # The outline: a plate in the color (#3f8cff at 80% over the grey), and Löp's
+  # grey (white at 7% over the panel) 0.4 inside it. Stacked plates, not a
+  # glyph, so that the MetaModule faceplate has it too.
+  - {x: 1.5, y: 55.42, w: 57.96, h: 67.48, rx: 2, fill: '#417fdb', opacity: 1.0}
+  - {x: 1.9, y: 55.82, w: 57.16, h: 66.68, rx: 1.6, fill: '#4b4b4b', opacity: 1.0}
 
 grids:
   main:
