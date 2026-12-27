@@ -93,6 +93,9 @@ public:
 		return true;
 	}
 
+	// Where a knob from 0 to 1 points among the frames there are, 0-based
+	float at(float knob) const { return knob * float(std::max(count() - 1, 0)); }
+
 	// Previous and next, wrapping around
 	bool step(int by) {
 		const int n = count();
