@@ -6,13 +6,12 @@
 # src/Reels.cpp.
 #  - Display 4:3, to fill MetaModule's screen, across the panel. All jacks
 #    are below it, so cables don't cross it.
-#  - As on Frame: choosing on the blue plate, files on the plum, SELECT on the
-#    gold, each control over its jack (LOAD and CLEAR have none).
-#  - Plates 1.5 apart, two equal rows of 32.99 from 55.42 to 122.9. In each row
-#    the label's baseline is 6.5 below the plate's top, the control 8.1 below
-#    that, and the jack 11.5 below the control.
-#  - Four columns 14.507 apart, so the plate under one of them is 13.0 wide
-#    with the gaps between plates halfway between columns.
+#  - One plate with all the controls, in the blue of Loooop's third playhead,
+#    and Loooop's lines from each control to its jack (LOAD and CLEAR have
+#    none). Choosing over files, with SELECT at the end.
+#  - In each row the control is 8.1 below the label's baseline and the jack
+#    11.5 below that. 6.4 between the rows, 4.8 above and below them.
+#  - Four columns 14.1 apart, a little left of center for SHUFFLE's length.
 slug: Reels
 name: REELS
 hp: 12
@@ -29,14 +28,12 @@ title:
 
 zones:
   - {x: 1.5, y: 10.4, w: 57.96, h: 43.47, rx: 2, fill: '#0c0e10', opacity: 1.0}
-  - {x: 1.5, y: 55.42, w: 57.96, h: 32.99, rx: 2, fill: '#61737e', opacity: 1.0}
-  - {x: 1.5, y: 89.91, w: 42.735, h: 32.99, rx: 2, fill: '#713957', opacity: 0.65}
-  - {x: 45.735, y: 89.91, w: 13.725, h: 32.99, rx: 2, fill: '#928652', opacity: 1.0}
+  - {x: 1.5, y: 55.42, w: 57.96, h: 67.48, rx: 2, fill: '#3f8cff', opacity: 0.14}
 
 grids:
   main:
-    cols: [8.72, 23.23, 37.73, 52.24]
-    rows: {label1: 61.92, control1: 70.02, jack1: 81.52, label2: 96.41, control2: 104.51, jack2: 116.01}
+    cols: [9.0, 23.1, 37.2, 51.3]
+    rows: {label1: 62.36, control1: 70.46, jack1: 81.96, label2: 94.48, control2: 102.58, jack2: 114.08}
 
 elements:
   - {name: DISPLAY, kind: widget, rect: {x: 1.5, y: 10.4, w: 57.96, h: 43.47}}
@@ -52,5 +49,13 @@ elements:
     place: [SAVE, LOAD, CLEAR, SELECT]
   - row: {grid: main, at: control2}
     place: [{name: SAVE_PARAM, widget: VCVButton}, {name: LOAD_PARAM, widget: VCVButton}, {name: CLEAR_PARAM, widget: VCVButton}, {name: SELECT_PARAM, widget: RoundBlackKnob}]
-  - {name: SAVE_INPUT, x: 8.72, y: 116.01}
-  - {name: SELECT_INPUT, x: 52.24, y: 116.01}
+  - {name: SAVE_INPUT, x: 9.0, y: 114.08}
+  - {name: SELECT_INPUT, x: 51.3, y: 114.08}
+
+connectors:
+  - [LIVE_PARAM, LIVE_INPUT]
+  - [PREV_PARAM, PREV_INPUT]
+  - [NEXT_PARAM, NEXT_INPUT]
+  - [SHUFFLE_PARAM, SHUFFLE_INPUT]
+  - [SAVE_PARAM, SAVE_INPUT]
+  - [SELECT_PARAM, SELECT_INPUT]

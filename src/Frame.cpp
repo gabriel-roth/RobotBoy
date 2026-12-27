@@ -301,8 +301,8 @@ struct FrameWidget : ModuleWidget {
 		addChild(display);
 
 		using F = Frame;
-		static constexpr float x[4] = {8.2f, 21.05f, 33.9f, 46.75f}, side = 63.41f;
-		static constexpr float control[2] = {76.22f, 106.91f}, jack[2] = {86.22f, 116.91f};
+		static constexpr float x[4] = {8.2f, 21.05f, 33.9f, 46.75f}, side = 62.f;
+		static constexpr float control[2] = {76.46f, 105.18f}, jack[2] = {86.46f, 115.18f};
 		for (int i = 0; i < F::kButtons; i++) {   // four to a row; DELETE, the last, has no jack
 			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i % 4], control[i / 4])), module, i));
 			if (i < F::kTriggers)
