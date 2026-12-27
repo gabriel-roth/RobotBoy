@@ -1,4 +1,4 @@
-// LoopEngine playing loops from outside: Reel's slots
+// LoopEngine playing loops from outside: Reels' slots
 #include "../../src/loooop/dsp/LoopEngine.hpp"
 #include <cmath>
 #include <cstdio>

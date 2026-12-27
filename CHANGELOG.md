@@ -6,7 +6,7 @@ What's new in Robot Boy, newest first. For how anything works, see the module ma
 
 - New module: Frame, an expander for Loooop and Löp that saves and recalls keyframes of the playhead knobs.
 - New module: Tape, an expander for Loooop and Löp that starts, stops, slows, and reverses the loop like a tape machine, with tape saturation and wear.
-- New module: Reel, an expander for Loooop and Löp that loads WAV files, switches and shuffles between them, and saves recordings.
+- New module: Reels, an expander for Loooop and Löp that loads WAV files, switches and shuffles between them, and saves recordings.
 - Initializing Loooop or Löp no longer erases the recording, and sends the playheads back to its start.
 - On MetaModule, the settings for Loooop and Löp are now in the options menu instead of the list of controls.
 

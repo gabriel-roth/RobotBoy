@@ -96,7 +96,7 @@ public:
 	// While the window glides: carries a head it has left behind with it.
 	void keepHeadInWindow(int head);
 
-	// Slots: loops from outside (Reel's WAV files) that play in place of the
+	// Slots: loops from outside (Reels' WAV files) that play in place of the
 	// recording, which waits untouched meanwhile. The engine takes over one of
 	// the caller's references to each block passed in, and releases it when
 	// it's done with it. Everything here is for the audio thread.

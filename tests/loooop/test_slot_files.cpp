@@ -1,4 +1,4 @@
-// WAV files to Reel's slots, and recordings to files
+// WAV files to Reels' slots, and recordings to files
 #include "../../src/loooop/SlotFiles.hpp"
 #include <cmath>
 #include <cstdio>
@@ -261,7 +261,7 @@ static void saving() {
 }
 
 int main() {
-	char name[] = "/tmp/reel-test-XXXXXX";
+	char name[] = "/tmp/reels-test-XXXXXX";
 	dir = mkdtemp(name);
 	formats();
 	levels();

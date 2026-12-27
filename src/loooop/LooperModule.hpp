@@ -3,7 +3,7 @@
 #include "LooperModuleDSP.hpp"
 #include "ExpanderChain.hpp"
 #include "Keyframes.hpp"
-#include "ReelLink.hpp"
+#include "ReelsLink.hpp"
 #include "TapeMachine.hpp"
 #include "TapeSound.hpp"
 #ifdef METAMODULE
@@ -58,9 +58,9 @@ struct LooperModule : Module, loooop::LooperHost {
 	loooop::TapeSound tapeSound;
 	static_assert(loooop::TapeSound::kInterval == kExpanderInterval);
 
-	// Reel, when one is attached (ReelLink.hpp). Only control blocks deal with it.
-	loooop::ReelLink* reel = nullptr;
-	loooop::ReelServer reelServer;
+	// Reels, when one is attached (ReelsLink.hpp). Only control blocks deal with it.
+	loooop::ReelsLink* reel = nullptr;
+	loooop::ReelsServer reelServer;
 
 	// Frame, when one is attached (Keyframes.hpp)
 	loooop::KeyframeLink* keyframes = nullptr;
@@ -208,7 +208,7 @@ struct LooperModule : Module, loooop::LooperHost {
 	void linkExpanders() {
 		loooop::KeyframeLink* foundKeyframes = nullptr;
 		loooop::TapeLink* foundTape = nullptr;
-		loooop::ReelLink* foundReel = nullptr;
+		loooop::ReelsLink* foundReels = nullptr;
 		chain.read(this, [&](loooop::LooperExpander* e) {
 			if (e->host.load(std::memory_order_relaxed) != this)
 				return;
@@ -216,8 +216,8 @@ struct LooperModule : Module, loooop::LooperHost {
 				foundKeyframes = dynamic_cast<loooop::KeyframeLink*>(e);
 			if (!foundTape)
 				foundTape = dynamic_cast<loooop::TapeLink*>(e);
-			if (!foundReel)
-				foundReel = dynamic_cast<loooop::ReelLink*>(e);
+			if (!foundReels)
+				foundReels = dynamic_cast<loooop::ReelsLink*>(e);
 		});
 		if (foundKeyframes && foundKeyframes != keyframes)
 			recallsSeen = foundKeyframes->recalls.load(std::memory_order_relaxed);
@@ -225,7 +225,7 @@ struct LooperModule : Module, loooop::LooperHost {
 		if (foundTape && foundTape != tape)
 			clicksSeen = foundTape->clicks.load(std::memory_order_relaxed);
 		tape = foundTape;
-		reel = foundReel;
+		reel = foundReels;
 	}
 
 	void publishKnobs() {
