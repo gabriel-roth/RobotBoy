@@ -115,6 +115,17 @@ public:
 	// Copies the recording, once nothing is being recorded, a few frames per
 	// process(). Sets the take's state when it has finished.
 	void copyTake(loooop::LoopTake* take);
+	// Makes a slot the recording, for one kept from an earlier session. Only
+	// when there's no recording, or it's still as it came from the slot with the
+	// id `replaces`. False, with nothing changed, otherwise.
+	bool restoreTake(loooop::LoopSlot* slot, uint32_t replaces);
+	// The id of the slot the recording was restored from, 0 once it has changed
+	uint32_t takeOrigin() const { return takeVersion_ == restoredVersion_ ? restoredFrom_ : 0; }
+	// For another thread that keeps the recording: all of it so far,
+	// interleaved. Wait until framesToCopy() is 0, or no longer goes down as
+	// the audio has stopped. Not during a sample-rate change.
+	void readTake(std::vector<float>& out) const;
+	uint32_t framesToCopy() const { return toCopy_.load(std::memory_order_acquire); }
 
 	uint32_t playingSlot() const { return slot_ ? slot_->id : 0; }   // its id; 0 is the recording
 	static constexpr uint32_t kNoSlot = ~0u;
@@ -324,12 +335,14 @@ private:
 	loooop::LoopSlot* slot_ = nullptr;
 	std::size_t takeLen_ = 0;
 	uint32_t takeVersion_ = 1;
+	uint32_t restoredVersion_ = 0, restoredFrom_ = 0;   // restoreTake's
 	uint32_t refusals_ = 0;
 	// Overdubbing a slot: it's copied to the record buffer from the start, well
 	// ahead of the write position. copying_ is the slot while that goes on.
 	static constexpr std::size_t kCopyFrames = 16;   // per sample
 	loooop::LoopSlot* copying_ = nullptr;
 	std::size_t copied_ = 0;
+	std::atomic<uint32_t> toCopy_{0};   // frames of it left
 	// A switch asked for that hasn't happened yet; nextSlot_ null is the recording
 	bool switchPending_ = false;
 	bool wrapped_ = false;   // playhead 1 has reached its loop's end

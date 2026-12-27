@@ -34,12 +34,13 @@ private:
 };
 
 struct ReelsOrder {
-	enum Kind { PLAY, ADOPT, COPY };
+	enum Kind { PLAY, ADOPT, COPY, RESTORE };
 	Kind kind = PLAY;
 	LoopSlot* slot = nullptr;   // PLAY: nullptr is the looper's own recording
 	LoopTake* take = nullptr;
 	LoopEngine::Arrive arrive = LoopEngine::Arrive::Restart;
 	uint32_t number = 0;
+	uint32_t replaces = 0;      // RESTORE: LoopEngine::restoreTake's
 	void drop() {
 		if (slot)
 			slot->release();
@@ -102,6 +103,7 @@ public:
 					break;
 				case ReelsOrder::ADOPT: engine.adoptSlot(o.slot); break;
 				case ReelsOrder::COPY: engine.copyTake(o.take); break;
+				case ReelsOrder::RESTORE: engine.restoreTake(o.slot, o.replaces); break;
 			}
 		}
 		found->playing.store(engine.playingSlot(), std::memory_order_release);
@@ -136,6 +138,12 @@ struct SlotBoard {
 	std::atomic<int> saveResult{SAVE_NONE};
 	std::atomic<int> restore{kNoRestore};        // a patch's current slot, -1 for LIVE
 	static constexpr int kNoRestore = -2;
+	// LIVE as the patch kept it: on its way from when its file is asked for
+	// until a looper has it, or it couldn't be loaded. liveId is the last one
+	// a looper was given.
+	std::atomic<LoopSlot*> liveDelivery{nullptr};
+	std::atomic<bool> liveWaiting{false};
+	std::atomic<uint32_t> liveId{0};
 
 	// The audio thread's
 	std::atomic<uint32_t> loaded{0};             // a bit each
@@ -149,6 +157,8 @@ struct SlotBoard {
 	std::atomic<bool> unsaved{false};            // LIVE holds something no file does
 
 	~SlotBoard() {
+		if (LoopSlot* s = liveDelivery.load())
+			s->release();
 		for (auto& d : delivery)
 			if (LoopSlot* s = d.load())
 				s->release();
@@ -241,6 +251,7 @@ public:
 			follow(link);
 			if (failed && target_ >= 0 && !loaded_[target_])
 				target_ = indexOf(asked_);   // empty, or it couldn't be loaded
+			restoreLive(link);
 			keepSaving(link);
 			// One order at a time, a saved recording's slot first
 			if (adopting_ >= 0 && !link.orders.full()) {
@@ -337,6 +348,11 @@ private:
 		refusals_ = refusals;
 		if (!upToDate)
 			return;   // it hasn't got to the last order yet
+		if (restoring_) {   // a new recording, but not one just made
+			restoring_ = false;
+			board_.liveWaiting.store(false, std::memory_order_release);
+			version_ = version;
+		}
 		const uint32_t now = waiting != LoopEngine::kNoSlot ? waiting : playing;
 		// Recording and Clear also call off a slot that's still loading. An empty
 		// looper made ready for a new sample rate doesn't.
@@ -349,6 +365,19 @@ private:
 			asked_ = now;
 			target_ = indexOf(now);
 		}
+	}
+
+	void restoreLive(ReelsLink& link) {
+		if (link.orders.full() || !board_.liveDelivery.load(std::memory_order_relaxed))
+			return;
+		LoopSlot* s = board_.liveDelivery.exchange(nullptr, std::memory_order_acquire);
+		if (!s)
+			return;
+		ReelsOrder o{ReelsOrder::RESTORE, s};
+		o.replaces = board_.liveId.load(std::memory_order_relaxed);
+		board_.liveId.store(s->id, std::memory_order_release);   // before the looper has it
+		order(link, o);
+		restoring_ = true;
 	}
 
 	void keepSaving(ReelsLink& link) {
@@ -383,6 +412,7 @@ private:
 	Saving saving_ = IDLE;
 	uint32_t copiedFrom_ = 0;  // the session the last copy was made in
 	int adopting_ = -1;
+	bool restoring_ = false;   // the last order but for later ones brought LIVE back
 };
 
 } // namespace loooop

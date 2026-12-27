@@ -928,11 +928,59 @@ void LoopEngine::copyFromSlot() {
 		for (std::size_t i = copied_; i < end; ++i)
 			bufL_[i] = bufR_[i] = static_cast<float>(p[i]) * scale;
 	copied_ = end;
+	toCopy_.store(static_cast<uint32_t>(copying_->length - end), std::memory_order_release);
 	if (end < copying_->length) return;
 	copying_->release();
 	copying_ = nullptr;
 	publishLoop();
 	bumpWaveformRevision();
+}
+
+bool LoopEngine::restoreTake(LoopSlot* slot, uint32_t replaces) {
+	const bool free = replaces ? takeOrigin() == replaces : takeLength() == 0;
+	if (recording_ || !free || slot->length == 0) {
+		slot->release();
+		return false;
+	}
+	slot->length = std::min(slot->length, maxSamples_);
+	if (copying_) copying_->release();
+	copying_ = slot;
+	copied_ = 0;
+	changeTake();
+	restoredVersion_ = takeVersion_;
+	restoredFrom_ = slot->id;
+	const std::size_t length = slot->length;
+	if (!slot_) outline_ = slot->outline;
+	copyFromSlot();
+	if (slot_) takeLen_ = length;   // the one playing plays on
+	else {
+		setLoopLength(length);
+		for (int i = 0; i < numHeads_; ++i)
+			if (heads_[i].playing) {
+				startFade(heads_[i]);
+				restartHead(i);
+			}
+	}
+	publishLoop();
+	bumpWaveformRevision();
+	return true;
+}
+
+void LoopEngine::readTake(std::vector<float>& out) const {
+	const bool first = recording_ && loopLen_ == 0;
+	const std::size_t n = std::min(first ? writeIdx_ : takeLength(), bufL_.size());
+	out.resize(2 * n);
+	const loooop::LoopSlot* rest = copying_;
+	for (std::size_t i = 0; i < n; ++i) {
+		if (rest && i >= copied_ && i < rest->length) {
+			const int16_t* p = &rest->samples[i * rest->channels];
+			out[2 * i] = static_cast<float>(p[0]) * rest->scale;
+			out[2 * i + 1] = static_cast<float>(p[rest->channels - 1]) * rest->scale;
+		} else {
+			out[2 * i] = bufL_[i];
+			out[2 * i + 1] = bufR_[i];
+		}
+	}
 }
 
 bool LoopEngine::adoptSlot(LoopSlot* slot) {
@@ -994,4 +1042,5 @@ void LoopEngine::dropSlots() {
 	if (slot_) slot_->release();
 	if (copying_) copying_->release();
 	slot_ = copying_ = nullptr;
+	toCopy_.store(0, std::memory_order_release);
 }

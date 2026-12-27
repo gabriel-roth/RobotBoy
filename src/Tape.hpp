@@ -5,8 +5,8 @@
 // Tape: a tape machine's transport for Loooop and Löp, on either side of one.
 // It multiplies the speed of every playhead by the tape's: play and pause with
 // inertia, three speeds each way (four when superfast), wow, and SCRUB to pull it by
-// hand. The transport is loooop::TapeTransport; the looper follows it, and plays the clunk of its
-// buttons, through TapeLink (LooperModule::updateTape). DRIVE and WEAR color the looper's mix like
+// hand. The transport is loooop::TapeTransport; the looper follows it
+// through TapeLink (LooperModule::updateTape). DRIVE and WEAR color the looper's mix like
 // tape: the looper runs that too (loooop::TapeSound), so no audio passes between the modules.
 struct Tape : Module, loooop::TapeLink {
 	// The order MetaModule maps knobs in (unreleased: no saved patches to keep)
@@ -19,7 +19,6 @@ struct Tape : Module, loooop::TapeLink {
 		WEAR_PARAM,
 		WOW_PARAM,
 		INERTIA_PARAM,
-		CLICK_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -73,6 +72,5 @@ struct Tape : Module, loooop::TapeLink {
 
 private:
 	void control(const ProcessArgs& args, bool settling);
-	void clunk();
 	void reverse();
 };

@@ -1,4 +1,4 @@
-// Tape: the transport, SELECT, and the button click.
+// Tape: the transport, SPEED's CV, SCRUB, and the stop fade.
 #include "../../src/loooop/TapeMachine.hpp"
 #include <cstdio>
 
@@ -114,20 +114,7 @@ static void testScrub() {
 	check(t.speed() == 0.f, "a paused tape comes to rest again");
 }
 
-static void testClick() {
-	TapeClick c;
-	check(c.next() == 0.f, "silent until fired");
-	c.fire(48000.f);
-	float peak = 0.f, end = 0.f;
-	for (int i = 0; i < 1900; ++i) {
-		end = c.next();
-		peak = std::max(peak, std::fabs(end));
-	}
-	check(peak > 0.4f && peak <= 1.f, "loud enough, never over");
-	check(std::fabs(end) < 0.01f, "has died away before it's cut off");
-	for (int i = 0; i < 100; ++i)
-		end = c.next();
-	check(end == 0.f, "then silent");
+static void testGain() {
 	check(tapeGain(0.f) == 0.f && tapeGain(-1.f) == 1.f && tapeGain(0.5f) == 1.f, "gain: silent at rest, full at speed either way");
 }
 
@@ -135,6 +122,6 @@ int main() {
 	testTransport();
 	testSpeedCv();
 	testScrub();
-	testClick();
+	testGain();
 	return failures ? 1 : 0;
 }

@@ -1,4 +1,4 @@
-// Frame: the keyframe bank, SELECT, GLIDE, and the engine's recall fade.
+// Frames: the keyframe bank, SELECT, GLIDE, and the engine's recall fade.
 #include "../../src/loooop/Keyframes.hpp"
 #include <cstdio>
 #include <cmath>
@@ -21,7 +21,7 @@ static Keyframe frame(float v, int heads = 4) {
 
 static void testBank() {
 	KeyframeBank b;
-	check(!b.select(0) && !b.step(1) && !b.random(5) && !b.update(frame(1)) && !b.remove(), "an empty bank does nothing");
+	check(!b.select(0) && !b.step(1) && !b.update(frame(1)) && !b.remove(), "an empty bank does nothing");
 	for (int i = 0; i < 4; ++i)
 		b.save(frame(i));
 	check(b.count() == 4 && b.current() == 3, "save adds at the end and makes it current");
@@ -40,14 +40,6 @@ static void testBank() {
 	b.select(50);
 	check(b.current() == 1, "select stops at the last one");
 	b.save(frame(5));
-	bool same = false, seen[3] = {};
-	for (uint32_t r = 0; r < 64; ++r) {
-		b.select(1);
-		b.random(r << 26);
-		same |= b.current() == 1;
-		seen[b.current()] = true;
-	}
-	check(!same && seen[0] && seen[2], "random never repeats the current one and reaches the rest");
 	b.remove(), b.remove(), b.remove();
 	check(b.count() == 0 && b.current() == -1, "deleting them all leaves none current");
 	while (b.save(frame(1))) {}

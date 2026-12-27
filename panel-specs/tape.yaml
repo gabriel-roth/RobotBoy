@@ -6,11 +6,11 @@
 # src/Tape.cpp.
 #  - One plate with all the controls, in Löp's grey, outlined in the red of
 #    Loooop's first playhead. The outline starts and ends at the title. And
-#    Loooop's lines from each control to its jack (CLICK has none).
+#    Loooop's lines from each control to its jack.
 #  - From the top, how the tape moves: SCRUB, large, between arrows for its two
 #    directions, its jack as close under it as the other knobs' (1.0), over
 #    SPEED and INERTIA. Then how it sounds: WOW, DRIVE and WEAR. Then its
-#    buttons, PLAY and REVERSE, and how loud they CLICK.
+#    buttons, PLAY and REVERSE, midway between the columns.
 #  - Three columns 15.9 apart about the panel's center.
 #  - In each row the knob is 6.8 below its label's baseline (buttons 7.1) and
 #    the jack 9.8 below that. 5.7 between the groups, 3.2 to 3.6 at the ends.
@@ -22,7 +22,7 @@ theme:
   title_color: "#e8e8e8"  # softer than the white labels (white at 88% over #3d3d3d)
 
 title:
-  size: 9     # as on Frame
+  size: 9     # as on Frames
   valign: center
   dy: 0.2
   tracking: 1.2   # clear of the screws
@@ -62,14 +62,12 @@ elements:
   - {name: DRIVE_INPUT, x: 25.4, y: 86.6}
   - {name: WEAR_INPUT, x: 41.3, y: 86.6}
 
-  - {text: PLAY, x: 9.5, y: 98.4}
-  - {text: REVERSE, x: 25.4, y: 98.4}
-  - {text: CLICK, x: 41.3, y: 98.4}
-  - {name: PLAY_PARAM, widget: VCVButton, x: 9.5, y: 105.5}
-  - {name: REVERSE_PARAM, widget: VCVButton, x: 25.4, y: 105.5}
-  - {name: CLICK_PARAM, x: 41.3, y: 105.5}
-  - {name: PLAY_INPUT, x: 9.5, y: 115.3}
-  - {name: REVERSE_INPUT, x: 25.4, y: 115.3}
+  - {text: PLAY, x: 17.45, y: 98.4}
+  - {text: REVERSE, x: 33.35, y: 98.4}
+  - {name: PLAY_PARAM, widget: VCVButton, x: 17.45, y: 105.5}
+  - {name: REVERSE_PARAM, widget: VCVButton, x: 33.35, y: 105.5}
+  - {name: PLAY_INPUT, x: 17.45, y: 115.3}
+  - {name: REVERSE_INPUT, x: 33.35, y: 115.3}
 
 connectors:
   - [SCRUB_PARAM, SCRUB_INPUT]

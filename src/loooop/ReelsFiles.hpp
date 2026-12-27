@@ -62,6 +62,22 @@ public:
 		folder_ = path;
 	}
 
+	// Loads the recording a patch was closed with, for a looper with none.
+	// Again when the rate changes, in case it hasn't been recorded on since.
+	void restoreLive(const std::string& path) {
+		Lock lock(*this);
+		livePath_ = path;
+		liveRate_ = 0.f;
+		board_.liveWaiting.store(!path.empty(), std::memory_order_release);
+	}
+
+	// The patch has another by now, or none
+	void forgetLive() {
+		Lock lock(*this);
+		livePath_.clear();
+		board_.liveWaiting.store(false, std::memory_order_release);
+	}
+
 	// The engine's; the files are loaded again when it changes
 	void setRate(float rate) { rate_.store(rate, std::memory_order_relaxed); }
 
@@ -71,8 +87,9 @@ public:
 		SharedBlock::sweep();
 		tellNotice();
 		const bool saved = saveStep();
+		const bool restored = liveStep();
 		const bool loaded = loadStep();
-		return saved || loaded;
+		return saved || restored || loaded;
 	}
 
 private:
@@ -150,6 +167,37 @@ private:
 			case SlotBoard::TOO_LONG_TO_OVERDUB: host_.say("TOO LONG TO OVERDUB"); break;
 			case SlotBoard::NO_FILES: host_.say("NO FILES LOADED"); break;
 		}
+	}
+
+	// ---- LIVE, from the patch ----
+
+	// Its memory isn't counted against the slots' limit: it goes back once the
+	// looper has copied it.
+	bool liveStep() {
+		const float rate = rate_.load(std::memory_order_relaxed);
+		if (rate <= 0.f)
+			return false;
+		{
+			TryLock lock(*this);
+			if (!lock)
+				return true;
+			if (rate != liveRate_ && !livePath_.empty()) {
+				live_.begin(livePath_, rate, SIZE_MAX);
+				liveRate_ = rate;
+			}
+		}
+		if (!live_.busy())
+			return false;
+		const Step s = live_.step();
+		if (s == Step::Done) {
+			if (LoopSlot* old = board_.liveDelivery.exchange(live_.take(), std::memory_order_acq_rel))
+				old->release();
+		}
+		else if (s == Step::Failed) {
+			board_.liveWaiting.store(false, std::memory_order_release);
+			host_.say("CAN'T READ LIVE");
+		}
+		return true;
 	}
 
 	// ---- Loading ----
@@ -427,10 +475,12 @@ private:
 	std::array<Entry, kReelsSlots> entries_;          // the lock's
 	std::array<bool, kReelsSlots> keepPosition_{};    // the lock's
 	std::string folder_;                             // the lock's
+	std::string livePath_;                           // the lock's
+	float liveRate_ = 0.f;                           // the lock's: what it was loaded at
 	std::atomic<float> rate_{0.f};
 
 	// The background thread's
-	SlotLoader loader_;
+	SlotLoader loader_, live_;
 	Step loaded_ = Step::More;   // how far the job has got
 	int job_ = -1;               // the slot being loaded
 	uint32_t jobGeneration_ = 0;

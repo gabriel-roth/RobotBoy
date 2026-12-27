@@ -6,7 +6,7 @@
 #include <atomic>
 #include <cmath>
 
-// Frame' keyframes, apart from Rack so the tests can reach them.
+// Frames' keyframes, apart from Rack so the tests can reach them.
 namespace loooop {
 
 // A playhead's knobs, in the order both loopers have them. Löp's playhead
@@ -106,15 +106,6 @@ public:
 		return n > 0 && select(((current() + by) % n + n) % n);
 	}
 
-	// Any frame but the current one, from a random 32-bit number
-	bool random(uint32_t r) {
-		const int n = count();
-		if (n < 2 || current() < 0)
-			return select(0);
-		const int i = int((uint64_t(r) * uint32_t(n - 1)) >> 32);
-		return select(i < current() ? i : i + 1);
-	}
-
 private:
 	std::array<Keyframe, kMax> frames_{};
 	std::atomic<int> count_{0};
@@ -169,17 +160,17 @@ private:
 	float time_ = 0.f, rate_ = 1.f;
 };
 
-// The link between Frame and a looper (see LooperExpander). The looper
-// fills `now`; Frame fills `target`, then counts the recall. If two
+// The link between Frames and a looper (see LooperExpander). The looper
+// fills `now`; Frames fills `target`, then counts the recall. If two
 // recalls overlap, the second one's count makes the looper read again.
 struct KeyframeLink : LooperExpander {
 	using Values = std::array<std::atomic<float>, kKeyframeValues>;
 
-	// Looper to Frame, every control block. 0 heads: nothing yet
+	// Looper to Frames, every control block. 0 heads: nothing yet
 	Values now{};
 	std::atomic<int> nowHeads{0};
 	std::atomic<bool> gliding{false};
-	// Frame to the looper
+	// Frames to the looper
 	Values target{};
 	std::atomic<int> targetHeads{0};
 	std::atomic<uint32_t> recalls{0};

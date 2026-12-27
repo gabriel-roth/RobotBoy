@@ -10,7 +10,7 @@
   "modules": [
     { "slug": "Loooop", "name": "Loooop", "description": "Stereo RAM looper with four independent playheads.", "tags": ["Sampler", "Recording"] },
     { "slug": "Lop", "name": "Löp", "description": "Lop: Stereo RAM looper with a single playhead.", "tags": ["Sampler", "Recording"] },
-    { "slug": "Frame", "name": "Frame", "description": "Keyframe expander for Loooop and Löp: saves the playhead knobs and recalls them.", "tags": ["Expander", "Controller"] },
+    { "slug": "Frames", "name": "Frames", "description": "Keyframe expander for Loooop and Löp: saves the playhead knobs and recalls them.", "tags": ["Expander", "Controller"] },
     { "slug": "Tape", "name": "Tape", "description": "Tape machine expander for Loooop and Löp: start, stop, speed and direction, with inertia, wow, tape saturation and wear.", "tags": ["Expander", "Controller"] },
     { "slug": "Reels", "name": "Reels", "description": "WAV file expander for Loooop and Löp: loads files into eight slots to switch and shuffle between, and saves recordings.", "tags": ["Expander", "Controller", "Sampler"] },
     { "slug": "MF20Filter", "name": "MF-20", "description": "Korg MS-20-style filter.", "tags": ["Filter"] },

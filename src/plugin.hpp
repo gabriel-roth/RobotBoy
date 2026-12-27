@@ -9,7 +9,7 @@ extern Plugin* pluginInstance;
 
 extern Model* modelLoooop;
 extern Model* modelLop;
-extern Model* modelFrame;
+extern Model* modelFrames;
 extern Model* modelTape;
 extern Model* modelReels;
 extern Model* modelMF20Filter;

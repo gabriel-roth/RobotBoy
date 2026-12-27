@@ -4,7 +4,7 @@
 
 <img src="screenshots/Loooop.png" alt="Loooop module" height="500">
 
-A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document, along with three expanders: **[Frame](#frame)**, which saves and recalls the playhead knobs, **[Tape](#tape)**, a tape machine's transport and sound, and **[Reels](#reels)**, which plays WAV files and saves recordings.
+A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document, along with three expanders: **[Frames](#frames)**, which saves and recalls the playhead knobs, **[Tape](#tape)**, a tape machine's transport and sound, and **[Reels](#reels)**, which plays WAV files and saves recordings.
 
 ---
 
@@ -129,16 +129,16 @@ Its **Speed** knob controls playback rate (`1` = normal, below zero = backward);
 
 ## Using several expanders
 
-A looper can have one each of Frame, Tape, and Reels, on either side and in any order.
+A looper can have one each of Frames, Tape, and Reels, on either side and in any order.
 
 - **VCV Rack:** place them side by side, touching the looper or each other.
 - **MetaModule:** a module's **Expanders** menu has one place on its left and one on its right, and every expander has that menu too. To use all three on one side, attach the first on the looper's right, the second on the first one's right, and the third on the second one's right. Or go left all the way.
 
 ---
 
-## Frame
+## Frames
 
-**Frame** is an expander for Loooop and Löp that saves the playhead knobs as **keyframes** and recalls them from buttons, triggers, or CV. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu.
+**Frames** is an expander for Loooop and Löp that saves the playhead knobs as **keyframes** and recalls them from buttons, triggers, or CV. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu.
 
 A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level (on Löp, the first four). Recalling one moves the knobs and restarts the playheads that are playing. CVs still add to the knobs. There's room for 64 keyframes, which are saved with the patch, and they still work after you record a new loop.
 
@@ -146,13 +146,13 @@ A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level 
 - **UPDATE** — stores the current settings in the current keyframe.
 - **RESET** — goes back to the current keyframe as stored.
 - **DELETE** — removes the current keyframe and recalls the next.
-- **FIRST**, **PREV**, **NEXT**, **RANDOM** — recall another keyframe. PREV and NEXT wrap around.
+- **FIRST**, **PREV**, **NEXT** — recall another keyframe. PREV and NEXT wrap around.
 - **SELECT** — recalls a keyframe by number. Its **CV** adds one keyframe per semitone (1/12 V).
 - **GLIDE** — the time the knobs take to reach the new keyframe, up to 10 seconds. Its **CV** adds to the knob, and 10 V covers its whole range. With GLIDE up, the playheads carry on without restarting. A knob you turn during a glide stays where you put it.
 
 Every button except DELETE also has a trigger jack.
 
-The display shows each playhead's window as a bar pointing the way it plays, in a stronger color the faster it goes. The bars follow the knobs, so they move during a glide. An outline marks where the keyframe has a bar if that's somewhere else: where the glide is going, or what you've changed since. Below are the keyframe's number and how many there are. A dot after them means the knobs have moved away from the keyframe.
+The display shows each playhead's window as a bar pointing the way it plays, in a stronger color the faster it goes. On Loooop, the bar's height shows Level, and a playhead at 0 has no bar. The bars follow the knobs, so they move during a glide. An outline marks where the keyframe has a bar if that's somewhere else: where the glide is going, or what you've changed since. Below are the keyframe's number and how many there are. A dot after them means the knobs have moved away from the keyframe.
 
 In the options menu, **Recall** picks which knobs a keyframe moves, **Restart playheads** can be turned off, and **Delete all keyframes** clears the list. On MetaModule, a recalled knob won't match the physical knob mapped to it until you turn that knob.
 
@@ -160,13 +160,12 @@ In the options menu, **Recall** picks which knobs a keyframe moves, **Restart pl
 
 ## Tape
 
-**Tape** is an expander for Loooop and Löp that makes the loop behave like a tape machine: it starts and stops with inertia, changes speed and direction, wobbles, saturates, and wears out. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frame, Tape, and Reels, on either side and in any order. See [Using several expanders](#using-several-expanders).
+**Tape** is an expander for Loooop and Löp that makes the loop behave like a tape machine: it starts and stops with inertia, changes speed and direction, wobbles, saturates, and wears out. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frames, Tape, and Reels, on either side and in any order. See [Using several expanders](#using-several-expanders).
 
 The tape speed multiplies the **Speed** of every playhead, so four playheads at different speeds keep their relationship as the tape slows down or reverses. The playheads fade out as the tape stops. Recording isn't affected.
 
 - **SPEED** — sets the tape speed, from double speed in reverse (-2x) to double speed forward (2x). A speed chosen while paused takes effect when you press PLAY. Its **CV** turns the knob, one semitone per speed from 0 V. It acts when the voltage changes, so you can still use the knob. The options menu has other voltage ranges.
 - **SCRUB** — pulls the tape by hand, forward to the right and backward to the left, faster the faster you turn it. The whole knob covers 2 seconds of tape. Only its movement counts, not where it points. Once you stop turning, the tape goes back to what it was doing. 5 V at its jack pulls the tape as far as a full turn of the knob. Pause the tape to have the CV alone move it.
-- **CLICK** — the level of the transport's button sounds in the looper's mix.
 - **PLAY** — plays and pauses. Its jack takes a trigger, or, from the options menu, a gate that plays while it's high and pauses while it's low. While a gate is patched, the button does nothing. The button is lit while the tape plays, and stays dark if there's no looper beside Tape.
 - **REVERSE** — changes direction at once, without inertia, and turns the SPEED knob to match.
 - **WOW** — varies the speed by up to 10%. 5 V at its jack adds a full turn of the knob, for up to 20%.
@@ -182,7 +181,7 @@ The options menu sets the **Wow rate** and turns **Tape hiss** on or off. **Supe
 
 ## Reels
 
-**Reels** is an expander for Loooop and Löp that loads WAV files into eight slots, switches between them, and saves your recordings to files. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frame, Tape, and Reels, on either side and in any order. See [Using several expanders](#using-several-expanders).
+**Reels** is an expander for Loooop and Löp that loads WAV files into eight slots, switches between them, and saves your recordings to files. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frames, Tape, and Reels, on either side and in any order. See [Using several expanders](#using-several-expanders).
 
 The display lists the slots under **LIVE**, the looper's own recording. The looper plays whichever row is highlighted. A row that's only outlined is about to play. All the looper's controls work on a slot as they do on a recording.
 
@@ -204,6 +203,8 @@ Recording never changes a slot or its file. **Record** on an empty LIVE makes a 
 
 A slot longer than the looper's 60 seconds plays in full, but can't be overdubbed.
 
+**In VCV Rack**, the recording in LIVE is kept in the patch when you save the patch or quit, and it's back when you open it again. This makes the patch file bigger, by up to about 23 MB for a full 60 seconds at 48 kHz. On MetaModule, use **SAVE** to keep a recording.
+
 ### Files
 
 Reels plays WAV files of 8 to 64 bits at any sample rate, in mono or stereo. It uses the first two channels of files with more. It keeps them in memory as 16-bit audio at the engine's sample rate, and saves recordings as 32-bit stereo.
@@ -212,7 +213,7 @@ All the slots together hold 60 minutes of stereo at 48 kHz in VCV Rack, and 8 mi
 
 Recordings are saved as `Loop 001.wav` and so on, in `RobotBoy/Reels` in the Rack user folder, or on the MetaModule's SD card (or USB drive, if there's no card).
 
-A patch stores where its files are, not the audio. If a file has moved, Reels looks for one with the same name in `RobotBoy/Reels` and, on MetaModule, beside the patch.
+A patch stores where the slots' files are, not their audio. If a file has moved, Reels looks for one with the same name in `RobotBoy/Reels` and, on MetaModule, beside the patch.
 
 ### Options menu
 
