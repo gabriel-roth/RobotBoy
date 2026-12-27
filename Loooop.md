@@ -129,7 +129,7 @@ Its **Speed** knob controls playback rate (`1` = normal, below zero = backward);
 
 ---
 
-## Using several expanders
+## Using the expanders
 
 A looper can have one each of Frames, Tape, and Reels, on either side and in any order.
 
@@ -140,63 +140,61 @@ A looper can have one each of Frames, Tape, and Reels, on either side and in any
 
 ## Frames
 
-**Frames** is an expander for Loooop and Löp that saves the playhead knobs as **keyframes** and recalls them from buttons, triggers, or CV. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu.
+**Frames** is an expander for Loooop and Löp that saves the playhead knobs as **keyframes** and recalls them from buttons, triggers, or CV. 
 
 <img src="screenshots/Frames.png" alt="Frames module" height="500">
 
-A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level (on Löp, the first four). Recalling one moves the knobs and restarts the playheads that are playing. CVs still add to the knobs. There's room for 64 keyframes, which are saved with the patch, and they still work after you record a new loop. Loooop and Löp each have their own: move Frames from one to the other and it shows only the keyframes made there. The others are kept, and come back when you move it back.
+A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level (on Löp, the first four). Recalling one moves the knobs and restarts the playheads that are playing. CVs still add to the knobs. There's room for 64 keyframes, which are saved with the patch, and they still work after you record a new loop. Loooop and Löp each have their own: move Frames from one to the other and it shows only the keyframes made there. The others come back when you move it back.
 
-- **SAVE** — adds a keyframe with the current settings after the last one.
-- **RESET** — goes back to the current keyframe as stored.
-- **DELETE** — removes the current keyframe and recalls the next.
-- **FIRST**, **<**, **>** — recall the first, previous or next keyframe. **<** and **>** wrap around.
-- **SELECT** — recalls a keyframe by number. The knob's full turn covers the keyframes you've saved. Its **CV** adds to the knob, and 10 V covers all the keyframes.
-- **GLIDE** — the time the knobs take to reach the new keyframe, up to 10 seconds. Its **CV** adds to the knob, and 10 V covers its whole range. The playheads restart as the glide begins. A knob you turn during a glide stays where you put it.
+- **SAVE** — adds a keyframe with the current settings.
+- **RESET** — reverts the settings to the current keyframe.
+- **DELETE** — removes the current keyframe.
+- **FIRST**, **&lt;**, **&gt;** — recall the first, previous or next keyframe.
+- **SELECT** — recalls a keyframe by number.
+- **GLIDE** — the time the knobs take to reach the new keyframe, up to 10 seconds.
 
 Every button except DELETE also has a trigger jack.
 
-The display shows each playhead's window as a bar pointing the way it plays, in a stronger color the faster it goes. On Loooop, the bar's height shows Level, and a playhead at 0 has no bar. The bars follow the knobs, so they move during a glide. An outline marks where the keyframe has a bar if that's somewhere else: where the glide is going, or what you've changed since. Below are the keyframe's number and how many there are. A dot after them means the knobs have moved away from the keyframe.
-
-In the options menu, **Recall** picks which knobs a keyframe moves, **Restart playheads** can be turned off to let them carry on from where they are, and **Delete all keyframes** clears the list. On MetaModule, a recalled knob won't match the physical knob mapped to it until you turn that knob.
+In the options menu, **Recall** picks which knobs a keyframe moves, **Restart playheads** can be turned off to let them carry on from where they are, and **Delete all keyframes** clears the list.
 
 ---
 
 ## Tape
 
-**Tape** is an expander for Loooop and Löp that makes the loop behave like a tape machine: it starts and stops with inertia, changes speed and direction, wobbles, saturates, and wears out. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frames, Tape, and Reels, on either side and in any order. See [Using several expanders](#using-several-expanders).
+**Tape** is an expander for Loooop and Löp that makes the loop behave like a tape machine: it starts and stops with inertia, changes speed and direction, wobbles, saturates, and wears out.
 
 <img src="screenshots/Tape.png" alt="Tape module" height="500">
 
 The tape speed multiplies the **Speed** of every playhead, so four playheads at different speeds keep their relationship as the tape slows down or reverses. The playheads fade out as the tape stops. Recording isn't affected.
 
-- **SPEED** — sets the tape speed, from double speed in reverse (-2x) to double speed forward (2x). A speed chosen while paused takes effect when you press PLAY. Its **CV** turns the knob, one semitone per speed from 0 V. It acts when the voltage changes, so you can still use the knob. The options menu has other voltage ranges.
-- **SCRUB** — pulls the tape by hand, forward to the right and backward to the left, faster the faster you turn it. The whole knob covers 2 seconds of tape. Only its movement counts, not where it points. Once you stop turning, the tape goes back to what it was doing. 5 V at its jack pulls the tape as far as a full turn of the knob. Pause the tape to have the CV alone move it.
+- **SPEED** — sets the tape speed, from double speed in reverse (-2x) to double speed forward (2x). A speed chosen while paused takes effect when you press PLAY. Its **CV** turns the knob, one semitone per speed from 0 V. The options menu has other voltage ranges.
+- **SCRUB** — pulls the tape by hand, forward to the right and backward to the left, faster the faster you turn it. The whole knob covers 2 seconds of tape. Only its movement counts, not where it points. Once you stop turning, the tape goes back to what it was doing. 5 V at its jack pulls the tape as far as a full turn of the knob. Pause the tape to have the knob or CV alone move it.
 - **PLAY** — plays and pauses. Its jack takes a trigger, or, from the options menu, a gate that plays while it's high and pauses while it's low. While a gate is patched, the button does nothing. The button is lit while the tape plays, and stays dark if there's no looper beside Tape.
 - **REVERSE** — changes direction at once, without inertia, and turns the SPEED knob to match.
 - **WOW** — varies the speed by up to 10%. 5 V at its jack adds a full turn of the knob, for up to 20%.
-- **DRIVE** — tape saturation and compression, at about the same loudness all the way up. 5 V at its jack adds a full turn of the knob.
-- **WEAR** — ages the tape. The highs get duller and the lows fuller, and the sound grows less steady. Hiss joins in from about a third of the way up, and dropouts from about 60%. 5 V at its jack adds a full turn of the knob.
-- **INERTIA** — the time the tape takes to reach a new speed, 0.1 to 2 seconds. 5 V at its jack adds 2 seconds.
+- **DRIVE** — tape saturation and compression, at about the same loudness all the way up.
+- **WEAR** — ages the tape. The highs get duller and the lows fuller, and the sound grows less steady. Hiss joins in from about a third of the way up, and dropouts from about 60%.
+- **INERTIA** — the time the tape takes to reach a new speed, 0.1 to 2 seconds.
 
 DRIVE and WEAR color the loop in the looper's mix. They don't affect the dry signal, the recording, or Loooop's separate playhead outputs. With both at 0 the sound is untouched. WEAR follows the tape speed: slow tape is duller, and fast tape brighter.
 
-The options menu sets the **Wow rate** and turns **Tape hiss** on or off. **Superfast** adds -4x and 4x to the ends of the SPEED knob. On MetaModule the knob always has those positions, but they run at 2x until you turn Superfast on.
+The options menu sets the **Wow rate** and turns **Tape hiss** on or off. **Superfast** adds -4x and 4x to the ends of the SPEED knob. (On MetaModule the knob always displays those positions, but they run at 2x until you turn Superfast on.)
 
 ---
 
 ## Reels
 
-**Reels** is an expander for Loooop and Löp that loads WAV files into eight slots, switches between them, and saves your recordings to files. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frames, Tape, and Reels, on either side and in any order. See [Using several expanders](#using-several-expanders).
+**Reels** is an expander for Loooop and Löp that loads WAV files into eight slots, switches between them, and saves your recordings to files.
 
 <img src="screenshots/Reels.png" alt="Reels module" height="500">
 
-The display lists the slots under **TAKE**, the looper's own recording. The looper plays whichever row is highlighted. A row that's only outlined is about to play. All the looper's controls work on a slot as they do on a recording.
+The top row of the display is **TAKE**, the recording currently in the looper's buffer. The eight slots are below it. The looper plays whichever row is highlighted.
 
 - **TAKE** — goes back to the looper's own recording.
-- **<**, **>** — go to the slots on either side that have a file loaded, around the ends. They skip TAKE.
-- **SELECT** — chooses a slot. Its **CV** adds one slot per semitone from 0 V. It acts when the control moves, so you can still use the buttons.
+- **&lt;**, **&gt;** — go to the slots on either side that have a file loaded. They skip TAKE.
+- **SELECT** — chooses a slot. The knob's full turn covers the slots with files. Its **CV** adds to the knob, and 10 V covers them all.
 - **SAVE** — writes the recording to a new WAV file. The file takes the first empty slot, the looper carries on from there, and TAKE is empty again. If there's no empty slot, the file is only saved to disk. During a recording, it saves when the recording ends.
-- **LOAD** — chooses a WAV file for the first empty slot. It doesn't change what's playing.
+- **LOAD** — opens a browser to choose a WAV file for the first empty slot.
 - **CLEAR** — empties the current slot and moves to the next loaded one. It doesn't delete the file.
 - **RAND** — jumps to another loaded slot at random.
 
