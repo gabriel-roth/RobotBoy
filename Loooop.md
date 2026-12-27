@@ -4,7 +4,7 @@
 
 <img src="screenshots/Loooop.png" alt="Loooop module" height="500">
 
-A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document, along with three expanders: **[Frames](#frames)**, which saves and recalls the playhead knobs, **[Tape](#tape)**, a tape machine's transport and sound, and **[Reels](#reels)**, which plays WAV files and saves recordings.
+A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document, along with three expanders: **[Tape](#tape)** turns the looper into a tape emulator, **[Reels](#reels)** saves and loads WAV files, and **[Frames](#frames)** lets you morph between keyframes of the knob settings.
 
 ---
 
