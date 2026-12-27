@@ -2,7 +2,7 @@
 # (see panel-specs/README.md for setup):
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/tape.yaml --out res/Tape.svg
 #
-# Expander for Loooop and Löp. 10 HP. Keep every position in sync with
+# Expander for Loooop and Löp. 11 HP, as Frames and Reels. Keep every position in sync with
 # src/Tape.cpp.
 #  - One plate with all the controls, in Löp's grey, outlined in the red of
 #    Loooop's first playhead. The outline starts under the title, level with
@@ -12,14 +12,14 @@
 #    directions, its jack level with SPEED and INERTIA, which start beside the
 #    bottom of it. Then how it sounds: WOW, DRIVE and WEAR. Then its
 #    buttons, PLAY and REVERSE, midway between the columns.
-#  - Three columns 15.9 apart about the panel's center.
+#  - Three columns 18.4 apart about the panel's center.
 #  - In each row the knob is 8 below its label's baseline and the jack 11.6
 #    below that. SCRUB and the buttons, larger and smaller, keep the same gaps
 #    at their edges: 3.2 above and 2.8 below. 5 between the rows, 4.1
 #    above and below them.
 slug: Tape
 name: TAPE
-hp: 10
+hp: 11
 
 theme:
   title_color: "#e8e8e8"  # softer than the white labels (white at 88% over #3d3d3d)
@@ -30,47 +30,47 @@ title:
   dy: 0.2
   tracking: 1.51   # the same on Frames, Tape and Reels
   kern: [{pair: TA, em: -0.05}]   # the A's slope leaves a gap
-  x: 26.211   # centers the letters on the panel
+  x: 28.751   # centers the letters on the panel
 
 zones:
   # The outline: a plate in the color (#ff3b30 at 80% over #4b4b4b), and Löp's
   # grey (white at 14% over the panel) 0.4 inside it. Stacked plates, not a
   # glyph, so that the MetaModule faceplate has it too.
-  - {x: 1.5, y: 10.4, w: 47.8, h: 112.5, rx: 2, fill: '#db3e35', opacity: 1.0}
-  - {x: 1.9, y: 10.8, w: 47.0, h: 111.7, rx: 1.6, fill: '#585858', opacity: 1.0}
+  - {x: 1.5, y: 10.4, w: 52.88, h: 112.5, rx: 2, fill: '#db3e35', opacity: 1.0}
+  - {x: 1.9, y: 10.8, w: 52.08, h: 111.7, rx: 1.6, fill: '#585858', opacity: 1.0}
 
 glyphs:
-  - {src: glyphs/weaver/step-back.svg, at: [11.8, 29.0], scale: 1.8}
-  - {src: glyphs/weaver/step-forward.svg, at: [39.0, 29.0], scale: 1.8}
+  - {src: glyphs/weaver/step-back.svg, at: [14.34, 29.0], scale: 1.8}
+  - {src: glyphs/weaver/step-forward.svg, at: [41.54, 29.0], scale: 1.8}
 
 elements:
-  - {text: SCRUB, x: 25.4, y: 16.7}
-  - {name: SCRUB_PARAM, widget: RoundHugeBlackKnob, x: 25.4, y: 29.0}
-  - {name: SCRUB_INPUT, x: 25.4, y: 44.9}
+  - {text: SCRUB, x: 27.94, y: 16.7}
+  - {name: SCRUB_PARAM, widget: RoundHugeBlackKnob, x: 27.94, y: 29.0}
+  - {name: SCRUB_INPUT, x: 27.94, y: 44.9}
 
-  - {text: SPEED, x: 9.5, y: 36.9}
-  - {text: INERTIA, x: 41.3, y: 36.9}
-  - {name: SPEED_PARAM, x: 9.5, y: 44.9}
-  - {name: INERTIA_PARAM, x: 41.3, y: 44.9}
-  - {name: SPEED_INPUT, x: 9.5, y: 56.5}
-  - {name: INERTIA_INPUT, x: 41.3, y: 56.5}
+  - {text: SPEED, x: 9.54, y: 36.9}
+  - {text: INERTIA, x: 46.34, y: 36.9}
+  - {name: SPEED_PARAM, x: 9.54, y: 44.9}
+  - {name: INERTIA_PARAM, x: 46.34, y: 44.9}
+  - {name: SPEED_INPUT, x: 9.54, y: 56.5}
+  - {name: INERTIA_INPUT, x: 46.34, y: 56.5}
 
-  - {text: WOW, x: 9.5, y: 67.8}
-  - {text: DRIVE, x: 25.4, y: 67.8}
-  - {text: WEAR, x: 41.3, y: 67.8}
-  - {name: WOW_PARAM, x: 9.5, y: 75.8}
-  - {name: DRIVE_PARAM, x: 25.4, y: 75.8}
-  - {name: WEAR_PARAM, x: 41.3, y: 75.8}
-  - {name: WOW_INPUT, x: 9.5, y: 87.4}
-  - {name: DRIVE_INPUT, x: 25.4, y: 87.4}
-  - {name: WEAR_INPUT, x: 41.3, y: 87.4}
+  - {text: WOW, x: 9.54, y: 67.8}
+  - {text: DRIVE, x: 27.94, y: 67.8}
+  - {text: WEAR, x: 46.34, y: 67.8}
+  - {name: WOW_PARAM, x: 9.54, y: 75.8}
+  - {name: DRIVE_PARAM, x: 27.94, y: 75.8}
+  - {name: WEAR_PARAM, x: 46.34, y: 75.8}
+  - {name: WOW_INPUT, x: 9.54, y: 87.4}
+  - {name: DRIVE_INPUT, x: 27.94, y: 87.4}
+  - {name: WEAR_INPUT, x: 46.34, y: 87.4}
 
-  - {text: PLAY, x: 17.45, y: 98.6}
-  - {text: REVERSE, x: 33.35, y: 98.6}
-  - {name: PLAY_PARAM, widget: VCVButton, x: 17.45, y: 104.9}
-  - {name: REVERSE_PARAM, widget: VCVButton, x: 33.35, y: 104.9}
-  - {name: PLAY_INPUT, x: 17.45, y: 114.8}
-  - {name: REVERSE_INPUT, x: 33.35, y: 114.8}
+  - {text: PLAY, x: 18.74, y: 98.6}
+  - {text: REVERSE, x: 37.14, y: 98.6}
+  - {name: PLAY_PARAM, widget: VCVButton, x: 18.74, y: 104.9}
+  - {name: REVERSE_PARAM, widget: VCVButton, x: 37.14, y: 104.9}
+  - {name: PLAY_INPUT, x: 18.74, y: 114.8}
+  - {name: REVERSE_INPUT, x: 37.14, y: 114.8}
 
 connectors:
   - [SCRUB_PARAM, SCRUB_INPUT]
