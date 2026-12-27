@@ -1,5 +1,6 @@
 #pragma once
 #include "plugin.hpp"
+#include "BeadsExpander.hpp"
 
 struct BeadsModule;
 
@@ -11,7 +12,7 @@ struct BeadsModule;
 enum LucarneSlot { kSlotParticules = 0, kSlotRetours = 1, kNumSlots = 2 };
 extern int lucarneDefaultScheme[kNumSlots];   // VCV: the "Make default" schemes, kept in settings.json
 
-struct Lucarne : Module {
+struct Lucarne : Module, BeadsExpander {
 	int colorScheme[kNumSlots];   // indexes into lucarne::kSchemes; saved with the patch
 	Lucarne() {
 		config(0, 0, 0, 0);
@@ -29,6 +30,6 @@ struct Lucarne : Module {
 	}
 #endif
 	// The module it shows: Particules or Retours on the left, else on the
-	// right, else null. Called from the audio and UI threads.
+	// right, directly or past other expanders, else null. Called from the audio and UI threads.
 	BeadsModule* source() const;
 };

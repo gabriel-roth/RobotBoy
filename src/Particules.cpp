@@ -87,8 +87,10 @@ struct Particules : BeadsModule {
 	std::atomic<bool> scaleChanged{true};
 	robotboy_beads::ScalePitchLock pitchLock;
 
-	// A Cuckoo on either side (the left one if both; not one a Mockingbird
-	// has). While attached its SCALE and ROOT set Lock pitch, which keeps
+	// The expanders around it (BeadsExpander.hpp), read every 32 samples
+	BeadsRow row;
+
+	// The nearest Cuckoo (the left one of two; not one a Mockingbird has). While attached its SCALE and ROOT set Lock pitch, which keeps
 	// them once it goes, and its RANDOM picks a chord of the Lock pitch mode
 	// (chordSeed), voiced over its RANGE/BASE window; the chord applies only
 	// while a Cuckoo is attached. Saved as "cuckooChord".
@@ -186,13 +188,14 @@ struct Particules : BeadsModule {
 	// its SCALE, ROOT and window. A newly found Cuckoo first turns SCALE and
 	// ROOT to match Lock pitch, and its earlier presses don't count.
 	void linkCuckoo() {
-		auto find = [](Module* m) -> Cuckoo* {
-			Cuckoo* c = dynamic_cast<Cuckoo*>(m);
-			return c && !c->mockingbirdLinked.load(std::memory_order_relaxed) ? c : nullptr;
-		};
-		Cuckoo* c = find(leftExpander.module);
-		if (!c)
-			c = find(rightExpander.module);
+		Cuckoo* c = nullptr;
+		row.readNearest(this, [&](BeadsExpander* e) {
+			Cuckoo* found = c ? nullptr : dynamic_cast<Cuckoo*>(e);
+			// One between two Particules works for the one on its left
+			if (found && !found->mockingbirdLinked.load(std::memory_order_relaxed)
+					&& findBeadsHost<Particules>(found) == this)
+				c = found;
+		});
 		if (c != cuckoo) {
 			cuckoo = c;
 			if (c) {
@@ -228,9 +231,9 @@ struct Particules : BeadsModule {
 	// Each sample: a RANDOM press or trigger since the last look gives a new
 	// chord, or clears the chord if there is one and Cuckoo's "Second Random
 	// clears chord" names that source (nothing while Lock pitch is Off). Only while that Cuckoo is still
-	// beside us: a removed one has already left the expander slots.
+	// in the row: a removed one has already left the expander slots.
 	void takeCuckoo() {
-		if (!cuckoo || (leftExpander.module != cuckoo && rightExpander.module != cuckoo))
+		if (!cuckoo || !row.intact(this))
 			return;
 		uint32_t r = cuckoo->requests.load(std::memory_order_acquire);
 		if (r == cuckooSeen)
