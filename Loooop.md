@@ -188,7 +188,7 @@ The options menu sets the **Wow rate** and turns **Tape hiss** on or off. **Supe
 
 <img src="screenshots/Reels.png" alt="Reels module" height="500">
 
-The first slot on the display is **TAKE**, which refers to the recording currently in the looper's buffer. The looper plays whichever row is highlighted.
+The top row of the display is **TAKE**, the recording currently in the looper's buffer. The eight slots are below it. The looper plays whichever row is highlighted.
 
 - **TAKE** — goes back to the looper's own recording.
 - **&lt;**, **&gt;** — go to the slots on either side that have a file loaded. They skip TAKE.
