@@ -130,6 +130,28 @@ static void choosing() {
 	check(r.said == "NO FILES LOADED", "then there are no more");
 }
 
+static void selecting() {
+	check(countSlots(0b100101) == 3 && nthSlot(0b100101, 0) == 0 && nthSlot(0b100101, 1) == 2 && nthSlot(0b100101, 2) == 5, "SELECT counts only the slots with files");
+	check(nthSlot(0b100101, 3) == -1 && nthSlot(0, 0) == -1, "and there's nothing past them");
+	check(slotAt(0b100101, 0.f) == 0.f && slotAt(0b100101, 0.5f) == 1.f && slotAt(0b100101, 1.f) == 2.f, "a full turn covers them");
+	check(slotAt(0, 1.f) == 0.f && slotAt(0b100, 1.f) == 0.f, "none or one: there's nowhere to turn to");
+	Rig r;
+	for (int i : {1, 6})
+		r.files.set(i, file("s" + std::to_string(i) + ".wav", 0.1f));
+	r.run();
+	check(r.board.filled == 0b1000010u && r.board.loaded == 0u, "files on their way count");
+	bool steady = true;
+	for (int i = 0; i < 300; i++) {
+		r.work(1);
+		r.run(1);
+		steady &= r.board.filled == 0b1000010u;
+	}
+	r.settle();
+	check(steady && r.board.loaded == 0b1000010u, "and go on counting as they arrive");
+	r.files.set(1, ""); r.settle();
+	check(r.board.filled == 0b1000000u, "an emptied slot doesn't");
+}
+
 static void loading() {
 	Rig r;
 	r.record(0.9f);
@@ -366,6 +388,7 @@ int main() {
 	char name[] = "/tmp/reels-test-XXXXXX";
 	dir = mkdtemp(name);
 	choosing();
+	selecting();
 	loading();
 	folders();
 	limits();

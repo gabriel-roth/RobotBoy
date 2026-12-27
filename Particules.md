@@ -111,6 +111,8 @@ Open the context menu on the panel in VCV Rack, or open Options on MetaModule:
 
 In VCV Rack, place Lucarne directly beside Particules. On MetaModule (firmware 2.4 or later), add Lucarne and attach it from Particules' **Expanders…** menu; tap the display to see it fullscreen. Lucarne has no effect on the sound. See the [Lucarne manual](Lucarne.md) for details.
 
+Two other expanders also work with Particules: **[Frames](Loooop.md#frames)** saves and recalls its knob settings, and **[Cuckoo](Mockingbird.md#cuckoo)** sets Lock pitch and picks random chords.
+
 ---
 
 ## Patch ideas

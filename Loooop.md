@@ -4,7 +4,7 @@
 
 <img src="screenshots/Loooop.png" alt="Loooop module" height="500">
 
-A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document, along with three expanders: **[Frames](#frames)**, which saves and recalls the playhead knobs, **[Tape](#tape)**, a tape machine's transport and sound, and **[Reels](#reels)**, which plays WAV files and saves recordings.
+A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document, along with three expanders: **[Tape](#tape)** turns the looper into a tape emulator, **[Reels](#reels)** saves and loads WAV files, and **[Frames](#frames)** lets you morph between keyframes of the knob settings.
 
 ---
 
@@ -142,6 +142,8 @@ A looper can have one each of Frames, Tape, and Reels, on either side and in any
 
 **Frames** is an expander for Loooop and Löp that saves the playhead knobs as **keyframes** and recalls them from buttons, triggers, or CV. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu.
 
+<img src="screenshots/Frames.png" alt="Frames module" height="500">
+
 A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level (on Löp, the first four). Recalling one moves the knobs and restarts the playheads that are playing. CVs still add to the knobs. There's room for 64 keyframes, which are saved with the patch, and they still work after you record a new loop. Loooop and Löp each have their own: move Frames from one to the other and it shows only the keyframes made there. The others are kept, and come back when you move it back.
 
 - **SAVE** — adds a keyframe with the current settings after the last one.
@@ -163,6 +165,8 @@ In the options menu, **Recall** picks which knobs a keyframe moves, **Restart pl
 
 **Tape** is an expander for Loooop and Löp that makes the loop behave like a tape machine: it starts and stops with inertia, changes speed and direction, wobbles, saturates, and wears out. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frames, Tape, and Reels, on either side and in any order. See [Using several expanders](#using-several-expanders).
 
+<img src="screenshots/Tape.png" alt="Tape module" height="500">
+
 The tape speed multiplies the **Speed** of every playhead, so four playheads at different speeds keep their relationship as the tape slows down or reverses. The playheads fade out as the tape stops. Recording isn't affected.
 
 - **SPEED** — sets the tape speed, from double speed in reverse (-2x) to double speed forward (2x). A speed chosen while paused takes effect when you press PLAY. Its **CV** turns the knob, one semitone per speed from 0 V. It acts when the voltage changes, so you can still use the knob. The options menu has other voltage ranges.
@@ -183,6 +187,8 @@ The options menu sets the **Wow rate** and turns **Tape hiss** on or off. **Supe
 ## Reels
 
 **Reels** is an expander for Loooop and Löp that loads WAV files into eight slots, switches between them, and saves your recordings to files. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frames, Tape, and Reels, on either side and in any order. See [Using several expanders](#using-several-expanders).
+
+<img src="screenshots/Reels.png" alt="Reels module" height="500">
 
 The display lists the slots under **TAKE**, the looper's own recording. The looper plays whichever row is highlighted. A row that's only outlined is about to play. All the looper's controls work on a slot as they do on a recording.
 

@@ -53,9 +53,13 @@ Reels::Reels() : files(board, kMemory, {saveFolder, fileNames, elsewhere, [this]
 	configButton(SAVE_PARAM, "Save");
 	configButton(LOAD_PARAM, "Load");
 	configButton(CLEAR_PARAM, "Clear slot");
-	ParamQuantity* select = configParam(SELECT_PARAM, 1.f, kSlots, 1.f, "Select");
-	select->snapEnabled = true;
+	ParamQuantity* select = configParam<SelectQuantity>(SELECT_PARAM, 0.f, 1.f, 0.f, "Select");
 	select->randomizeEnabled = false;
+#ifdef METAMODULE
+	// It shows a knob's plain value, never getDisplayValue's
+	select->unit = "%";
+	select->displayMultiplier = 100.f;
+#endif
 	configInput(TAKE_INPUT, "Take trigger");
 	configInput(PREV_INPUT, "Previous trigger");
 	configInput(NEXT_INPUT, "Next trigger");
@@ -122,11 +126,21 @@ void Reels::process(const ProcessArgs& args) {
 		deck.live();
 	else if (click >= 0)
 		deck.select(click);
-	const float knob = params[SELECT_PARAM].getValue() - 1.f, cv = inputs[SELECT_INPUT].getVoltage();
-	if (settling)
-		selector.prime(knob, cv);
-	else if (selector.process(knob, cv))
-		deck.select(selector.number());
+	// As Frames': SELECT covers the slots with files, and when those change,
+	// what it points at does too, but only a turn or a new voltage chooses.
+	// The CV adds to the knob, 10 V for all of it.
+	const uint32_t slots = board.filled.load(std::memory_order_relaxed);
+	const bool changed = slots != selectSlots;
+	if (changed)
+		selector.resize(loooop::countSlots(selectSlots = slots));
+	const float wanted = loooop::slotAt(slots, params[SELECT_PARAM].getValue() + inputs[SELECT_INPUT].getVoltage() * 0.1f);
+	if (settling || changed)
+		selector.prime(wanted, 0.f);
+	else if (selector.process(wanted, 0.f)) {
+		const int slot = loooop::nthSlot(slots, selector.number());
+		if (slot >= 0)
+			deck.select(slot);
+	}
 	deck.update(*this, answered, LoopEngine::Arrive(arrive.load(std::memory_order_relaxed)));
 }
 
@@ -541,7 +555,7 @@ struct ReelsWidget : ModuleWidget {
 			if (i < R::kTriggers)
 				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(at, jack[row])), module, i));
 		}
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(x[3], control[0])), module, R::SELECT_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(x[3], control[0])), module, R::SELECT_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[3], jack[0])), module, R::SELECT_INPUT));
 	}
 
