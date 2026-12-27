@@ -21,7 +21,7 @@ static Keyframe frame(float v, int heads = 4) {
 
 static void testBank() {
 	KeyframeBank b;
-	check(!b.select(0) && !b.step(1) && !b.update(frame(1)) && !b.remove(), "an empty bank does nothing");
+	check(!b.select(0) && !b.step(1) && !b.remove(), "an empty bank does nothing");
 	for (int i = 0; i < 4; ++i)
 		b.save(frame(i));
 	check(b.count() == 4 && b.current() == 3, "save adds at the end and makes it current");
@@ -30,8 +30,6 @@ static void testBank() {
 	b.step(-1);
 	check(b.current() == 3, "previous wraps");
 	b.select(1);
-	b.update(frame(9));
-	check(b.frame(1).values[0] == 9 && b.count() == 4, "update replaces the current one");
 	b.remove();
 	check(b.count() == 3 && b.current() == 1 && b.frame(1).values[0] == 2, "after a delete the next one takes its number");
 	b.select(2);

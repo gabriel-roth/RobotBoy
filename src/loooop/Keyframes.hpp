@@ -71,13 +71,6 @@ public:
 		return true;
 	}
 
-	bool update(const Keyframe& f) {
-		if (current() < 0)
-			return false;
-		frames_[current()] = f;
-		return true;
-	}
-
 	// Deletes the current frame; the next one takes its number, or the one
 	// before when it was the last.
 	bool remove() {

@@ -145,7 +145,6 @@ A looper can have one each of Frames, Tape, and Reels, on either side and in any
 A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level (on Löp, the first four). Recalling one moves the knobs and restarts the playheads that are playing. CVs still add to the knobs. There's room for 64 keyframes, which are saved with the patch, and they still work after you record a new loop.
 
 - **SAVE** — adds a keyframe with the current settings after the last one.
-- **UPDATE** — stores the current settings in the current keyframe.
 - **RESET** — goes back to the current keyframe as stored.
 - **DELETE** — removes the current keyframe and recalls the next.
 - **FIRST**, **PREV**, **NEXT** — recall another keyframe. PREV and NEXT wrap around.

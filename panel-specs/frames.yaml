@@ -12,8 +12,7 @@
 #    the right, level with them.
 #  - In each row the control is 7.6 below the label's baseline and the jack 10
 #    below that. 5.0 between the rows, 3.7 above and below them.
-#  - Editing buttons 12.85 apart; SELECT's column is 15.25 on, setting the knobs
-#    apart. The three recall buttons share the editing buttons' span, 19.275 apart.
+#  - Buttons 19.275 apart, and the knobs' column 15.25 on.
 slug: Frames
 name: FRAMES
 hp: 14
@@ -38,28 +37,25 @@ zones:
 
 grids:
   main:
-    cols: [8.2, 21.05, 33.9, 46.75, 62.0]
-    rows: {label2: 97.58, control2: 105.18, jack2: 115.18}
-  recall:
     cols: [8.2, 27.475, 46.75, 62.0]
-    rows: {label1: 68.86, control1: 76.46, jack1: 86.46}
+    rows: {label1: 68.86, control1: 76.46, jack1: 86.46, label2: 97.58, control2: 105.18, jack2: 115.18}
 
 elements:
   - {name: DISPLAY, kind: widget, rect: {x: 1.5, y: 10.4, w: 68.12, h: 51.09}}
 
-  - row: {grid: recall, at: label1}
+  - row: {grid: main, at: label1}
     place: [FIRST, PREV, NEXT, SELECT]
-  - row: {grid: recall, at: control1}
+  - row: {grid: main, at: control1}
     place: [{name: FIRST_PARAM, widget: VCVButton}, {name: PREV_PARAM, widget: VCVButton}, {name: NEXT_PARAM, widget: VCVButton}, {name: SELECT_PARAM, widget: RoundBlackKnob}]
-  - row: {grid: recall, at: jack1}
+  - row: {grid: main, at: jack1}
     place: [{name: FIRST_INPUT}, {name: PREV_INPUT}, {name: NEXT_INPUT}, {name: SELECT_INPUT}]
 
   - row: {grid: main, at: label2}
-    place: [SAVE, UPDATE, RESET, DELETE, GLIDE]
+    place: [SAVE, RESET, DELETE, GLIDE]
   - row: {grid: main, at: control2}
-    place: [{name: SAVE_PARAM, widget: VCVButton}, {name: UPDATE_PARAM, widget: VCVButton}, {name: RESET_PARAM, widget: VCVButton}, {name: DELETE_PARAM, widget: VCVButton}, {name: GLIDE_PARAM, widget: RoundBlackKnob}]
+    place: [{name: SAVE_PARAM, widget: VCVButton}, {name: RESET_PARAM, widget: VCVButton}, {name: DELETE_PARAM, widget: VCVButton}, {name: GLIDE_PARAM, widget: RoundBlackKnob}]
   - row: {grid: main, at: jack2}
-    place: [{name: SAVE_INPUT}, {name: UPDATE_INPUT}, {name: RESET_INPUT}]
+    place: [{name: SAVE_INPUT}, {name: RESET_INPUT}]
   - {name: GLIDE_INPUT, x: 62.0, y: 115.18}
 
 connectors:
@@ -68,6 +64,5 @@ connectors:
   - [NEXT_PARAM, NEXT_INPUT]
   - [SELECT_PARAM, SELECT_INPUT]
   - [SAVE_PARAM, SAVE_INPUT]
-  - [UPDATE_PARAM, UPDATE_INPUT]
   - [RESET_PARAM, RESET_INPUT]
   - [GLIDE_PARAM, GLIDE_INPUT]
