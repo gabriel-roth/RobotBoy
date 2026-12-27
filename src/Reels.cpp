@@ -3,6 +3,7 @@
 #include "ShapeGenerator.hpp"
 #include "shapes/TakeFile.hpp"
 #include "loooop/ExpanderChain.hpp"
+#include "loooop/JoinMark.hpp"
 #include <osdialog.h>
 #ifdef METAMODULE
 #include "filesystem/async_filebrowser.hh"
@@ -520,6 +521,9 @@ struct ReelsWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
+#ifndef METAMODULE
+		loooop::addJoinMarks(this);
+#endif
 
 		// Positions match panel-specs/reels.yaml. The display is 4:3, to fill
 		// MetaModule's screen
