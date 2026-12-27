@@ -97,7 +97,10 @@ While recording, the columns turn pink and show the incoming steps, and the bott
 <a id="chick"> </a>
 ## Chick
 
-**Chick** is an expander that adds eight more edit cursors. Place up to eight Chicks directly to Mockingbird’s right, side by side, to connect.
+**Chick** is an expander that adds eight more edit cursors. Mockingbird can have up to eight, on its right.
+
+- **VCV Rack:** place them directly to Mockingbird’s right, side by side.
+- **MetaModule** (firmware 2.4 or later): attach the first Chick on the right in Mockingbird’s **Expanders** menu, the second on the right in the first Chick’s own **Expanders** menu, and so on.
 
 <img src="screenshots/MockingbirdChick.png" alt="Chick module" height="500">
 
@@ -126,7 +129,7 @@ Chick's context menu has one setting, **Edit knob/CV range**: the span of its ED
 <a id="cuckoo"> </a>
 ## Cuckoo
 
-**Cuckoo** is an expander that writes random values into Mockingbird's sequence and sets its output quantizer. Place it directly to Mockingbird's left or right, or anywhere among the Chicks on its right, to connect.
+**Cuckoo** is an expander that writes random values into Mockingbird's sequence and sets its output quantizer. Place it directly to Mockingbird's left or right, or anywhere among the Chicks on its right, to connect. On MetaModule, attach it from the **Expanders** menu of Mockingbird or of a Chick.
 
 <img src="screenshots/Cuckoo.png" alt="Cuckoo module" height="500">
 
