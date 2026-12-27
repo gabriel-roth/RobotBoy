@@ -97,6 +97,19 @@ struct LooperModule : Module, loooop::LooperHost {
 		tapeSound.setSampleRate(e.sampleRate);
 	}
 
+	// configBypass's routes, and like the loop, a lone input goes to both
+	// Mix outputs.
+	void processBypass(const ProcessArgs& args) override {
+		Module::processBypass(args);
+		const bool left = inputs[M::AUDIO_L_INPUT].isConnected();
+		if (left == inputs[M::AUDIO_R_INPUT].isConnected())
+			return;
+		Input& in = inputs[left ? M::AUDIO_L_INPUT : M::AUDIO_R_INPUT];
+		Output& out = outputs[left ? M::MIX_R_OUTPUT : M::MIX_L_OUTPUT];
+		out.setChannels(in.getChannels());
+		out.writeVoltages(in.getVoltages());
+	}
+
 	// Resets the controls and sends the playheads back to the start, and
 	// keeps the recording, which only Clear erases. The playheads move once
 	// process() has given the engine the new controls.

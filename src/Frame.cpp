@@ -224,7 +224,7 @@ struct FrameDisplay : shapeui::Screen {
 #ifdef METAMODULE
 				message = "Add from the\nExpanders menu\nof Loooop or Lop";
 #else
-				message = "Place beside\nLoooop or Lop";
+				message = "Place beside\nLoooop or Löp";
 #endif
 			else if (current < 0)
 				message = "Save adds\na keyframe";
