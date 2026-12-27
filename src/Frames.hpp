@@ -13,9 +13,9 @@
 // Each kind of module has its own list of keyframes. Beside another kind they
 // stay out of sight, saved with the patch, until Frames is back.
 //
-// An easter egg, in no manual or message: beside Particules or Retours it
-// does the same for that module's knobs, and draws the grains or echoes they
-// make (GrainPortrait.hpp, EchoPortrait.hpp).
+// Beside Particules or Retours it does the same for that module's knobs, and
+// draws the grains or echoes they make (GrainPortrait.hpp, EchoPortrait.hpp).
+// Particules.md mentions it; with Retours it's an easter egg, in no manual.
 struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 	// The buttons in panel order, then the knobs
 	enum ParamId {
