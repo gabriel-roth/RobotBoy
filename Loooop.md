@@ -127,6 +127,13 @@ Its **Speed** knob controls playback rate (`1` = normal, below zero = backward);
 
 ---
 
+## Using several expanders
+
+A looper can have one each of Frame, Tape, and Reels, on either side and in any order.
+
+- **VCV Rack:** place them side by side, touching the looper or each other.
+- **MetaModule:** a module's **Expanders** menu has one place on its left and one on its right, and every expander has that menu too. To use all three on one side, attach the first on the looper's right, the second on the first one's right, and the third on the second one's right. Or go left all the way.
+
 ## Frame
 
 **Frame** is an expander for Loooop and Löp that saves the playhead knobs as **keyframes** and recalls them from buttons, triggers, or CV. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu.
@@ -151,7 +158,7 @@ In the options menu, **Recall** picks which knobs a keyframe moves, **Restart pl
 
 ## Tape
 
-**Tape** is an expander for Loooop and Löp that makes the loop behave like a tape machine: it starts and stops with inertia, changes speed and direction, wobbles, saturates, and wears out. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frame, Tape, and Reels, on either side and in any order.
+**Tape** is an expander for Loooop and Löp that makes the loop behave like a tape machine: it starts and stops with inertia, changes speed and direction, wobbles, saturates, and wears out. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frame, Tape, and Reels, on either side and in any order. See [Using several expanders](#using-several-expanders).
 
 The tape speed multiplies the **Speed** of every playhead, so four playheads at different speeds keep their relationship as the tape slows down or reverses. The playheads fade out as the tape stops. Recording isn't affected.
 
@@ -173,7 +180,7 @@ The options menu sets the **Wow rate** and turns **Tape hiss** on or off. **Supe
 
 ## Reels
 
-**Reels** is an expander for Loooop and Löp that loads WAV files into eight slots, switches between them, and saves your recordings to files. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frame, Tape, and Reels, on either side and in any order.
+**Reels** is an expander for Loooop and Löp that loads WAV files into eight slots, switches between them, and saves your recordings to files. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu. A looper can have one each of Frame, Tape, and Reels, on either side and in any order. See [Using several expanders](#using-several-expanders).
 
 The display lists the slots under **LIVE**, the looper's own recording. The looper plays whichever row is highlighted. A row that's only outlined is about to play. All the looper's controls work on a slot as they do on a recording.
 
