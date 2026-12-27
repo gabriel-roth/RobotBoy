@@ -277,29 +277,24 @@ struct FramesDisplay : shapeui::Screen {
 		}
 	}
 
-	// And its Feedback, Reverb and Dry/wet as meters
-	void mix(NVGcontext* vg, float x, float y, float w, float h, const Keyframe& now, const Keyframe& saved) {
-		const float wide = w * 0.23f, line = box.size.y * 0.01f;
+	// And its Feedback, Reverb and Dry/wet as three bars in a row
+	void mix(NVGcontext* vg, float x, float y, float w, const Keyframe& now, const Keyframe& saved) {
+		const float gap = box.size.x * 0.03f, wide = (w - 2.f * gap) / 3.f;
+		const float thick = box.size.y * 0.025f, mark = box.size.y * 0.02f;
 		for (int i = 0; i < 3; i++) {
 			const int k = loooop::GK_FEEDBACK + i;
-			const float left = x + (w - wide) * i / 2.f, live = now.values[k], goal = saved.values[k];
-			auto rect = [&](float top, float tall) {
+			const float left = x + i * (wide + gap), live = now.values[k], goal = saved.values[k];
+			auto part = [&](float from, float length, NVGcolor color) {
 				nvgBeginPath(vg);
-				nvgRect(vg, left, top, wide, tall);
+				nvgRect(vg, from, y, length, thick);
+				nvgFillColor(vg, shapeui::screenColor(color));
+				nvgFill(vg);
 			};
-			rect(y, h);
-			nvgFillColor(vg, shapeui::screenColor(shapeui::gridColor()));
-			nvgFill(vg);
-			if (live > 0.f) {
-				rect(y + h * (1.f - live), h * live);
-				nvgFillColor(vg, shapeui::screenColor(shapeui::mutedColor()));
-				nvgFill(vg);
-			}
-			if (std::fabs(live - goal) > 0.004f) {   // a line where the keyframe has it
-				rect(y + (h - 2.f * line) * (1.f - goal), 2.f * line);
-				nvgFillColor(vg, shapeui::screenColor(shapeui::inkColor()));
-				nvgFill(vg);
-			}
+			part(left, wide, shapeui::gridColor());
+			if (live > 0.f)
+				part(left, wide * live, shapeui::mutedColor());
+			if (std::fabs(live - goal) > 0.004f)   // where the keyframe has it
+				part(left + (wide - mark) * goal, mark, shapeui::inkColor());
 		}
 	}
 
@@ -353,7 +348,7 @@ struct FramesDisplay : shapeui::Screen {
 		}
 
 		if (now.fromParticules()) {
-			const float top = h * 0.07f, tall = h * 0.72f, meters = w * 0.105f, wide = w - 2.f * pad - meters - w * 0.04f;
+			const float top = h * 0.07f, tall = h * 0.655f, wide = w - 2.f * pad;
 			// Unison
 			nvgBeginPath(vg);
 			nvgRect(vg, pad, top + (tall - h * 0.006f) / 2.f, wide, h * 0.006f);
@@ -362,7 +357,7 @@ struct FramesDisplay : shapeui::Screen {
 			grains(vg, pad, top, wide, tall, now, false);
 			if (!saved.matches(now, loooop::kAllGrainKnobs))
 				grains(vg, pad, top, wide, tall, saved, true);
-			mix(vg, w - pad - meters, top, meters, tall, now, saved);
+			mix(vg, pad, h * 0.775f, wide, now, saved);
 		}
 
 		// Four lanes; one playhead sits in the middle of them
