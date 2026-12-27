@@ -89,10 +89,11 @@ void Frames::process(const ProcessArgs& args) {
 	const bool resized = count != selectCount;
 	if (resized)
 		selector.resize(selectCount = count);
-	const float knob = bank.at(params[SELECT_PARAM].getValue()), cv = inputs[SELECT_INPUT].getVoltage();
+	// The CV adds to the knob, 10 V for all of it, as GLIDE's does.
+	const float wanted = bank.at(params[SELECT_PARAM].getValue() + inputs[SELECT_INPUT].getVoltage() * 0.1f);
 	if (!live || resized)
-		selector.prime(knob, cv);
-	else if (selector.process(knob, cv) && bank.select(selector.number()))
+		selector.prime(wanted, 0.f);
+	else if (selector.process(wanted, 0.f) && bank.select(selector.number()))
 		recallCurrent();
 }
 
@@ -240,7 +241,7 @@ struct FramesDisplay : shapeui::Screen {
 				message = "Place beside\nLoooop or Löp";
 #endif
 			else if (current < 0)
-				message = "Save adds\na keyframe";
+				message = "SAVE adds\na keyframe";
 			else {
 				now = module->knobs();
 				const Keyframe& f = module->bank.frame(current);
