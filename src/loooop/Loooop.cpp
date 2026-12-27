@@ -1,5 +1,4 @@
 #include "LooperModule.hpp"
-#include "JoinMark.hpp"
 #include "LoopDisplay.hpp"
 #include "HeadColors.hpp"
 #include <array>
@@ -195,9 +194,6 @@ struct LoooopWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-#ifndef METAMODULE
-		loooop::addJoinMarks(this);
-#endif
 
 		// Each head is a block: Size/Position/Speed on the upper knob row,
 		// Jitter/Pan/Level below, each knob over its CV jack, then a jack row

@@ -1,7 +1,6 @@
 #include "Frames.hpp"
 #include "ShapeGenerator.hpp"
 #include "loooop/ExpanderChain.hpp"
-#include "loooop/JoinMark.hpp"
 #include "loooop/LooperModuleDSP.hpp"
 #include "loooop/HeadColors.hpp"
 
@@ -295,9 +294,6 @@ struct FramesWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-#ifndef METAMODULE
-		loooop::addJoinMarks(this);
-#endif
 
 		// Positions match panel-specs/frames.yaml. The display is 4:3, to
 		// fill MetaModule's screen

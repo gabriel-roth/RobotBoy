@@ -1,6 +1,5 @@
 #include "Tape.hpp"
 #include "loooop/ExpanderChain.hpp"
-#include "loooop/JoinMark.hpp"
 
 static const std::vector<std::string> kSpeedNames = {"-4x", "-2x", "-1x", "-1/2x", "1/2x", "1x", "2x", "4x"};
 
@@ -201,9 +200,6 @@ struct TapeWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-#ifndef METAMODULE
-		loooop::addJoinMarks(this);
-#endif
 
 		// Positions match panel-specs/tape.yaml
 		using T = Tape;

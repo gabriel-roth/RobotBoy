@@ -1,5 +1,4 @@
 #include "LooperModule.hpp"
-#include "JoinMark.hpp"
 #include "LoopDisplay.hpp"
 #include <array>
 
@@ -110,9 +109,6 @@ struct LopWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
-#ifndef METAMODULE
-		loooop::addJoinMarks(this);
-#endif
 
 		// Positions mirror res/Lop.svg (panel-specs/lop.yaml).
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(9.87, 46.05)), module, Lop::SIZE_PARAM));
