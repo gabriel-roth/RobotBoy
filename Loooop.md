@@ -142,7 +142,7 @@ A looper can have one each of Frames, Tape, and Reels, on either side and in any
 
 **Frames** is an expander for Loooop and Löp that saves the playhead knobs as **keyframes** and recalls them from buttons, triggers, or CV. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu.
 
-A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level (on Löp, the first four). Recalling one moves the knobs and restarts the playheads that are playing. CVs still add to the knobs. There's room for 64 keyframes, which are saved with the patch, and they still work after you record a new loop.
+A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level (on Löp, the first four). Recalling one moves the knobs and restarts the playheads that are playing. CVs still add to the knobs. There's room for 64 keyframes, which are saved with the patch, and they still work after you record a new loop. Loooop and Löp each have their own: move Frames from one to the other and it shows only the keyframes made there. The others are kept, and come back when you move it back.
 
 - **SAVE** — adds a keyframe with the current settings after the last one.
 - **RESET** — goes back to the current keyframe as stored.

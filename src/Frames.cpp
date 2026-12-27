@@ -58,18 +58,25 @@ void Frames::findHost() {
 }
 
 void Frames::recallCurrent() {
+	const loooop::KeyframeBank& bank = banks.active();
 	const int i = bank.current();
 	if (i >= 0)   // the menu can empty the bank from the other thread
 		recall(bank.frame(i));
 }
 
 void Frames::press(int button) {
+	loooop::KeyframeBank& bank = banks.active();
 	bool changed = false;
 	switch (button) {
 		case FIRST_PARAM: changed = bank.select(0); break;
 		case PREV_PARAM: changed = bank.step(-1); break;
 		case NEXT_PARAM: changed = bank.step(1); break;
-		case SAVE_PARAM: bank.save(knobs()); break;
+		case SAVE_PARAM: {
+			const Keyframe f = knobs();
+			if (banks.serves(f.heads))
+				bank.save(f);
+			break;
+		}
 		case RESET_PARAM: changed = bank.current() >= 0; break;
 		// The keyframe that takes the deleted one's place is recalled
 		case DELETE_PARAM: changed = bank.remove() && bank.count() > 0; break;
@@ -94,6 +101,7 @@ void Frames::process(const ProcessArgs& args) {
 		return;
 	countdown = kControlInterval;
 	findHost();
+	banks.serve(nowHeads.load(std::memory_order_relaxed));   // live from the next block
 	const float glide = clamp(params[GLIDE_PARAM].getValue() + inputs[GLIDE_INPUT].getVoltage() * 0.1f, 0.f, 1.f);
 	glideSeconds.store(glide < 0.01f ? 0.f : glideAt(glide), std::memory_order_relaxed);
 	for (int i = 0; i < kButtons; i++)
@@ -101,6 +109,7 @@ void Frames::process(const ProcessArgs& args) {
 			press(i);
 	// SELECT covers the keyframes there are. When their number changes, what
 	// it points at does too, but only a turn or a new voltage recalls.
+	loooop::KeyframeBank& bank = banks.active();
 	const int count = bank.count();
 	const bool resized = count != selectCount;
 	if (resized)
@@ -115,9 +124,10 @@ void Frames::process(const ProcessArgs& args) {
 
 void Frames::onReset(const ResetEvent& e) {
 	Module::onReset(e);
-	bank.clear();
+	banks.clear();
 	recallKnobs = loooop::kAllKnobs;
-	recallBeadsKnobs = loooop::kAllBeadsKnobs;
+	for (std::atomic<int>& mask : recallBeadsKnobs)
+		mask = loooop::kAllBeadsKnobs;
 	restart = true;
 }
 
@@ -126,65 +136,65 @@ static json_t* knobToJson(float v) {
 	return json_real(std::round(v * 1e6) / 1e6);
 }
 
-// A keyframe is a list of its values: 4 for Löp, 24 for Loooop. Particules'
-// and Retours' are in an object that says so.
+// The names of KeyframeBanks' kinds in the patch
+static const char* const kKindNames[loooop::KeyframeBanks::kKinds] = {"lop", "loooop", "particules", "retours"};
+
+// Every kind's keyframes, each a list of its values, and which is current.
 json_t* Frames::dataToJson() {
 	json_t* rootJ = json_object();
-	json_t* framesJ = json_array();
-	for (int i = 0; i < bank.count(); i++) {
-		const Keyframe& f = bank.frame(i);
-		json_t* frameJ = json_array();
-		if (f.fromBeads()) {
-			for (int k = 0; k < loooop::BK_KNOBS; k++)
-				json_array_append_new(frameJ, knobToJson(f.values[k]));
-			json_t* grainsJ = json_object();
-			json_object_set_new(grainsJ, f.heads == loooop::kFromRetours ? "retours" : "particules", frameJ);
-			json_array_append_new(framesJ, grainsJ);
+	json_t* banksJ = json_object();
+	for (int b = 0; b < loooop::KeyframeBanks::kKinds; b++) {
+		const loooop::KeyframeBank& bank = banks[b];
+		if (bank.count() == 0)
 			continue;
+		json_t* framesJ = json_array();
+		for (int i = 0; i < bank.count(); i++) {
+			const Keyframe& f = bank.frame(i);
+			json_t* frameJ = json_array();
+			for (int k = 0; k < loooop::kKeyframeValues; k++)
+				if (f.holds(k))
+					json_array_append_new(frameJ, knobToJson(f.values[k]));
+			json_array_append_new(framesJ, frameJ);
 		}
-		for (int h = 0; h < loooop::kKeyframeHeads; h++)
-			for (int k = 0; k < loooop::KF_KNOBS; k++)
-				if (f.has(h, k))
-					json_array_append_new(frameJ, knobToJson(f.values[f.index(h, k)]));
-		json_array_append_new(framesJ, frameJ);
+		json_t* bankJ = json_object();
+		json_object_set_new(bankJ, "keyframes", framesJ);
+		json_object_set_new(bankJ, "current", json_integer(bank.current()));
+		json_object_set_new(banksJ, kKindNames[b], bankJ);
 	}
-	json_object_set_new(rootJ, "keyframes", framesJ);
-	json_object_set_new(rootJ, "current", json_integer(bank.current()));
+	json_object_set_new(rootJ, "banks", banksJ);
 	json_object_set_new(rootJ, "recallKnobs", json_integer(recallKnobs));
-	json_object_set_new(rootJ, "recallBeadsKnobs", json_integer(recallBeadsKnobs));
+	json_object_set_new(rootJ, "recallParticules", json_integer(beadsRecall(loooop::kFromParticules)));
+	json_object_set_new(rootJ, "recallRetours", json_integer(beadsRecall(loooop::kFromRetours)));
 	json_object_set_new(rootJ, "restart", json_boolean(restart));
 	return rootJ;
 }
 
 void Frames::dataFromJson(json_t* rootJ) {
-	json_t* framesJ = json_object_get(rootJ, "keyframes");
-	bank.clear();
-	for (size_t i = 0; i < json_array_size(framesJ); i++) {
-		json_t* frameJ = json_array_get(framesJ, i);
-		Keyframe f;
-		json_t* const grainsJ = json_object_get(frameJ, "particules");
-		json_t* const echoesJ = json_object_get(frameJ, "retours");
-		if (grainsJ || echoesJ) {
-			f.heads = grainsJ ? loooop::kFromParticules : loooop::kFromRetours;
-			for (int k = 0; k < loooop::BK_KNOBS; k++)
-				f.values[k] = loooop::beadsKnobClamp(f.heads, k, (float) json_number_value(json_array_get(grainsJ ? grainsJ : echoesJ, k)));
-			bank.save(f);
-			continue;
+	banks.clear();
+	json_t* banksJ = json_object_get(rootJ, "banks");
+	for (int b = 0; b < loooop::KeyframeBanks::kKinds; b++) {
+		json_t* bankJ = json_object_get(banksJ, kKindNames[b]);
+		json_t* framesJ = json_object_get(bankJ, "keyframes");
+		for (size_t i = 0; i < json_array_size(framesJ); i++) {
+			Keyframe f;
+			f.heads = loooop::KeyframeBanks::kKind[b];
+			size_t n = 0;
+			for (int k = 0; k < loooop::kKeyframeValues; k++)
+				if (f.holds(k)) {
+					const float v = (float) json_number_value(json_array_get(json_array_get(framesJ, i), n++));
+					f.values[k] = f.fromBeads() ? loooop::beadsKnobClamp(f.heads, k, v) : loooop::keyframeClamp(k % loooop::KF_KNOBS, v);
+				}
+			banks[b].save(f);
 		}
-		f.heads = json_array_size(frameJ) > loooop::KF_KNOBS ? loooop::kKeyframeHeads : 1;
-		size_t n = 0;
-		for (int h = 0; h < loooop::kKeyframeHeads; h++)
-			for (int k = 0; k < loooop::KF_KNOBS; k++)
-				if (f.has(h, k))
-					f.values[f.index(h, k)] = loooop::keyframeClamp(k, (float) json_number_value(json_array_get(frameJ, n++)));
-		bank.save(f);
+		if (json_t* j = json_object_get(bankJ, "current"))
+			banks[b].select((int) json_integer_value(j));
 	}
-	if (json_t* j = json_object_get(rootJ, "current"))
-		bank.select((int) json_integer_value(j));
 	if (json_t* j = json_object_get(rootJ, "recallKnobs"))
 		recallKnobs = (int) json_integer_value(j) & loooop::kAllKnobs;
-	if (json_t* j = json_object_get(rootJ, "recallBeadsKnobs"))
-		recallBeadsKnobs = (int) json_integer_value(j) & loooop::kAllBeadsKnobs;
+	if (json_t* j = json_object_get(rootJ, "recallParticules"))
+		beadsRecall(loooop::kFromParticules) = (int) json_integer_value(j) & loooop::kAllBeadsKnobs;
+	if (json_t* j = json_object_get(rootJ, "recallRetours"))
+		beadsRecall(loooop::kFromRetours) = (int) json_integer_value(j) & loooop::kAllBeadsKnobs;
 	if (json_t* j = json_object_get(rootJ, "restart"))
 		restart = json_is_true(j);
 }
@@ -363,11 +373,12 @@ struct FramesDisplay : shapeui::Screen {
 		now.values = {0.5f, 0.25f, 1, 0, 0, 0.7f, 0.2f, 0.7f, -2, 0, 0, 0.25f, 0.35f, 0.5f, 0.5f, 0, 0, 1, 0.12f, 0.12f, -1, 0, 0, 0.4f};
 		Keyframe saved = now;
 		int current = 2, count = 8;
-		bool edited = false, fits = true;
+		bool edited = false;
 		const char* message = nullptr;
 		if (module) {
-			count = module->bank.count();
-			current = std::min(module->bank.current(), count - 1);
+			const loooop::KeyframeBank& bank = module->banks.active();
+			count = bank.count();
+			current = std::min(bank.current(), count - 1);
 			if (!module->attached())
 #ifdef METAMODULE
 				message = "Add from the\nExpanders menu\nof Loooop or Lop";
@@ -378,9 +389,8 @@ struct FramesDisplay : shapeui::Screen {
 				message = "SAVE adds\na keyframe";
 			else {
 				now = module->knobs();
-				const Keyframe& f = module->bank.frame(current);
-				const int recalled = now.fromBeads() ? module->recallBeadsKnobs : module->recallKnobs;
-				fits = f.fits(now);
+				const Keyframe& f = bank.frame(current);
+				const int recalled = now.fromBeads() ? module->beadsRecall(now.heads) : module->recallKnobs;
 				edited = !module->gliding && !f.matches(now, recalled);
 				// A knob the keyframe leaves alone is where it should be
 				saved = now;
@@ -428,12 +438,11 @@ struct FramesDisplay : shapeui::Screen {
 				bar(vg, pad, y, track, height, goal, c, true);
 		}
 
-		// The number is dimmed when recalling the keyframe would do nothing here
 		const float px = h * 0.095f, y = h * 0.895f;
 		const std::string number = std::to_string(current + 1), of = "/" + std::to_string(count);
 		const float wide = shapeui::textWidth(px, number.size() + of.size());
 		const float x = (w - wide) / 2.f;
-		text(vg, x, y, px, NVG_ALIGN_LEFT, fits ? shapeui::inkColor() : shapeui::mutedColor(), number);
+		text(vg, x, y, px, NVG_ALIGN_LEFT, shapeui::inkColor(), number);
 		text(vg, x + shapeui::textWidth(px, number.size()), y, px, NVG_ALIGN_LEFT, shapeui::mutedColor(), of);
 		if (edited) {
 			nvgBeginPath(vg);
@@ -520,7 +529,7 @@ struct FramesWidget : ModuleWidget {
 				"Time", "Interval", "Pitch", "Filter", "Shape", "Feedback", "Reverb", "Dry/wet", "Trimpots"};
 			const char* const* names = !beads ? heads
 				: module->nowHeads.load(std::memory_order_relaxed) == loooop::kFromRetours ? echoes : clouds;
-			std::atomic<int>* const mask = beads ? &module->recallBeadsKnobs : &module->recallKnobs;
+			std::atomic<int>* const mask = beads ? &module->beadsRecall(module->nowHeads.load(std::memory_order_relaxed)) : &module->recallKnobs;
 			for (int k = 0; k < (beads ? int(loooop::kBeadsRecalls) : int(loooop::KF_KNOBS)); k++)
 				sub->addChild(createBoolMenuItem(names[k], "",
 					[=]() { return mask->load() >> k & 1; },
@@ -539,8 +548,8 @@ struct FramesWidget : ModuleWidget {
 				}));
 		menu->addChild(new MenuSeparator);
 		menu->addChild(createMenuItem("Delete all keyframes", "",
-			[=]() { withMenuUndo(module, "delete all keyframes", [=]() { module->bank.clear(); }); },
-			module->bank.count() == 0));
+			[=]() { withMenuUndo(module, "delete all keyframes", [=]() { module->banks.active().clear(); }); },
+			!module->attached() || module->banks.active().count() == 0));
 	}
 };
 

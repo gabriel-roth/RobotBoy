@@ -33,8 +33,8 @@ int main() {
 	Keyframe grains = echoes(), looper;
 	grains.heads = kFromParticules;
 	looper.heads = 4;
-	check(!echoes().fits(grains) && !grains.fits(echoes()) && !echoes().fits(looper) && echoes().fits(echoes()),
-	      "Retours' keyframes fit only Retours");
+	check(!echoes().shares(grains, BK_TIME, kAllBeadsKnobs) && !echoes().shares(looper, BK_TIME, kAllBeadsKnobs)
+		&& echoes().shares(echoes(), BK_TIME, kAllBeadsKnobs), "Retours' keyframes share only with Retours");
 	check(beadsKnobClamp(kFromRetours, BK_FILTER, -1.f) == 0.f && beadsKnobClamp(kFromRetours, BK_FILTER_CV, -1.f) == -1.f, "Filter's range isn't Size's");
 
 	bool ok = true;

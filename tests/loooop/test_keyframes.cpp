@@ -44,6 +44,24 @@ static void testBank() {
 	check(b.count() == KeyframeBank::kMax, "a full bank refuses more");
 }
 
+static void testBanks() {
+	KeyframeBanks b;
+	check(b.serves(1) && !b.serves(0), "no module is no kind");
+	b.serve(4);
+	b.active().save(frame(1)), b.active().save(frame(2)), b.active().select(0);
+	b.serve(kFromParticules);
+	check(b.active().count() == 0 && b.active().current() == -1, "another kind of module starts with none");
+	b.active().save(frame(3, kFromParticules));
+	b.serve(0);
+	check(b.active().count() == 1, "with nothing attached the list stays");
+	b.serve(1);
+	check(b.active().count() == 0, "Lop's are apart from Loooop's");
+	b.serve(4);
+	check(b.active().count() == 2 && b.active().current() == 0, "and back, its own return with the current one");
+	b.active().clear();
+	check(b.of(kFromParticules)->count() == 1 && !b.of(0), "clearing one leaves the others");
+}
+
 static void testMatches() {
 	Keyframe a = frame(0.5f), b = a;
 	b.values[Keyframe::index(2, KF_LEVEL)] = 0.7f;
@@ -173,6 +191,7 @@ static void testOneShot() {
 
 int main() {
 	testBank();
+	testBanks();
 	testMatches();
 	testSelector();
 	testGlide();

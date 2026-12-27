@@ -58,8 +58,8 @@ struct Keyframe {
 		return head < heads && (heads > 1 || knob <= KF_JITTER);
 	}
 	bool fromBeads() const { return heads < 0; }
-	// Whether recalling this on what the other came from does anything
-	bool fits(const Keyframe& other) const { return heads == other.heads || (!fromBeads() && !other.fromBeads()); }
+	// Whether value i is one of its own
+	bool holds(int i) const { return fromBeads() ? i < BK_KNOBS : has(i / KF_KNOBS, i % KF_KNOBS); }
 	// Whether a recall with this mask sets value i in both frames
 	bool shares(const Keyframe& other, int i, int mask) const {
 		if (fromBeads() || other.fromBeads())
@@ -142,6 +142,47 @@ private:
 	std::atomic<int> current_{-1};
 };
 
+// A list for each kind of module, so that Frames shows only the keyframes made
+// on the kind it's beside and keeps the others until it's back with them. A
+// kind goes by its keyframes' heads.
+class KeyframeBanks {
+public:
+	static constexpr int kKinds = 4;
+	static constexpr int kKind[kKinds] = {1, kKeyframeHeads, kFromParticules, kFromRetours};
+
+	KeyframeBank& operator[](int i) { return banks_[i]; }
+	const KeyframeBank& operator[](int i) const { return banks_[i]; }
+	// The list for a kind; null for none
+	KeyframeBank* of(int heads) {
+		const int i = find(heads);
+		return i < 0 ? nullptr : &banks_[i];
+	}
+
+	// The list in use, which stays in use while nothing is attached
+	KeyframeBank& active() { return banks_[active_.load(std::memory_order_relaxed)]; }
+	bool serves(int heads) const { return find(heads) == active_.load(std::memory_order_relaxed); }
+	void serve(int heads) {
+		const int i = find(heads);
+		if (i >= 0)
+			active_.store(i, std::memory_order_relaxed);
+	}
+
+	void clear() {
+		for (KeyframeBank& b : banks_)
+			b.clear();
+	}
+
+private:
+	static int find(int heads) {
+		for (int i = 0; i < kKinds; ++i)
+			if (kKind[i] == heads)
+				return i;
+		return -1;
+	}
+	std::array<KeyframeBank, kKinds> banks_{};
+	std::atomic<int> active_{0};
+};
+
 // GLIDE: moves the knobs to a keyframe over time. A knob turned meanwhile
 // stays where it was put.
 class KeyframeGlide {
@@ -216,7 +257,9 @@ struct KeyframeLink : LooperExpander {
 	std::atomic<float> glideSeconds{0.f};
 	// Menu: the knobs a recall moves, a bit each, and whether it restarts
 	// the running playheads.
-	std::atomic<int> recallKnobs{kAllKnobs}, recallBeadsKnobs{kAllBeadsKnobs};
+	std::atomic<int> recallKnobs{kAllKnobs};
+	std::atomic<int> recallBeadsKnobs[2] = {{kAllBeadsKnobs}, {kAllBeadsKnobs}};   // Particules', Retours'
+	std::atomic<int>& beadsRecall(int from) { return recallBeadsKnobs[from == kFromRetours]; }
 	std::atomic<bool> restart{true};
 
 	void recall(const Keyframe& f) {
