@@ -134,6 +134,8 @@ A looper can have one each of Frame, Tape, and Reels, on either side and in any 
 - **VCV Rack:** place them side by side, touching the looper or each other.
 - **MetaModule:** a module's **Expanders** menu has one place on its left and one on its right, and every expander has that menu too. To use all three on one side, attach the first on the looper's right, the second on the first one's right, and the third on the second one's right. Or go left all the way.
 
+---
+
 ## Frame
 
 **Frame** is an expander for Loooop and Löp that saves the playhead knobs as **keyframes** and recalls them from buttons, triggers, or CV. In VCV Rack, place it beside the looper, on either side. On MetaModule, add it from the looper's **Expanders** menu.
