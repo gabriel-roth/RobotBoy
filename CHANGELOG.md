@@ -8,6 +8,7 @@ What's new in Robot Boy, newest first. For how anything works, see the module ma
 - New module: Tape, an expander for Loooop and Löp that starts, stops, slows, and reverses the loop like a tape machine, with tape saturation and wear.
 - New module: Reels, an expander for Loooop and Löp that loads WAV files, switches and shuffles between them, and saves recordings.
 - Initializing Loooop or Löp no longer erases the recording, and sends the playheads back to its start.
+- Fixed an issue where bypassing Loooop or Löp sent a mono input to only one output.
 - On MetaModule, the settings for Loooop and Löp are now in the options menu instead of the list of controls.
 
 ## [2.7.3] — 2026-12-26
