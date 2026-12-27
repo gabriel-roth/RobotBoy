@@ -397,10 +397,37 @@ struct FramesDisplay : shapeui::Screen {
 	}
 };
 
+#ifndef METAMODULE
+// Beside Particules, the plate's outline takes on that module's pink, over the
+// one in the panel (panel-specs/frames.yaml). VCV only: MetaModule's faceplate
+// is a picture.
+struct FramesOutline : TransparentWidget {
+	Frames* module = nullptr;
+
+	void draw(const DrawArgs& args) override {
+		if (!module || !module->grainHost.load(std::memory_order_relaxed))
+			return;
+		const float line = mm2px(0.4f);
+		nvgBeginPath(args.vg);
+		nvgRoundedRect(args.vg, line / 2.f, line / 2.f, box.size.x - line, box.size.y - line, mm2px(1.8f));
+		nvgStrokeColor(args.vg, nvgRGB(0xcf, 0x99, 0xa5));
+		nvgStrokeWidth(args.vg, line * 1.15f);   // a hair over, to hide the edges of the one beneath
+		nvgStroke(args.vg);
+	}
+};
+#endif
+
 struct FramesWidget : ModuleWidget {
 	FramesWidget(Frames* module) {
 		setModule(module);
 		setPanel(createPanel(asset::plugin(pluginInstance, "res/Frames.svg")));
+
+#ifndef METAMODULE
+		FramesOutline* outline = createWidget<FramesOutline>(mm2px(Vec(1.5f, 51.61f)));
+		outline->box.size = mm2px(Vec(52.88f, 71.29f));
+		outline->module = module;
+		addChild(outline);
+#endif
 
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
