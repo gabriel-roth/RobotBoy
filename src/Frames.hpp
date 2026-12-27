@@ -5,7 +5,7 @@
 // Frames: a keyframer for Loooop and Löp, on either side of one. A keyframe
 // holds all of the looper's playhead knobs. SAVE adds one; FIRST, PREV, NEXT
 // and SELECT recall one, which moves the looper's knobs, over GLIDE's
-// time if it's up, and restarts its running playheads if it isn't. UPDATE
+// time if it's up, and restarts its running playheads. UPDATE
 // stores the knobs in the current keyframe, RESET goes back to it, DELETE
 // removes it. The looper does the work (LooperModule::processKeyframes); the
 // two talk through KeyframeLink.

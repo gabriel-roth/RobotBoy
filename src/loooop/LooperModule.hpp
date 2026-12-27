@@ -249,12 +249,17 @@ struct LooperModule : Module, loooop::LooperHost {
 		const loooop::Keyframe f = loooop::KeyframeLink::read(keyframes->target, keyframes->targetHeads);
 		const int knobs = keyframes->recallKnobs.load(std::memory_order_relaxed);
 		const float seconds = keyframes->glideSeconds.load(std::memory_order_relaxed);
-		if (seconds > 0.f)
+		const bool restart = keyframes->restart.load(std::memory_order_relaxed);
+		keyframeMoveHeads = std::min(M::kHeads, f.heads);
+		if (seconds > 0.f) {
+			// The playheads restart as the glide sets off
 			keyframeGlide.begin(readKnobs(), f, knobs, seconds);
+			if (restart)
+				keyframeMove = MOVE_RESTART;
+		}
 		else {
 			keyframeGlide.stop();
-			keyframeMove = keyframes->restart.load(std::memory_order_relaxed) ? MOVE_RESTART : MOVE_RECALL;
-			keyframeMoveHeads = std::min(M::kHeads, f.heads);
+			keyframeMove = restart ? MOVE_RESTART : MOVE_RECALL;
 			for (int h = 0; h < keyframeMoveHeads; h++)
 				for (int k = 0; k < loooop::KF_KNOBS; k++)
 					if ((knobs >> k & 1) && f.has(h, k) && (M::kHeads > 1 || k <= loooop::KF_JITTER))

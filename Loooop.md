@@ -150,13 +150,13 @@ A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level 
 - **DELETE** — removes the current keyframe and recalls the next.
 - **FIRST**, **PREV**, **NEXT** — recall another keyframe. PREV and NEXT wrap around.
 - **SELECT** — recalls a keyframe by number. Its **CV** adds one keyframe per semitone (1/12 V).
-- **GLIDE** — the time the knobs take to reach the new keyframe, up to 10 seconds. Its **CV** adds to the knob, and 10 V covers its whole range. With GLIDE up, the playheads carry on without restarting. A knob you turn during a glide stays where you put it.
+- **GLIDE** — the time the knobs take to reach the new keyframe, up to 10 seconds. Its **CV** adds to the knob, and 10 V covers its whole range. The playheads restart as the glide begins. A knob you turn during a glide stays where you put it.
 
 Every button except DELETE also has a trigger jack.
 
 The display shows each playhead's window as a bar pointing the way it plays, in a stronger color the faster it goes. On Loooop, the bar's height shows Level, and a playhead at 0 has no bar. The bars follow the knobs, so they move during a glide. An outline marks where the keyframe has a bar if that's somewhere else: where the glide is going, or what you've changed since. Below are the keyframe's number and how many there are. A dot after them means the knobs have moved away from the keyframe.
 
-In the options menu, **Recall** picks which knobs a keyframe moves, **Restart playheads** can be turned off, and **Delete all keyframes** clears the list. On MetaModule, a recalled knob won't match the physical knob mapped to it until you turn that knob.
+In the options menu, **Recall** picks which knobs a keyframe moves, **Restart playheads** can be turned off to let them carry on from where they are, and **Delete all keyframes** clears the list. On MetaModule, a recalled knob won't match the physical knob mapped to it until you turn that knob.
 
 ---
 
