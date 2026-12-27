@@ -3,7 +3,8 @@
   <g inkscape:label="panel" inkscape:groupmode="layer" id="panel">
     <rect x="0" y="0" width="71.12" height="128.5" fill="#3d3d3d"/>
     <rect class="zone" x="1.50" y="10.40" width="68.12" height="51.09" rx="2.00" fill="#0c0e10" fill-opacity="1.0"/>
-    <rect class="zone" x="1.50" y="63.02" width="68.12" height="59.88" rx="2.00" fill="#ff5af0" fill-opacity="0.14"/>
+    <rect class="zone" x="1.50" y="63.02" width="68.12" height="59.88" rx="2.00" fill="#db57cf" fill-opacity="1.0"/>
+    <rect class="zone" x="1.90" y="63.42" width="67.32" height="59.08" rx="1.60" fill="#4b4b4b" fill-opacity="1.0"/>
     <circle cx="7.5" cy="3.0" r="1.6" fill="#333333"/>
     <circle cx="63.620000000000005" cy="3.0" r="1.6" fill="#333333"/>
     <circle cx="7.5" cy="125.5" r="1.6" fill="#333333"/>
