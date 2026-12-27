@@ -61,6 +61,7 @@ The bottom row holds the global controls, left to right:
     - **Replace** (red) — new audio **overwrites** the loop as the record head passes. Use this to punch in a new phrase over an old one.
     - **Lock** (flashing magenta) — overdubbing off. The Record button does nothing while a loop exists; the loop is untouchable until you **Clear** it or switch modes.
 - **Clear** — Erases the loop. Initializing the module keeps the loop, resets the controls, and sends every playhead back to the start.
+- **Reset** — Triggers all four playheads at once, just like a trigger at every head's **Trig** input: looping heads restart, and one-shot heads play once.
 - **Grid** — Off (the default), 4, 8, 16, 32, or 64. When set, the loop is divided into that many equal segments, shown as vertical bars on the display, and every head's window snaps to them: **Size** becomes a whole number of segments and **Position** (including CV and **Jitter** offsets) lands on segment boundaries. Record a drum loop, set Grid to 16, and heads slice it cleanly on the beat.
 - **Dry/Wet** — Sets the blend between incoming audio (dry) and loop playback (wet) at the Mix output. Fully clockwise = loop only. While recording the very first pass (before any loop exists), Wet monitors the incoming audio too, so Mix always lets you hear what's being recorded, regardless of this knob's position.
 
@@ -74,6 +75,7 @@ Nearly every knob has an associated **CV input.** Positive or negative CV is add
 
 - **In L / In R** — audio in. Patch one for mono; it feeds both channels.
 - **Record trigger** / **Clear trigger** — a trigger here does the same as clicking the Record / Clear buttons.
+- **Reset trigger** — a trigger here does the same as clicking the Reset button.
 - **Mix L / Mix R** — the combined stereo output of all heads plus the dry/wet blend.
 
 **Per-head jacks:**

@@ -158,28 +158,30 @@ elements:
   - {name: HEAD4_R_OUTPUT,  x: 185.69, y: 102.1}
 
   # --- Global bottom row (y=116.05), labels below (y=126.05) -----------
-  # Bottom-row button/knob x-values below are exact shipped-panel doubles (a
-  # justification remainder, like the head columns above) -- see the grids
-  # comment.
+  # The groups between In and Out are justified: 8.73 mm between the edges of
+  # each and the next, with 10.85 from a button to its jack.
   - {name: AUDIO_L_INPUT, x: 7.35,  y: 116.05}
   - {name: AUDIO_R_INPUT, x: 17.05, y: 116.05}
-  - {name: RECORD_PARAM,      widget: VCVButton, x: 36.451604817708336, y: 116.05}
-  - {name: RECORD_TRIG_INPUT, x: 47.30160481770833, y: 116.05}
-  - {name: OVERDUB_PARAM, widget: OverdubButton, x: 69.54339518229166, y: 116.05}
-  - {name: CLEAR_PARAM,      widget: VCVButton, x: 91.78518554687498, y: 116.05}
-  - {name: CLEAR_TRIG_INPUT, x: 102.63518554687498, y: 116.05}
-  - {name: GRID_PARAM, widget: RoundSmallBlackSnapKnob, x: 122.68679036458332, y: 116.05}
-  - {name: DRYWET_PARAM,    x: 143.48839518229164, y: 116.05}
-  - {name: DRYWET_CV_INPUT, x: 155.83839518229166, y: 116.05}
+  - {name: RECORD_PARAM,      widget: VCVButton, x: 32.845, y: 116.05}
+  - {name: RECORD_TRIG_INPUT, x: 43.695, y: 116.05}
+  - {name: OVERDUB_PARAM, widget: OverdubButton, x: 60.04, y: 116.05}
+  - {name: CLEAR_PARAM,      widget: VCVButton, x: 75.42, y: 116.05}
+  - {name: CLEAR_TRIG_INPUT, x: 86.27, y: 116.05}
+  - {name: RESET_PARAM,      widget: VCVButton, x: 102.065, y: 116.05}
+  - {name: RESET_INPUT,      x: 112.915, y: 116.05}
+  - {name: GRID_PARAM, widget: RoundSmallBlackSnapKnob, x: 129.5, y: 116.05}
+  - {name: DRYWET_PARAM,    x: 146.87, y: 116.05}
+  - {name: DRYWET_CV_INPUT, x: 159.22, y: 116.05}
   - {name: MIX_L_OUTPUT, x: 175.99, y: 116.05}
   - {name: MIX_R_OUTPUT, x: 185.69, y: 116.05}
 
   - {text: In,      x: 12.2,               y: 126.05}
-  - {text: Record,  x: 41.87660481770833,  y: 126.05}
-  - {text: Dub Mode, x: 69.54339518229166,  y: 126.05}
-  - {text: Clear,   x: 97.21018554687498,  y: 126.05}
-  - {text: Grid,    x: 122.68679036458332, y: 126.05}
-  - {text: Dry/Wet, x: 149.66339518229165, y: 126.05}
+  - {text: Record,  x: 38.27,  y: 126.05}
+  - {text: Dub Mode, x: 60.04,  y: 126.05}
+  - {text: Clear,   x: 80.845, y: 126.05}
+  - {text: Reset,   x: 107.49, y: 126.05}
+  - {text: Grid,    x: 129.5, y: 126.05}
+  - {text: Dry/Wet, x: 153.045, y: 126.05}
   - {text: Out,     x: 180.84,             y: 126.05}
 
   # Grid snap knob's value-ring labels, printed in a close ring around it
@@ -188,7 +190,7 @@ elements:
 
 # Vertical bars: each row-1/row-2 knob down to its own CV jack, per head (6
 # per head x 4 heads = 24, matching every #808080 rect in the shipped panel).
-# The jacks row (Trig/Jump/Out) and bottom row (Record/Clear/Dry-Wet) have no
+# The jacks row (Trig/Jump/Out) and bottom row (Record/Clear/Reset/Dry-Wet) have no
 # vertical stacks -- their button/jack pairs sit side by side at the same y.
 connectors:
   - [SIZE1_PARAM, SIZE1_CV_INPUT]

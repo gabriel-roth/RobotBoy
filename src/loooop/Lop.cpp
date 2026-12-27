@@ -13,6 +13,7 @@ struct Lop : LooperModule<Lop> {
 	               REC_GATE_MODE_PARAM, TRIG_WHEN_REC_PARAM, CROSSFADE_PARAM, TRIG_MODE_PARAM,
 	               SPEED_VOCT_PARAM,
 	               PARAMS_LEN };
+	static constexpr int kOptionsEnd = PARAMS_LEN;
 	enum InputId { AUDIO_L_INPUT, AUDIO_R_INPUT,
 	               SIZE_CV_INPUT, POSITION_CV_INPUT, SPEED_CV_INPUT, JITTER_CV_INPUT, TRIG_INPUT, JUMP_INPUT,
 	               DRYWET_CV_INPUT, RECORD_TRIG_INPUT, CLEAR_TRIG_INPUT, INPUTS_LEN };
