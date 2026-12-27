@@ -1,6 +1,7 @@
 #include "BeadsModule.hpp"
 #include "host/pitch_lock.h"
 #include "Cuckoo.hpp"
+#include "loooop/Keyframes.hpp"
 #include "shapes/StepSequence.hpp"
 
 // Particules: the granular mode of Mutable Instruments Beads. The panel is
@@ -14,7 +15,7 @@ static constexpr float kSeedLongPress = 4.f;
 // Period of the locked Seed light's slow pulse (ui.cc: a 2048 ms triangle).
 static constexpr float kSeedPulsePeriod = 2.048f;
 
-struct Particules : BeadsModule {
+struct Particules : BeadsModule, loooop::KeyframeHost {
 	enum ParamId {
 		FREEZE_PARAM,
 		QUALITY_PARAM,
@@ -90,6 +91,17 @@ struct Particules : BeadsModule {
 	// The expanders around it (BeadsExpander.hpp), read every 32 samples
 	BeadsRow row;
 
+	// The nearest Frames that has chosen this module. It saves these knobs as
+	// keyframes and recalls them, as a looper's (LooperModule.hpp).
+	static constexpr int kLinkInterval = 32;   // samples between looks at the row
+	static constexpr int kKeyframeParams[loooop::GK_KNOBS] = {
+		TIME_PARAM, DENSITY_PARAM, PITCH_PARAM, SIZE_PARAM, SHAPE_PARAM, FEEDBACK_PARAM, REVERB_PARAM, DRY_WET_PARAM,
+		TIME_AR_PARAM, PITCH_AR_PARAM, SIZE_AR_PARAM, SHAPE_AR_PARAM, FEEDBACK_CV_PARAM, REVERB_CV_PARAM, DRY_WET_CV_PARAM,
+	};
+	loooop::KeyframeLink* keyframes = nullptr;
+	uint32_t recallsSeen = 0;
+	loooop::KeyframeGlide keyframeGlide;
+
 	// The nearest Cuckoo (the left one of two; not one a Mockingbird has). While attached its SCALE and ROOT set Lock pitch, which keeps
 	// them once it goes, and its RANDOM picks a chord of the Lock pitch mode
 	// (chordSeed), voiced over its RANGE/BASE window; the chord applies only
@@ -98,7 +110,7 @@ struct Particules : BeadsModule {
 	uint32_t cuckooSeen = 0, cuckooPresses = 0, cuckooTriggers = 0;
 	std::atomic<bool> cuckooLinked{false};   // for the menu
 	int cuckooAdopting = 0;   // link calls left before reading a new Cuckoo's SCALE/ROOT
-	dsp::ClockDivider cuckooDivider;
+	dsp::ClockDivider linkDivider;
 	bool hasChord = false;
 	uint32_t chordSeed = 0;
 	int chordLo = -6, chordHi = 6;   // semitones, from RANGE and BASE
@@ -181,21 +193,72 @@ struct Particules : BeadsModule {
 		robotboy_beads::InitMixCv(&feedbackCv);
 		robotboy_beads::InitMixCv(&dryWetCv);
 		robotboy_beads::InitMixCv(&reverbCv);
-		cuckooDivider.setDivision(32);
+		linkDivider.setDivision(kLinkInterval);
 	}
 
-	// Every 32 samples: find the Cuckoo, keep its heartbeat going, and take
+	loooop::Keyframe readKnobs() {
+		loooop::Keyframe f;
+		f.heads = loooop::kFromParticules;
+		for (int k = 0; k < loooop::GK_KNOBS; k++)
+			f.values[k] = params[kKeyframeParams[k]].getValue();
+		return f;
+	}
+
+	void publishKnobs() {
+		loooop::KeyframeLink::write(keyframes->now, keyframes->nowHeads, readKnobs());
+		keyframes->gliding.store(keyframeGlide.active(), std::memory_order_relaxed);
+	}
+
+	// Every 32 samples: find the Cuckoo and the Frames, and move a glide on.
+	void linkExpanders(const ProcessArgs& args) {
+		Cuckoo* foundCuckoo = nullptr;
+		loooop::KeyframeLink* foundKeyframes = nullptr;
+		row.readNearest(this, [&](BeadsExpander* e) {
+			Cuckoo* c = foundCuckoo ? nullptr : dynamic_cast<Cuckoo*>(e);
+			// One between two Particules works for the one on its left
+			if (c && !c->mockingbirdLinked.load(std::memory_order_relaxed) && findBeadsHost<Particules>(c) == this)
+				foundCuckoo = c;
+			loooop::KeyframeLink* k = foundKeyframes ? nullptr : dynamic_cast<loooop::KeyframeLink*>(e);
+			if (k && k->grainHost.load(std::memory_order_relaxed) == this)
+				foundKeyframes = k;
+		});
+		linkCuckoo(foundCuckoo);
+		// What it recalled before now doesn't matter
+		if (foundKeyframes && foundKeyframes != keyframes)
+			recallsSeen = foundKeyframes->recalls.load(std::memory_order_relaxed);
+		keyframes = foundKeyframes;
+		if (keyframeGlide.active())
+			keyframeGlide.step(readKnobs(), kLinkInterval * args.sampleTime, [this](int h, int k, float v) {
+				params[kKeyframeParams[loooop::Keyframe::index(h, k)]].setValue(v);
+			});
+		if (keyframes)
+			publishKnobs();
+	}
+
+	// Moves the knobs to a keyframe, or sets off a glide to it. One that came
+	// from a looper does nothing.
+	void recallKeyframe() {
+		recallsSeen = keyframes->recalls.load(std::memory_order_acquire);
+		const loooop::Keyframe f = loooop::KeyframeLink::read(keyframes->target, keyframes->targetHeads);
+		if (!f.fromParticules())
+			return;
+		const int mask = keyframes->recallGrainKnobs.load(std::memory_order_relaxed);
+		const float seconds = keyframes->glideSeconds.load(std::memory_order_relaxed);
+		if (seconds > 0.f)
+			keyframeGlide.begin(readKnobs(), f, mask, seconds);
+		else {
+			keyframeGlide.stop();
+			for (int k = 0; k < loooop::GK_KNOBS; k++)
+				if (loooop::recalls(mask, k))
+					params[kKeyframeParams[k]].setValue(f.values[k]);
+		}
+		publishKnobs();
+	}
+
+	// With the Cuckoo linkExpanders found, or null: keep its heartbeat going, and take
 	// its SCALE, ROOT and window. A newly found Cuckoo first turns SCALE and
 	// ROOT to match Lock pitch, and its earlier presses don't count.
-	void linkCuckoo() {
-		Cuckoo* c = nullptr;
-		row.readNearest(this, [&](BeadsExpander* e) {
-			Cuckoo* found = c ? nullptr : dynamic_cast<Cuckoo*>(e);
-			// One between two Particules works for the one on its left
-			if (found && !found->mockingbirdLinked.load(std::memory_order_relaxed)
-					&& findBeadsHost<Particules>(found) == this)
-				c = found;
-		});
+	void linkCuckoo(Cuckoo* c) {
 		if (c != cuckoo) {
 			cuckoo = c;
 			if (c) {
@@ -316,9 +379,12 @@ struct Particules : BeadsModule {
 
 	void process(const ProcessArgs& args) override {
 		const Gates gates = processGates();
-		if (cuckooDivider.process())
-			linkCuckoo();
+		if (linkDivider.process())
+			linkExpanders(args);
 		takeCuckoo();
+		// The row first: a removed Frames has already left it
+		if (keyframes && row.intact(this) && keyframes->recalls.load(std::memory_order_relaxed) != recallsSeen)
+			recallKeyframe();
 
 		// Seed button (ui.cc): a press unlocks it and holds; a 4 s hold
 		// locks it again (and ends the hold, though the button is still down).
@@ -361,6 +427,7 @@ struct Particules : BeadsModule {
 
 	void onReset(const ResetEvent& e) override {
 		BeadsModule::onReset(e);
+		keyframeGlide.stop();
 		seedLocked = true;
 		seedHeld = false;
 		pitchScale = 0;

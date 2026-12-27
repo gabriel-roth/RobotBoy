@@ -1,5 +1,6 @@
 #pragma once
 #include "plugin.hpp"
+#include "BeadsExpander.hpp"
 #include "loooop/Keyframes.hpp"
 
 // Frames: a keyframer for Loooop and Löp, on either side of one. A keyframe
@@ -8,7 +9,10 @@
 // time if it's up, and restarts its running playheads. RESET
 // goes back to the current keyframe, DELETE removes it. The looper does the
 // work (LooperModule::recallKeyframe); the two talk through KeyframeLink.
-struct Frames : Module, loooop::KeyframeLink {
+//
+// An easter egg, in no manual or message: beside Particules it does the same
+// for that module's knobs, and draws the grains they make (GrainPortrait.hpp).
+struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 	// The buttons in panel order, then the knobs
 	enum ParamId {
 		FIRST_PARAM,
@@ -73,9 +77,10 @@ struct Frames : Module, loooop::KeyframeLink {
 	json_t* dataToJson() override;
 	void dataFromJson(json_t* rootJ) override;
 
-	// Attached to a looper that has sent its knobs
+	// Attached to a looper or Particules that has sent its knobs
 	bool attached() const {
-		return host.load(std::memory_order_relaxed) && nowHeads.load(std::memory_order_relaxed) > 0;
+		return (host.load(std::memory_order_relaxed) || grainHost.load(std::memory_order_relaxed))
+			&& nowHeads.load(std::memory_order_relaxed) != 0;
 	}
 
 private:

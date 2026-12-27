@@ -21,8 +21,31 @@ inline float keyframeClamp(int knob, float v) {
 	return v < hi ? (v > lo ? v : lo) : hi;
 }
 
+// Particules' knobs and then its trimpots, each in panel order. Its keyframes
+// hold these in place of a looper's.
+enum GrainKnob {
+	GK_TIME, GK_DENSITY, GK_PITCH, GK_SIZE, GK_SHAPE, GK_FEEDBACK, GK_REVERB, GK_DRY_WET,
+	GK_TIME_AR, GK_PITCH_AR, GK_SIZE_AR, GK_SHAPE_AR, GK_FEEDBACK_CV, GK_REVERB_CV, GK_DRY_WET_CV,
+	GK_KNOBS
+};
+static_assert(GK_KNOBS <= kKeyframeValues);
+constexpr int kFromParticules = -1;   // in place of a number of playheads
+// Which bit of Recall's mask a knob goes by: the trimpots share the last
+constexpr int kGrainRecalls = GK_TIME_AR + 1;
+constexpr int kAllGrainKnobs = (1 << kGrainRecalls) - 1;
+inline bool recalls(int mask, int grainKnob) {
+	return mask >> std::min(grainKnob, int(GK_TIME_AR)) & 1;
+}
+
+inline float grainKnobClamp(int knob, float v) {
+	const float lo = knob == GK_SIZE || knob >= GK_TIME_AR ? -1.f : 0.f;
+	return v < 1.f ? (v > lo ? v : lo) : 1.f;
+}
+
 // Every playhead knob's value, and which looper they came from: 1 playhead
-// (Löp) or 4 (Loooop). A frame only sets the knobs its looper had.
+// (Löp) or 4 (Loooop). A frame only sets the knobs its looper had. Or, with
+// heads at kFromParticules, the first GK_KNOBS values are Particules', and
+// the frame has no playheads.
 struct Keyframe {
 	int heads = 0;
 	std::array<float, kKeyframeValues> values{};
@@ -31,14 +54,22 @@ struct Keyframe {
 	bool has(int head, int knob) const {
 		return head < heads && (heads > 1 || knob <= KF_JITTER);
 	}
+	bool fromParticules() const { return heads == kFromParticules; }
+	// Whether recalling this on what the other came from does anything
+	bool fits(const Keyframe& other) const { return fromParticules() == other.fromParticules(); }
+	// Whether a recall with this mask sets value i in both frames
+	bool shares(const Keyframe& other, int i, int mask) const {
+		if (fromParticules() || other.fromParticules())
+			return fromParticules() && other.fromParticules() && i < GK_KNOBS && recalls(mask, i);
+		const int h = i / KF_KNOBS, k = i % KF_KNOBS;
+		return (mask >> k & 1) && has(h, k) && other.has(h, k);
+	}
 	// The same as another, as far as the knobs in the mask go: the patch
 	// keeps six decimals.
-	bool matches(const Keyframe& other, int knobs) const {
-		for (int h = 0; h < kKeyframeHeads; ++h)
-			for (int k = 0; k < KF_KNOBS; ++k)
-				if ((knobs >> k & 1) && has(h, k) && other.has(h, k)
-						&& std::fabs(values[index(h, k)] - other.values[index(h, k)]) > 1e-4f)
-					return false;
+	bool matches(const Keyframe& other, int mask) const {
+		for (int i = 0; i < kKeyframeValues; ++i)
+			if (shares(other, i, mask) && std::fabs(values[i] - other.values[i]) > 1e-4f)
+				return false;
 		return true;
 	}
 };
@@ -115,12 +146,11 @@ public:
 	bool active() const { return moving_ != 0; }
 	void stop() { moving_ = 0; }
 
-	void begin(const Keyframe& from, const Keyframe& to, int knobs, float seconds) {
+	void begin(const Keyframe& from, const Keyframe& to, int mask, float seconds) {
 		moving_ = 0;
-		for (int h = 0; h < kKeyframeHeads; ++h)
-			for (int k = 0; k < KF_KNOBS; ++k)
-				if ((knobs >> k & 1) && from.has(h, k) && to.has(h, k))
-					moving_ |= 1u << Keyframe::index(h, k);
+		for (int i = 0; i < kKeyframeValues; ++i)
+			if (from.shares(to, i, mask))
+				moving_ |= 1u << i;
 		from_ = last_ = from.values;
 		to_ = to.values;
 		time_ = 0.f;
@@ -128,7 +158,8 @@ public:
 	}
 
 	// Moves on by dt seconds. now: the knobs as they are. Calls
-	// set(head, knob, value) for each knob still moving.
+	// set(head, knob, value) for each knob still moving. Particules' come as
+	// if they were a looper's: Keyframe::index() gives which.
 	template <class Set>
 	void step(const Keyframe& now, float dt, Set&& set) {
 		time_ += dt * rate_;
@@ -156,12 +187,20 @@ private:
 	float time_ = 0.f, rate_ = 1.f;
 };
 
-// The link between Frames and a looper (see LooperExpander). The looper
-// fills `now`; Frames fills `target`, then counts the recall. If two
-// recalls overlap, the second one's count makes the looper read again.
+// Marks Particules, the other module Frames works for.
+struct KeyframeHost {
+	virtual ~KeyframeHost() = default;
+};
+
+// The link between Frames and a looper (see LooperExpander) or Particules,
+// which does the same as a looper here. The looper fills `now`; Frames
+// fills `target`, then counts the recall. If two recalls overlap, the second
+// one's count makes the looper read again.
 struct KeyframeLink : LooperExpander {
 	using Values = std::array<std::atomic<float>, kKeyframeValues>;
 
+	// The Particules it has chosen, in place of a looper
+	std::atomic<const KeyframeHost*> grainHost{nullptr};
 	// Looper to Frames, every control block. 0 heads: nothing yet
 	Values now{};
 	std::atomic<int> nowHeads{0};
@@ -173,7 +212,7 @@ struct KeyframeLink : LooperExpander {
 	std::atomic<float> glideSeconds{0.f};
 	// Menu: the knobs a recall moves, a bit each, and whether it restarts
 	// the running playheads.
-	std::atomic<int> recallKnobs{kAllKnobs};
+	std::atomic<int> recallKnobs{kAllKnobs}, recallGrainKnobs{kAllGrainKnobs};
 	std::atomic<bool> restart{true};
 
 	void recall(const Keyframe& f) {

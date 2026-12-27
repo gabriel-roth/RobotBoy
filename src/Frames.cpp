@@ -2,7 +2,9 @@
 #include "ShapeGenerator.hpp"
 #include "loooop/ExpanderChain.hpp"
 #include "loooop/LooperModuleDSP.hpp"
+#include "loooop/GrainPortrait.hpp"
 #include "loooop/HeadColors.hpp"
+#include "lucarne/ColorScheme.hpp"
 
 using loooop::Keyframe;
 using loooop::KeyframeBank;
@@ -33,12 +35,25 @@ Frames::Frames() {
 }
 
 void Frames::findHost() {
-	const loooop::LooperHost* found = loooop::findLooper(this);
-	if (found == host.load(std::memory_order_relaxed))
+	// A looper or Particules, on the left, else on the right
+	const loooop::LooperHost* looper = nullptr;
+	const loooop::KeyframeHost* grains = nullptr;
+	for (bool left : {true, false}) {
+		if (looper || grains)
+			break;
+		looper = robotboy::findHostOn<const loooop::LooperHost, loooop::LooperExpander, loooop::kExpanderReach>(this, left);
+		if (!looper)
+			grains = robotboy::findHostOn<const loooop::KeyframeHost, BeadsExpander, kBeadsReach>(this, left);
+	}
+	if (looper == host.load(std::memory_order_relaxed) && grains == grainHost.load(std::memory_order_relaxed))
 		return;
+	// Neither while it changes over, so the old one stops sending its knobs
+	host.store(nullptr, std::memory_order_relaxed);
+	grainHost.store(nullptr, std::memory_order_relaxed);
 	nowHeads.store(0, std::memory_order_relaxed);   // until the new one sends its knobs
 	gliding.store(false, std::memory_order_relaxed);
-	host.store(found, std::memory_order_relaxed);
+	host.store(looper, std::memory_order_relaxed);
+	grainHost.store(grains, std::memory_order_relaxed);
 }
 
 void Frames::recallCurrent() {
@@ -101,25 +116,41 @@ void Frames::onReset(const ResetEvent& e) {
 	Module::onReset(e);
 	bank.clear();
 	recallKnobs = loooop::kAllKnobs;
+	recallGrainKnobs = loooop::kAllGrainKnobs;
 	restart = true;
 }
 
-// A keyframe is a list of its values: 4 for Löp, 24 for Loooop.
+// Six decimals, to keep the patch small
+static json_t* knobToJson(float v) {
+	return json_real(std::round(v * 1e6) / 1e6);
+}
+
+// A keyframe is a list of its values: 4 for Löp, 24 for Loooop. Particules'
+// are in an object that says so.
 json_t* Frames::dataToJson() {
 	json_t* rootJ = json_object();
 	json_t* framesJ = json_array();
 	for (int i = 0; i < bank.count(); i++) {
 		const Keyframe& f = bank.frame(i);
 		json_t* frameJ = json_array();
+		if (f.fromParticules()) {
+			for (int k = 0; k < loooop::GK_KNOBS; k++)
+				json_array_append_new(frameJ, knobToJson(f.values[k]));
+			json_t* grainsJ = json_object();
+			json_object_set_new(grainsJ, "particules", frameJ);
+			json_array_append_new(framesJ, grainsJ);
+			continue;
+		}
 		for (int h = 0; h < loooop::kKeyframeHeads; h++)
 			for (int k = 0; k < loooop::KF_KNOBS; k++)
-				if (f.has(h, k))   // six decimals, to keep the patch small
-					json_array_append_new(frameJ, json_real(std::round(f.values[f.index(h, k)] * 1e6) / 1e6));
+				if (f.has(h, k))
+					json_array_append_new(frameJ, knobToJson(f.values[f.index(h, k)]));
 		json_array_append_new(framesJ, frameJ);
 	}
 	json_object_set_new(rootJ, "keyframes", framesJ);
 	json_object_set_new(rootJ, "current", json_integer(bank.current()));
 	json_object_set_new(rootJ, "recallKnobs", json_integer(recallKnobs));
+	json_object_set_new(rootJ, "recallGrainKnobs", json_integer(recallGrainKnobs));
 	json_object_set_new(rootJ, "restart", json_boolean(restart));
 	return rootJ;
 }
@@ -130,6 +161,13 @@ void Frames::dataFromJson(json_t* rootJ) {
 	for (size_t i = 0; i < json_array_size(framesJ); i++) {
 		json_t* frameJ = json_array_get(framesJ, i);
 		Keyframe f;
+		if (json_t* grainsJ = json_object_get(frameJ, "particules")) {
+			f.heads = loooop::kFromParticules;
+			for (int k = 0; k < loooop::GK_KNOBS; k++)
+				f.values[k] = loooop::grainKnobClamp(k, (float) json_number_value(json_array_get(grainsJ, k)));
+			bank.save(f);
+			continue;
+		}
 		f.heads = json_array_size(frameJ) > loooop::KF_KNOBS ? loooop::kKeyframeHeads : 1;
 		size_t n = 0;
 		for (int h = 0; h < loooop::kKeyframeHeads; h++)
@@ -142,6 +180,8 @@ void Frames::dataFromJson(json_t* rootJ) {
 		bank.select((int) json_integer_value(j));
 	if (json_t* j = json_object_get(rootJ, "recallKnobs"))
 		recallKnobs = (int) json_integer_value(j) & loooop::kAllKnobs;
+	if (json_t* j = json_object_get(rootJ, "recallGrainKnobs"))
+		recallGrainKnobs = (int) json_integer_value(j) & loooop::kAllGrainKnobs;
 	if (json_t* j = json_object_get(rootJ, "restart"))
 		restart = json_is_true(j);
 }
@@ -177,25 +217,9 @@ struct FramesDisplay : shapeui::Screen {
 		nvgText(vg, x, y, s.c_str(), nullptr);
 	}
 
-	// A bar pointed the way it plays, its color fuller the faster. One that
-	// stands still has no point, and one at LEVEL 0 isn't there. The track
-	// runs from x, w long, and the bar is centered in its height.
-	void bar(NVGcontext* vg, float x, float y, float w, float h, const Window& win, const loooop::HeadColor& c, bool outline) {
-		if (win.height <= 0.f)
-			return;
-		const float lane = h;
-		h = std::max(lane * win.height, lane * 0.08f);   // the lowest levels still show
-		y += (lane - h) / 2.f;
-		const float gray = 0.3f * c.r + 0.59f * c.g + 0.11f * c.b;
-		const float fullness = 0.1f + 0.9f * std::min(std::fabs(win.speed) * 0.5f, 1.f);   // full at 2x
-		auto mix = [&](float v) { return (unsigned char) (gray + (v - gray) * fullness); };
-		const NVGcolor color = nvgRGBA(mix(c.r), mix(c.g), mix(c.b), outline ? 190 : 255);
-
-		// One shorter than its point shows as just the point
-		const float point = win.speed == 0.f ? 0.f : h * 0.7f, length = std::max(win.size * w, point);
-		const float left = clamp(x + win.start * w + (win.size * w - length) / 2.f, x, x + w - length);
-		const bool forward = win.speed >= 0.f;
-		const float tail = forward ? left : left + length, tip = forward ? left + length : left;
+	// Fills or outlines a bar pointed the way it plays, x being its left end
+	void pointed(NVGcontext* vg, float x, float y, float length, float h, float point, bool forward, NVGcolor color, bool outline) {
+		const float tail = forward ? x : x + length, tip = forward ? x + length : x;
 		const float shoulder = forward ? tip - point : tip + point;
 		nvgBeginPath(vg);
 		nvgMoveTo(vg, tail, y);
@@ -216,6 +240,69 @@ struct FramesDisplay : shapeui::Screen {
 		}
 	}
 
+	// A bar pointed the way it plays, its color fuller the faster. One that
+	// stands still has no point, and one at LEVEL 0 isn't there. The track
+	// runs from x, w long, and the bar is centered in its height.
+	void bar(NVGcontext* vg, float x, float y, float w, float h, const Window& win, const loooop::HeadColor& c, bool outline) {
+		if (win.height <= 0.f)
+			return;
+		const float lane = h;
+		h = std::max(lane * win.height, lane * 0.08f);   // the lowest levels still show
+		y += (lane - h) / 2.f;
+		const float gray = 0.3f * c.r + 0.59f * c.g + 0.11f * c.b;
+		const float fullness = 0.1f + 0.9f * std::min(std::fabs(win.speed) * 0.5f, 1.f);   // full at 2x
+		auto mix = [&](float v) { return (unsigned char) (gray + (v - gray) * fullness); };
+		const NVGcolor color = nvgRGBA(mix(c.r), mix(c.g), mix(c.b), outline ? 190 : 255);
+
+		// One shorter than its point shows as just the point
+		const float point = win.speed == 0.f ? 0.f : h * 0.7f, length = std::max(win.size * w, point);
+		const float left = clamp(x + win.start * w + (win.size * w - length) / 2.f, x, x + w - length);
+		pointed(vg, left, y, length, h, point, win.speed >= 0.f, color, outline);
+	}
+
+	// Beside Particules: the grains its knobs make (GrainPortrait.hpp), in
+	// Lucarne's colors for where they're panned. Outlined, only some of them.
+	void grains(NVGcontext* vg, float x, float y, float w, float h, const Keyframe& f, bool outline) {
+		const loooop::GrainPortrait portrait(f);
+		const lucarne::ColorScheme& colors = lucarne::scheme(0);
+		const float thick = box.size.y * 0.05f;
+		for (int i = 0; i < portrait.count; i += outline ? (portrait.count + 4) / 5 : 1) {
+			const loooop::GrainBar& b = portrait.bars[i];
+			const lucarne::Rgb c = lucarne::mix(colors.panC, b.pan < 0.f ? colors.panL : colors.panR, std::sqrt(std::fabs(b.pan)));
+			const float point = thick * portrait.point;
+			const float length = std::max(b.length * w, point);   // a short one is just its point
+			const float left = clamp(x + (b.x + b.length / 2.f) * w - length / 2.f, x, x + w - length);
+			pointed(vg, left, y + (1.f - b.y) * (h - thick), length, thick, point, b.forward,
+			        nvgRGBAf(c.r / 255.f, c.g / 255.f, c.b / 255.f, outline ? 0.75f : b.alpha), outline);
+		}
+	}
+
+	// And its Feedback, Reverb and Dry/wet as meters
+	void mix(NVGcontext* vg, float x, float y, float w, float h, const Keyframe& now, const Keyframe& saved) {
+		const float wide = w * 0.23f, line = box.size.y * 0.01f;
+		for (int i = 0; i < 3; i++) {
+			const int k = loooop::GK_FEEDBACK + i;
+			const float left = x + (w - wide) * i / 2.f, live = now.values[k], goal = saved.values[k];
+			auto rect = [&](float top, float tall) {
+				nvgBeginPath(vg);
+				nvgRect(vg, left, top, wide, tall);
+			};
+			rect(y, h);
+			nvgFillColor(vg, shapeui::screenColor(shapeui::gridColor()));
+			nvgFill(vg);
+			if (live > 0.f) {
+				rect(y + h * (1.f - live), h * live);
+				nvgFillColor(vg, shapeui::screenColor(shapeui::mutedColor()));
+				nvgFill(vg);
+			}
+			if (std::fabs(live - goal) > 0.004f) {   // a line where the keyframe has it
+				rect(y + (h - 2.f * line) * (1.f - goal), 2.f * line);
+				nvgFillColor(vg, shapeui::screenColor(shapeui::inkColor()));
+				nvgFill(vg);
+			}
+		}
+	}
+
 	void drawScreen(NVGcontext* vg) override {
 		std::shared_ptr<window::Font> font = shapeui::loadFont();
 		if (!font)
@@ -229,7 +316,7 @@ struct FramesDisplay : shapeui::Screen {
 		now.values = {0.5f, 0.25f, 1, 0, 0, 0.7f, 0.2f, 0.7f, -2, 0, 0, 0.25f, 0.35f, 0.5f, 0.5f, 0, 0, 1, 0.12f, 0.12f, -1, 0, 0, 0.4f};
 		Keyframe saved = now;
 		int current = 2, count = 8;
-		bool edited = false;
+		bool edited = false, fits = true;
 		const char* message = nullptr;
 		if (module) {
 			count = module->bank.count();
@@ -245,14 +332,14 @@ struct FramesDisplay : shapeui::Screen {
 			else {
 				now = module->knobs();
 				const Keyframe& f = module->bank.frame(current);
-				const int recalled = module->recallKnobs;
+				const int recalled = now.fromParticules() ? module->recallGrainKnobs : module->recallKnobs;
+				fits = f.fits(now);
 				edited = !module->gliding && !f.matches(now, recalled);
 				// A knob the keyframe leaves alone is where it should be
 				saved = now;
-				for (int i = 0; i < loooop::kKeyframeHeads; i++)
-					for (int k = 0; k < loooop::KF_KNOBS; k++)
-						if ((recalled >> k & 1) && f.has(i, k) && now.has(i, k))
-							saved.values[f.index(i, k)] = f.values[f.index(i, k)];
+				for (int i = 0; i < loooop::kKeyframeValues; i++)
+					if (f.shares(now, i, recalled))
+						saved.values[i] = f.values[i];
 			}
 		}
 		if (message) {
@@ -263,6 +350,19 @@ struct FramesDisplay : shapeui::Screen {
 				text(vg, w / 2.f, h / 2.f + (i - (lines.size() - 1) / 2.f) * px * 1.3f, px,
 				     NVG_ALIGN_CENTER, shapeui::mutedColor(), lines[i]);
 			return;
+		}
+
+		if (now.fromParticules()) {
+			const float top = h * 0.07f, tall = h * 0.72f, meters = w * 0.105f, wide = w - 2.f * pad - meters - w * 0.04f;
+			// Unison
+			nvgBeginPath(vg);
+			nvgRect(vg, pad, top + (tall - h * 0.006f) / 2.f, wide, h * 0.006f);
+			nvgFillColor(vg, shapeui::screenColor(shapeui::gridColor()));
+			nvgFill(vg);
+			grains(vg, pad, top, wide, tall, now, false);
+			if (!saved.matches(now, loooop::kAllGrainKnobs))
+				grains(vg, pad, top, wide, tall, saved, true);
+			mix(vg, w - pad - meters, top, meters, tall, now, saved);
 		}
 
 		// Four lanes; one playhead sits in the middle of them
@@ -281,11 +381,12 @@ struct FramesDisplay : shapeui::Screen {
 				bar(vg, pad, y, track, height, goal, c, true);
 		}
 
+		// The number is dimmed when recalling the keyframe would do nothing here
 		const float px = h * 0.095f, y = h * 0.895f;
 		const std::string number = std::to_string(current + 1), of = "/" + std::to_string(count);
 		const float wide = shapeui::textWidth(px, number.size() + of.size());
 		const float x = (w - wide) / 2.f;
-		text(vg, x, y, px, NVG_ALIGN_LEFT, shapeui::inkColor(), number);
+		text(vg, x, y, px, NVG_ALIGN_LEFT, fits ? shapeui::inkColor() : shapeui::mutedColor(), number);
 		text(vg, x + shapeui::textWidth(px, number.size()), y, px, NVG_ALIGN_LEFT, shapeui::mutedColor(), of);
 		if (edited) {
 			nvgBeginPath(vg);
@@ -335,23 +436,28 @@ struct FramesWidget : ModuleWidget {
 		if (!module)
 			return;
 		menu->addChild(new MenuSeparator);
+		const bool grains = module->grainHost.load(std::memory_order_relaxed);
 		menu->addChild(createSubmenuItem("Recall", "", [=](Menu* sub) {
-			static const char* const names[loooop::KF_KNOBS] = {"Size", "Position", "Speed", "Jitter", "Pan", "Level"};
-			for (int k = 0; k < loooop::KF_KNOBS; k++)
-				sub->addChild(createBoolMenuItem(names[k], "",
-					[=]() { return module->recallKnobs.load() >> k & 1; },
+			static const char* const heads[loooop::KF_KNOBS] = {"Size", "Position", "Speed", "Jitter", "Pan", "Level"};
+			static const char* const clouds[loooop::kGrainRecalls] = {
+				"Time", "Density", "Pitch", "Size", "Shape", "Feedback", "Reverb", "Dry/wet", "Trimpots"};
+			std::atomic<int>* const mask = grains ? &module->recallGrainKnobs : &module->recallKnobs;
+			for (int k = 0; k < (grains ? int(loooop::kGrainRecalls) : int(loooop::KF_KNOBS)); k++)
+				sub->addChild(createBoolMenuItem(grains ? clouds[k] : heads[k], "",
+					[=]() { return mask->load() >> k & 1; },
 					[=](bool on) {
 						withMenuUndo(module, "change recalled knobs", [=]() {
-							const int bit = 1 << k, all = module->recallKnobs;
-							module->recallKnobs = on ? all | bit : all & ~bit;
+							const int bit = 1 << k, all = *mask;
+							*mask = on ? all | bit : all & ~bit;
 						});
 					}));
 		}));
-		menu->addChild(createBoolMenuItem("Restart playheads", "",
-			[=]() { return module->restart.load(); },
-			[=](bool on) {
-				withMenuUndo(module, "change playhead restart", [=]() { module->restart = on; });
-			}));
+		if (!grains)
+			menu->addChild(createBoolMenuItem("Restart playheads", "",
+				[=]() { return module->restart.load(); },
+				[=](bool on) {
+					withMenuUndo(module, "change playhead restart", [=]() { module->restart = on; });
+				}));
 		menu->addChild(new MenuSeparator);
 		menu->addChild(createMenuItem("Delete all keyframes", "",
 			[=]() { withMenuUndo(module, "delete all keyframes", [=]() { module->bank.clear(); }); },
