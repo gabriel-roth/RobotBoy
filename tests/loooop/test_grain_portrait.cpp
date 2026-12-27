@@ -26,7 +26,6 @@ static void testKeyframes() {
 	b.values[BK_SHAPE_AR] = -0.4f;
 	check(!a.matches(b, kAllBeadsKnobs), "a trimpot counts as an edit");
 	check(a.matches(b, kAllBeadsKnobs & ~(1 << BK_TIME_AR)), "unless Recall leaves the trimpots out");
-	check(!a.fits(looper) && !looper.fits(a) && a.fits(b), "a looper's keyframe doesn't fit Particules");
 	check(a.matches(looper, kAllKnobs) && !a.has(0, KF_SIZE), "and shares nothing with it");
 	KeyframeGlide g;
 	auto none = [](int, int, float) {};

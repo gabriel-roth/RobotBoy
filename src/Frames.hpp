@@ -10,6 +10,9 @@
 // goes back to the current keyframe, DELETE removes it. The looper does the
 // work (LooperModule::recallKeyframe); the two talk through KeyframeLink.
 //
+// Each kind of module has its own list of keyframes. Beside another kind they
+// stay out of sight, saved with the patch, until Frames is back.
+//
 // An easter egg, in no manual or message: beside Particules or Retours it
 // does the same for that module's knobs, and draws the grains or echoes they
 // make (GrainPortrait.hpp, EchoPortrait.hpp).
@@ -44,7 +47,7 @@ struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 	static constexpr int kControlInterval = 32;           // samples between button and knob reads
 	static constexpr float kMaxGlide = 10.f;              // seconds
 
-	loooop::KeyframeBank bank;
+	loooop::KeyframeBanks banks;   // the one in use is for the kind of module it's beside
 	loooop::NumberSelector selector{0};
 	int selectCount = 0;   // the keyframes SELECT covers
 	dsp::BooleanTrigger buttons[kButtons];
@@ -64,7 +67,7 @@ struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 
 	// SELECT shows the number of the keyframe it points at
 	struct SelectQuantity : ParamQuantity {
-		const loooop::KeyframeBank& bank() { return static_cast<Frames*>(module)->bank; }
+		const loooop::KeyframeBank& bank() { return static_cast<Frames*>(module)->banks.active(); }
 		float getDisplayValue() override { return std::round(bank().at(getValue())) + 1.f; }
 		void setDisplayValue(float number) override {
 			const int last = bank().count() - 1;
@@ -78,10 +81,11 @@ struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 	json_t* dataToJson() override;
 	void dataFromJson(json_t* rootJ) override;
 
-	// Attached to a looper, Particules or Retours that has sent its knobs
+	// Attached to a looper, Particules or Retours that has sent its knobs,
+	// with that kind's keyframes in use
 	bool attached() const {
 		return (host.load(std::memory_order_relaxed) || beadsHost.load(std::memory_order_relaxed))
-			&& nowHeads.load(std::memory_order_relaxed) != 0;
+			&& banks.serves(nowHeads.load(std::memory_order_relaxed));
 	}
 
 private:

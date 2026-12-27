@@ -102,7 +102,7 @@ void BeadsModule::recallKeyframe() {
 	const loooop::Keyframe f = loooop::KeyframeLink::read(keyframes->target, keyframes->targetHeads);
 	if (f.heads != keyframeSource)
 		return;
-	const int mask = keyframes->recallBeadsKnobs.load(std::memory_order_relaxed);
+	const int mask = keyframes->beadsRecall(keyframeSource).load(std::memory_order_relaxed);
 	const float seconds = keyframes->glideSeconds.load(std::memory_order_relaxed);
 	if (seconds > 0.f)
 		keyframeGlide.begin(readKnobs(), f, mask, seconds);
