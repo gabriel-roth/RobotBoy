@@ -87,7 +87,13 @@ struct Retours : BeadsModule {
 	dsp::BooleanTrigger repeatTrigger;
 	float clockLight = 0.f;
 
-	Retours() : BeadsModule(beads::Processor::MODE_DELAY) {
+	// What a keyframe holds, in BeadsKnob's order
+	static constexpr int kKeyframeParams[loooop::BK_KNOBS] = {
+		TIME_PARAM, INTERVAL_PARAM, PITCH_PARAM, FILTER_PARAM, SHAPE_PARAM, FEEDBACK_PARAM, REVERB_PARAM, DRY_WET_PARAM,
+		TIME_AR_PARAM, PITCH_AR_PARAM, FILTER_CV_PARAM, SHAPE_AR_PARAM, FEEDBACK_CV_PARAM, REVERB_CV_PARAM, DRY_WET_CV_PARAM,
+	};
+
+	Retours() : BeadsModule(beads::Processor::MODE_DELAY, loooop::kFromRetours, kKeyframeParams) {
 		config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 		// configSwitch doesn't disable randomization (only configButton
 		// does), so without this Ctrl+R could latch Slice.
@@ -243,6 +249,7 @@ struct Retours : BeadsModule {
 			clockTickPending = true;
 		if (tapButton.process(params[CLOCK_PARAM].getValue() > 0.5f))
 			tapPending = true;
+		processKeyframes(args);
 
 		const robotboy_beads::HostFrameOut out = processEngine(args, gates);
 

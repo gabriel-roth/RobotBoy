@@ -2,6 +2,7 @@
 #include "ShapeGenerator.hpp"
 #include "loooop/ExpanderChain.hpp"
 #include "loooop/LooperModuleDSP.hpp"
+#include "loooop/EchoPortrait.hpp"
 #include "loooop/GrainPortrait.hpp"
 #include "loooop/HeadColors.hpp"
 #include "lucarne/ColorScheme.hpp"
@@ -35,7 +36,7 @@ Frames::Frames() {
 }
 
 void Frames::findHost() {
-	// A looper or Particules, on the left, else on the right
+	// A looper, or Particules or Retours, on the left, else on the right
 	const loooop::LooperHost* looper = nullptr;
 	const loooop::KeyframeHost* grains = nullptr;
 	for (bool left : {true, false}) {
@@ -45,15 +46,15 @@ void Frames::findHost() {
 		if (!looper)
 			grains = robotboy::findHostOn<const loooop::KeyframeHost, BeadsExpander, kBeadsReach>(this, left);
 	}
-	if (looper == host.load(std::memory_order_relaxed) && grains == grainHost.load(std::memory_order_relaxed))
+	if (looper == host.load(std::memory_order_relaxed) && grains == beadsHost.load(std::memory_order_relaxed))
 		return;
 	// Neither while it changes over, so the old one stops sending its knobs
 	host.store(nullptr, std::memory_order_relaxed);
-	grainHost.store(nullptr, std::memory_order_relaxed);
+	beadsHost.store(nullptr, std::memory_order_relaxed);
 	nowHeads.store(0, std::memory_order_relaxed);   // until the new one sends its knobs
 	gliding.store(false, std::memory_order_relaxed);
 	host.store(looper, std::memory_order_relaxed);
-	grainHost.store(grains, std::memory_order_relaxed);
+	beadsHost.store(grains, std::memory_order_relaxed);
 }
 
 void Frames::recallCurrent() {
@@ -116,7 +117,7 @@ void Frames::onReset(const ResetEvent& e) {
 	Module::onReset(e);
 	bank.clear();
 	recallKnobs = loooop::kAllKnobs;
-	recallGrainKnobs = loooop::kAllGrainKnobs;
+	recallBeadsKnobs = loooop::kAllBeadsKnobs;
 	restart = true;
 }
 
@@ -126,18 +127,18 @@ static json_t* knobToJson(float v) {
 }
 
 // A keyframe is a list of its values: 4 for Löp, 24 for Loooop. Particules'
-// are in an object that says so.
+// and Retours' are in an object that says so.
 json_t* Frames::dataToJson() {
 	json_t* rootJ = json_object();
 	json_t* framesJ = json_array();
 	for (int i = 0; i < bank.count(); i++) {
 		const Keyframe& f = bank.frame(i);
 		json_t* frameJ = json_array();
-		if (f.fromParticules()) {
-			for (int k = 0; k < loooop::GK_KNOBS; k++)
+		if (f.fromBeads()) {
+			for (int k = 0; k < loooop::BK_KNOBS; k++)
 				json_array_append_new(frameJ, knobToJson(f.values[k]));
 			json_t* grainsJ = json_object();
-			json_object_set_new(grainsJ, "particules", frameJ);
+			json_object_set_new(grainsJ, f.heads == loooop::kFromRetours ? "retours" : "particules", frameJ);
 			json_array_append_new(framesJ, grainsJ);
 			continue;
 		}
@@ -150,7 +151,7 @@ json_t* Frames::dataToJson() {
 	json_object_set_new(rootJ, "keyframes", framesJ);
 	json_object_set_new(rootJ, "current", json_integer(bank.current()));
 	json_object_set_new(rootJ, "recallKnobs", json_integer(recallKnobs));
-	json_object_set_new(rootJ, "recallGrainKnobs", json_integer(recallGrainKnobs));
+	json_object_set_new(rootJ, "recallBeadsKnobs", json_integer(recallBeadsKnobs));
 	json_object_set_new(rootJ, "restart", json_boolean(restart));
 	return rootJ;
 }
@@ -161,10 +162,12 @@ void Frames::dataFromJson(json_t* rootJ) {
 	for (size_t i = 0; i < json_array_size(framesJ); i++) {
 		json_t* frameJ = json_array_get(framesJ, i);
 		Keyframe f;
-		if (json_t* grainsJ = json_object_get(frameJ, "particules")) {
-			f.heads = loooop::kFromParticules;
-			for (int k = 0; k < loooop::GK_KNOBS; k++)
-				f.values[k] = loooop::grainKnobClamp(k, (float) json_number_value(json_array_get(grainsJ, k)));
+		json_t* const grainsJ = json_object_get(frameJ, "particules");
+		json_t* const echoesJ = json_object_get(frameJ, "retours");
+		if (grainsJ || echoesJ) {
+			f.heads = grainsJ ? loooop::kFromParticules : loooop::kFromRetours;
+			for (int k = 0; k < loooop::BK_KNOBS; k++)
+				f.values[k] = loooop::beadsKnobClamp(f.heads, k, (float) json_number_value(json_array_get(grainsJ ? grainsJ : echoesJ, k)));
 			bank.save(f);
 			continue;
 		}
@@ -180,8 +183,8 @@ void Frames::dataFromJson(json_t* rootJ) {
 		bank.select((int) json_integer_value(j));
 	if (json_t* j = json_object_get(rootJ, "recallKnobs"))
 		recallKnobs = (int) json_integer_value(j) & loooop::kAllKnobs;
-	if (json_t* j = json_object_get(rootJ, "recallGrainKnobs"))
-		recallGrainKnobs = (int) json_integer_value(j) & loooop::kAllGrainKnobs;
+	if (json_t* j = json_object_get(rootJ, "recallBeadsKnobs"))
+		recallBeadsKnobs = (int) json_integer_value(j) & loooop::kAllBeadsKnobs;
 	if (json_t* j = json_object_get(rootJ, "restart"))
 		restart = json_is_true(j);
 }
@@ -277,12 +280,61 @@ struct FramesDisplay : shapeui::Screen {
 		}
 	}
 
-	// And its Feedback, Reverb and Dry/wet as three bars in a row
+	// Beside Retours: the echoes its knobs make (EchoPortrait.hpp), with the
+	// dry sound at the right, in Lucarne's colors. Outlined, only the first few.
+	void echoes(NVGcontext* vg, float x, float y, float w, float h, const Keyframe& f, bool outline) {
+		const loooop::EchoPortrait portrait(f);
+		const lucarne::ColorScheme& colors = lucarne::scheme(0);
+		const float line = box.size.x * 0.009f;
+		w -= 2.f * line;
+		if (!outline) {
+			nvgBeginPath(vg);
+			nvgRect(vg, x + w + line, y + h * 0.1f, line, h * 0.8f);
+			nvgFillColor(vg, shapeui::screenColor(nvgRGBAf(colors.dry.r / 255.f, colors.dry.g / 255.f, colors.dry.b / 255.f, portrait.dry)));
+			nvgFill(vg);
+		}
+		for (int i = 0; i < portrait.count; i++) {
+			const loooop::EchoBar& b = portrait.bars[i];
+			if (outline && b.repeat > 2)
+				break;
+			const lucarne::Rgb c = b.second ? colors.tapB : colors.tapA;
+			const NVGcolor color = shapeui::screenColor(nvgRGBAf(c.r / 255.f, c.g / 255.f, c.b / 255.f, outline ? 0.75f : b.alpha));
+			const float left = x + b.x * w, wide = b.width * w, middle = y + (1.f - (b.bottom + b.top) / 2.f) * h;
+			const float half = (b.top - b.bottom) / 2.f * h, peak = left + b.peak * wide;
+			const float rise = b.peak > 0.f ? half * b.rise : half, fall = half * b.fall;
+			nvgBeginPath(vg);
+			nvgMoveTo(vg, left, middle - rise);
+			nvgLineTo(vg, peak, middle - half);
+			nvgLineTo(vg, left + wide, middle - fall);
+			nvgLineTo(vg, left + wide, middle + fall);
+			nvgLineTo(vg, peak, middle + half);
+			nvgLineTo(vg, left, middle + rise);
+			nvgClosePath(vg);
+			if (outline) {
+				nvgStrokeColor(vg, color);
+				nvgStrokeWidth(vg, box.size.y * 0.01f);
+				nvgStroke(vg);
+			}
+			else {
+				nvgFillColor(vg, color);
+				nvgFill(vg);
+			}
+		}
+	}
+
+	void portrait(NVGcontext* vg, float x, float y, float w, float h, const Keyframe& f, bool outline) {
+		if (f.heads == loooop::kFromRetours)
+			echoes(vg, x, y, w, h, f, outline);
+		else
+			grains(vg, x, y, w, h, f, outline);
+	}
+
+	// Under either, Feedback, Reverb and Dry/wet as three bars in a row
 	void mix(NVGcontext* vg, float x, float y, float w, const Keyframe& now, const Keyframe& saved) {
 		const float gap = box.size.x * 0.03f, wide = (w - 2.f * gap) / 3.f;
 		const float thick = box.size.y * 0.025f, mark = box.size.y * 0.02f;
 		for (int i = 0; i < 3; i++) {
-			const int k = loooop::GK_FEEDBACK + i;
+			const int k = loooop::BK_FEEDBACK + i;
 			const float left = x + i * (wide + gap), live = now.values[k], goal = saved.values[k];
 			auto part = [&](float from, float length, NVGcolor color) {
 				nvgBeginPath(vg);
@@ -327,7 +379,7 @@ struct FramesDisplay : shapeui::Screen {
 			else {
 				now = module->knobs();
 				const Keyframe& f = module->bank.frame(current);
-				const int recalled = now.fromParticules() ? module->recallGrainKnobs : module->recallKnobs;
+				const int recalled = now.fromBeads() ? module->recallBeadsKnobs : module->recallKnobs;
 				fits = f.fits(now);
 				edited = !module->gliding && !f.matches(now, recalled);
 				// A knob the keyframe leaves alone is where it should be
@@ -347,16 +399,16 @@ struct FramesDisplay : shapeui::Screen {
 			return;
 		}
 
-		if (now.fromParticules()) {
+		if (now.fromBeads()) {
 			const float top = h * 0.07f, tall = h * 0.655f, wide = w - 2.f * pad;
 			// Unison
 			nvgBeginPath(vg);
 			nvgRect(vg, pad, top + (tall - h * 0.006f) / 2.f, wide, h * 0.006f);
 			nvgFillColor(vg, shapeui::screenColor(shapeui::gridColor()));
 			nvgFill(vg);
-			grains(vg, pad, top, wide, tall, now, false);
-			if (!saved.matches(now, loooop::kAllGrainKnobs))
-				grains(vg, pad, top, wide, tall, saved, true);
+			portrait(vg, pad, top, wide, tall, now, false);
+			if (!saved.matches(now, loooop::kAllBeadsKnobs))
+				portrait(vg, pad, top, wide, tall, saved, true);
 			mix(vg, pad, h * 0.775f, wide, now, saved);
 		}
 
@@ -393,19 +445,20 @@ struct FramesDisplay : shapeui::Screen {
 };
 
 #ifndef METAMODULE
-// Beside Particules, the plate's outline takes on that module's pink, over the
-// one in the panel (panel-specs/frames.yaml). VCV only: MetaModule's faceplate
+// Beside Particules or Retours, the plate's outline takes on the color of that
+// module's plate, over the one in the panel (panel-specs/frames.yaml). VCV only: MetaModule's faceplate
 // is a picture.
 struct FramesOutline : TransparentWidget {
 	Frames* module = nullptr;
 
 	void draw(const DrawArgs& args) override {
-		if (!module || !module->grainHost.load(std::memory_order_relaxed))
+		if (!module || !module->beadsHost.load(std::memory_order_relaxed))
 			return;
+		const bool retours = module->nowHeads.load(std::memory_order_relaxed) == loooop::kFromRetours;
 		const float line = mm2px(0.4f);
 		nvgBeginPath(args.vg);
 		nvgRoundedRect(args.vg, line / 2.f, line / 2.f, box.size.x - line, box.size.y - line, mm2px(1.8f));
-		nvgStrokeColor(args.vg, nvgRGB(0xcf, 0x99, 0xa5));
+		nvgStrokeColor(args.vg, retours ? nvgRGB(0x88, 0x88, 0x88) : nvgRGB(0xcf, 0x99, 0xa5));
 		nvgStrokeWidth(args.vg, line * 1.15f);   // a hair over, to hide the edges of the one beneath
 		nvgStroke(args.vg);
 	}
@@ -458,14 +511,18 @@ struct FramesWidget : ModuleWidget {
 		if (!module)
 			return;
 		menu->addChild(new MenuSeparator);
-		const bool grains = module->grainHost.load(std::memory_order_relaxed);
+		const bool beads = module->beadsHost.load(std::memory_order_relaxed);
 		menu->addChild(createSubmenuItem("Recall", "", [=](Menu* sub) {
 			static const char* const heads[loooop::KF_KNOBS] = {"Size", "Position", "Speed", "Jitter", "Pan", "Level"};
-			static const char* const clouds[loooop::kGrainRecalls] = {
+			static const char* const clouds[loooop::kBeadsRecalls] = {
 				"Time", "Density", "Pitch", "Size", "Shape", "Feedback", "Reverb", "Dry/wet", "Trimpots"};
-			std::atomic<int>* const mask = grains ? &module->recallGrainKnobs : &module->recallKnobs;
-			for (int k = 0; k < (grains ? int(loooop::kGrainRecalls) : int(loooop::KF_KNOBS)); k++)
-				sub->addChild(createBoolMenuItem(grains ? clouds[k] : heads[k], "",
+			static const char* const echoes[loooop::kBeadsRecalls] = {
+				"Time", "Interval", "Pitch", "Filter", "Shape", "Feedback", "Reverb", "Dry/wet", "Trimpots"};
+			const char* const* names = !beads ? heads
+				: module->nowHeads.load(std::memory_order_relaxed) == loooop::kFromRetours ? echoes : clouds;
+			std::atomic<int>* const mask = beads ? &module->recallBeadsKnobs : &module->recallKnobs;
+			for (int k = 0; k < (beads ? int(loooop::kBeadsRecalls) : int(loooop::KF_KNOBS)); k++)
+				sub->addChild(createBoolMenuItem(names[k], "",
 					[=]() { return mask->load() >> k & 1; },
 					[=](bool on) {
 						withMenuUndo(module, "change recalled knobs", [=]() {
@@ -474,7 +531,7 @@ struct FramesWidget : ModuleWidget {
 						});
 					}));
 		}));
-		if (!grains)
+		if (!beads)
 			menu->addChild(createBoolMenuItem("Restart playheads", "",
 				[=]() { return module->restart.load(); },
 				[=](bool on) {

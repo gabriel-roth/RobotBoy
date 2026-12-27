@@ -10,8 +10,9 @@
 // goes back to the current keyframe, DELETE removes it. The looper does the
 // work (LooperModule::recallKeyframe); the two talk through KeyframeLink.
 //
-// An easter egg, in no manual or message: beside Particules it does the same
-// for that module's knobs, and draws the grains they make (GrainPortrait.hpp).
+// An easter egg, in no manual or message: beside Particules or Retours it
+// does the same for that module's knobs, and draws the grains or echoes they
+// make (GrainPortrait.hpp, EchoPortrait.hpp).
 struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 	// The buttons in panel order, then the knobs
 	enum ParamId {
@@ -77,9 +78,9 @@ struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 	json_t* dataToJson() override;
 	void dataFromJson(json_t* rootJ) override;
 
-	// Attached to a looper or Particules that has sent its knobs
+	// Attached to a looper, Particules or Retours that has sent its knobs
 	bool attached() const {
-		return (host.load(std::memory_order_relaxed) || grainHost.load(std::memory_order_relaxed))
+		return (host.load(std::memory_order_relaxed) || beadsHost.load(std::memory_order_relaxed))
 			&& nowHeads.load(std::memory_order_relaxed) != 0;
 	}
 

@@ -1,5 +1,7 @@
 #pragma once
 #include "plugin.hpp"
+#include "BeadsExpander.hpp"
+#include "loooop/Keyframes.hpp"
 #include "host/controls.h"
 #include "host/engine_host.h"
 #include "host/grain_feed.h"
@@ -15,7 +17,7 @@
 // The audio thread owns the host. The menu changes settings through plain
 // members, as Rack modules do, and sends one-shot commands through the
 // atomic request flags, which ReadControls applies at the next engine block.
-struct BeadsModule : Module, robotboy_beads::ControlSource {
+struct BeadsModule : Module, robotboy_beads::ControlSource, loooop::KeyframeHost {
 	// Ids both panels share. Each module's own enums start with these, in
 	// this order (static_asserts there check it).
 	static constexpr int FREEZE_PARAM = 0, QUALITY_PARAM = 1;
@@ -46,6 +48,19 @@ struct BeadsModule : Module, robotboy_beads::ControlSource {
 	// Time attenurandomizer); Lucarne forgets that range when it changes.
 	std::atomic<uint32_t> tapKnobMoves{0};
 
+	// The expanders around it (BeadsExpander.hpp), read every 32 samples
+	BeadsRow row;
+
+	// The nearest Frames that has chosen this module. It saves the knobs as
+	// keyframes and recalls them, as a looper's (LooperModule.hpp).
+	static constexpr int kKeyframeInterval = 32;   // samples between looks at the row
+	const int keyframeSource;           // kFromParticules or kFromRetours
+	const int* const keyframeParams;    // param ids, in BeadsKnob's order
+	loooop::KeyframeLink* keyframes = nullptr;
+	uint32_t recallsSeen = 0;
+	loooop::KeyframeGlide keyframeGlide;
+	dsp::ClockDivider keyframeDivider;
+
 	// Input level for the gain menu (+-5 V = 1.0).
 	float inputPeak = 0.f;
 
@@ -61,14 +76,16 @@ struct BeadsModule : Module, robotboy_beads::ControlSource {
 		bool seed;     // Seed input high
 	};
 
-	explicit BeadsModule(beads::Processor::ModeLock mode);
+	BeadsModule(beads::Processor::ModeLock mode, int keyframeSource, const int* keyframeParams);
 
 	// Call from the constructor, after config().
 	void configQuality();
 
 	// A module's process() calls processGates(), handles its own buttons,
-	// then calls processEngine(), which runs the host and writes the outputs.
+	// calls processKeyframes() to let a Frames move the knobs, then calls
+	// processEngine(), which runs the host and writes the outputs.
 	Gates processGates();
+	void processKeyframes(const ProcessArgs& args);
 	robotboy_beads::HostFrameOut processEngine(const ProcessArgs& args, Gates gates);
 	// Freeze and Quality lights, at the light rate.
 	void updateSharedLights(bool frozen);
@@ -80,6 +97,12 @@ struct BeadsModule : Module, robotboy_beads::ControlSource {
 	void onReset(const ResetEvent& e) override;
 	json_t* dataToJson() override;
 	void dataFromJson(json_t* root) override;
+
+private:
+	loooop::Keyframe readKnobs();
+	void publishKnobs();
+	void linkKeyframes(const ProcessArgs& args);
+	void recallKeyframe();
 };
 
 // Pitch knob: Beads' notched +-24 semitone law, shown in semitones.
