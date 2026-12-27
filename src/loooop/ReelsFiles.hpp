@@ -169,7 +169,7 @@ private:
 		}
 	}
 
-	// ---- LIVE, from the patch ----
+	// ---- TAKE, from the patch ----
 
 	// Its memory isn't counted against the slots' limit: it goes back once the
 	// looper has copied it.
@@ -195,7 +195,7 @@ private:
 		}
 		else if (s == Step::Failed) {
 			board_.liveWaiting.store(false, std::memory_order_release);
-			host_.say("CAN'T READ LIVE");
+			host_.say("CAN'T READ TAKE");
 		}
 		return true;
 	}

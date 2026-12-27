@@ -298,15 +298,15 @@ struct FramesWidget : ModuleWidget {
 		// Positions match panel-specs/frames.yaml. The display is 4:3, to
 		// fill MetaModule's screen
 		FramesDisplay* display = createWidget<FramesDisplay>(mm2px(Vec(1.5f, 10.4f)));
-		display->box.size = mm2px(Vec(68.12f, 51.09f));
+		display->box.size = mm2px(Vec(57.96f, 43.47f));
 		display->radiusMm = 2.f;   // as the plates
 		display->module = module;
 		addChild(display);
 
 		using F = Frames;
 		// FIRST, PREV and NEXT over SAVE, RESET and DELETE, which has no jack
-		static constexpr float x[3] = {8.2f, 27.475f, 46.75f}, side = 62.f;
-		static constexpr float control[2] = {76.46f, 105.18f}, jack[2] = {86.46f, 115.18f};
+		static constexpr float x[3] = {9.f, 23.1f, 37.2f}, side = 51.3f;
+		static constexpr float control[2] = {70.46f, 102.58f}, jack[2] = {81.96f, 114.08f};
 		for (int i = 0; i < F::kButtons; i++) {
 			const int row = i >= F::SAVE_PARAM;
 			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i % 3], control[row])), module, i));

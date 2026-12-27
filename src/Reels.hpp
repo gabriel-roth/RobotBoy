@@ -13,12 +13,12 @@
 // ReelsFiles loads and saves on a background thread, ReelsDeck chooses the slot
 // on the audio thread, and ReelsServer, in the looper, does as ReelsDeck asks.
 struct Reels : Module, loooop::ReelsLink, MenuUndoFilter {
-	// In panel order (unreleased: no saved patches to keep)
+	// The buttons, those with jacks first, then the knob
 	enum ParamId {
-		LIVE_PARAM,
+		TAKE_PARAM,
 		PREV_PARAM,
 		NEXT_PARAM,
-		SHUFFLE_PARAM,
+		RANDOM_PARAM,
 		SAVE_PARAM,
 		LOAD_PARAM,
 		CLEAR_PARAM,
@@ -26,10 +26,10 @@ struct Reels : Module, loooop::ReelsLink, MenuUndoFilter {
 		PARAMS_LEN
 	};
 	enum InputId {
-		LIVE_INPUT,
+		TAKE_INPUT,
 		PREV_INPUT,
 		NEXT_INPUT,
-		SHUFFLE_INPUT,
+		RANDOM_INPUT,
 		SAVE_INPUT,
 		SELECT_INPUT,
 		INPUTS_LEN
@@ -61,7 +61,7 @@ struct Reels : Module, loooop::ReelsLink, MenuUndoFilter {
 	loooop::ReelsDeck deck{board};
 	loooop::ReelsFiles files;
 
-	// The UI to the audio thread: a slot clicked, -1 for LIVE
+	// The UI to the audio thread: a slot clicked, -1 for TAKE
 	static constexpr int kNothing = -2;
 	std::atomic<int> clicked{kNothing};
 	// For the file dialogs: a slot, or one of these

@@ -136,9 +136,9 @@ struct SlotBoard {
 	std::atomic<uint32_t> savedVersion{0};       // saved, but with no slot for it
 	enum SaveResult { SAVE_NONE, SAVE_OVER, SAVE_AGAIN };
 	std::atomic<int> saveResult{SAVE_NONE};
-	std::atomic<int> restore{kNoRestore};        // a patch's current slot, -1 for LIVE
+	std::atomic<int> restore{kNoRestore};        // a patch's current slot, -1 for TAKE
 	static constexpr int kNoRestore = -2;
-	// LIVE as the patch kept it: on its way from when its file is asked for
+	// TAKE as the patch kept it: on its way from when its file is asked for
 	// until a looper has it, or it couldn't be loaded. liveId is the last one
 	// a looper was given.
 	std::atomic<LoopSlot*> liveDelivery{nullptr};
@@ -154,7 +154,7 @@ struct SlotBoard {
 	enum Notice { NOTICE_NONE, NOTHING_TO_SAVE, ALREADY_SAVED, TOO_LONG_TO_OVERDUB, NO_FILES };
 	std::atomic<int> notice{NOTICE_NONE};
 	std::atomic<bool> saving{false};
-	std::atomic<bool> unsaved{false};            // LIVE holds something no file does
+	std::atomic<bool> unsaved{false};            // TAKE holds something no file does
 
 	~SlotBoard() {
 		if (LoopSlot* s = liveDelivery.load())
@@ -185,7 +185,7 @@ public:
 		if (loaded_[i] || (board_.loading.load(std::memory_order_relaxed) >> i & 1))
 			target_ = i;
 	}
-	// The next loaded slot either way, around the end. LIVE is before the first
+	// The next loaded slot either way, around the end. TAKE is before the first
 	// and after the last.
 	void step(int by) {
 		int i = target_ >= 0 ? target_ : by > 0 ? -1 : kReelsSlots;
@@ -404,7 +404,7 @@ private:
 
 	SlotBoard& board_;
 	std::array<LoopSlot*, kReelsSlots> loaded_{};
-	int target_ = -1;          // what's to play, -1 for LIVE
+	int target_ = -1;          // what's to play, -1 for TAKE
 	uint32_t asked_ = 0;       // the id of what the looper was last asked for, or went to
 	uint32_t number_ = 0;      // the last order's
 	uint32_t session_ = 0, version_ = 0, refusals_ = 0;
@@ -412,7 +412,7 @@ private:
 	Saving saving_ = IDLE;
 	uint32_t copiedFrom_ = 0;  // the session the last copy was made in
 	int adopting_ = -1;
-	bool restoring_ = false;   // the last order but for later ones brought LIVE back
+	bool restoring_ = false;   // the last order but for later ones brought TAKE back
 };
 
 } // namespace loooop

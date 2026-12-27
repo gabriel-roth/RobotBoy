@@ -96,7 +96,7 @@ static void choosing() {
 	r.settle();
 	check(r.plays(0.9f) && r.current() == -1, "loading changes nothing");
 	r.deck.step(1); r.run();
-	check(r.plays(0.1f) && r.current() == 0, "NEXT from LIVE is the first slot");
+	check(r.plays(0.1f) && r.current() == 0, "NEXT from TAKE is the first slot");
 	r.deck.step(1); r.run();
 	check(r.plays(0.3f) && r.current() == 2, "NEXT skips empty slots");
 	r.deck.step(1); r.deck.step(1); r.run();
@@ -104,9 +104,9 @@ static void choosing() {
 	r.deck.step(-1); r.run();
 	check(r.plays(0.6f), "PREV wraps the other way");
 	r.deck.live(); r.run();
-	check(r.plays(0.9f) && r.current() == -1, "LIVE");
+	check(r.plays(0.9f) && r.current() == -1, "TAKE");
 	r.deck.step(-1); r.run();
-	check(r.plays(0.6f), "PREV from LIVE is the last");
+	check(r.plays(0.6f), "PREV from TAKE is the last");
 	bool moved = true;
 	uint32_t rng = 7;
 	int seen = 0;
@@ -117,13 +117,13 @@ static void choosing() {
 		moved &= r.current() != was;
 		seen |= 1 << r.current();
 	}
-	check(moved && seen == 0b100101, "SHUFFLE never repeats, and gets to every slot");
+	check(moved && seen == 0b100101, "RANDOM never repeats, and gets to every slot");
 	r.deck.select(1); r.run();
 	check(r.current() != 1, "an empty slot can't be chosen");
 	r.deck.select(2); r.run(); r.deck.empty(); r.settle();
 	check(r.current() == 5 && r.plays(0.6f) && r.files.entry(2).state == ReelsFiles::EMPTY && fs::exists(dir + "/c2.wav"), "CLEAR empties the slot, keeps the file, and moves on");
 	r.files.set(5, ""); r.settle();
-	check(r.current() == -1 && r.plays(0.9f), "emptying the one that's playing goes to LIVE");
+	check(r.current() == -1 && r.plays(0.9f), "emptying the one that's playing goes to TAKE");
 	r.deck.step(1); r.run(); r.deck.empty(); r.settle();
 	check(r.current() == -1 && r.plays(0.9f), "so does clearing the last");
 	r.deck.step(1); r.settle();
@@ -143,7 +143,7 @@ static void loading() {
 	r.settle();
 	check(r.plays(0.5f) && r.current() == 3, "until that's ready");
 	r.files.set(3, dir + "/gone.wav"); r.settle();
-	check(r.files.entry(3).state == ReelsFiles::MISSING && r.said == "NOT FOUND: gone.wav" && r.current() == -1, "a missing file is named, and LIVE plays");
+	check(r.files.entry(3).state == ReelsFiles::MISSING && r.said == "NOT FOUND: gone.wav" && r.current() == -1, "a missing file is named, and TAKE plays");
 	r.spare = {dir + "/nor/this.wav", dir + "/l3.wav"};
 	r.files.set(3, dir + "/gone.wav"); r.settle();
 	check(r.files.entry(3).state == ReelsFiles::READY && r.files.entry(3).path == dir + "/l3.wav", "unless it turns up elsewhere");
@@ -193,17 +193,17 @@ static void recording() {
 	r.deck.step(1); r.settle();
 	r.engine.setWriteMode(LoopEngine::WriteMode::Add);
 	r.engine.toggleRecord(); r.run(300, 0.1f);
-	check(r.current() == -1 && r.engine.isRecording(), "Record on a slot goes to LIVE");
+	check(r.current() == -1 && r.engine.isRecording(), "Record on a slot goes to TAKE");
 	r.deck.step(1); r.run(5);
 	check(r.current() == 0 && r.board.switching && r.engine.isRecording(), "NEXT meanwhile waits");
 	r.engine.toggleRecord(); r.run();
 	check(r.plays(0.2f) && !r.board.switching, "for the overdub to end");
 	r.deck.live(); r.run();
-	check(r.now() > 0.25f && r.board.unsaved, "which is in LIVE, unsaved");
+	check(r.now() > 0.25f && r.board.unsaved, "which is in TAKE, unsaved");
 	r.deck.select(1); r.run(); r.engine.toggleRecord(); r.settle();
 	check(!r.engine.isRecording() && r.said == "TOO LONG TO OVERDUB" && r.plays(0.3f), "a slot too long to overdub says so");
 	r.engine.clear(); r.run();
-	check(r.current() == -1 && !r.engine.hasLoop() && r.files.entry(0).state == ReelsFiles::READY, "Clear goes to LIVE and leaves the slots");
+	check(r.current() == -1 && !r.engine.hasLoop() && r.files.entry(0).state == ReelsFiles::READY, "Clear goes to TAKE and leaves the slots");
 }
 
 static void saving() {
@@ -218,7 +218,7 @@ static void saving() {
 	r.engine.toggleRecord();
 	r.settle();
 	check(r.said == "SAVED Loop 001.wav" && fs::exists(dir + "/saves/Loop 001.wav"), "then saves it");
-	check(r.current() == 1 && r.plays(0.7f) && r.engine.takeLength() == 0 && !r.board.unsaved, "it's in the first empty slot, playing, and LIVE is empty");
+	check(r.current() == 1 && r.plays(0.7f) && r.engine.takeLength() == 0 && !r.board.unsaved, "it's in the first empty slot, playing, and TAKE is empty");
 	r.deck.step(1); r.run();
 	check(r.plays(0.4f), "NEXT goes on from there");
 	r.deck.live(); r.run(); r.record(0.6f); r.deck.save(r.link); r.run(3); r.work(3); r.run(30);
@@ -230,7 +230,7 @@ static void saving() {
 		r.files.set(i, dir + "/v0.wav");
 	r.settle();
 	r.deck.live(); r.run(); r.record(0.5f); r.deck.save(r.link); r.settle();
-	check(r.said == "SLOTS FULL. SAVED Loop 003.wav" && r.current() == -1 && r.plays(0.5f) && !r.board.unsaved, "with no slot free it stays in LIVE, saved");
+	check(r.said == "SLOTS FULL. SAVED Loop 003.wav" && r.current() == -1 && r.plays(0.5f) && !r.board.unsaved, "with no slot free it stays in TAKE, saved");
 	r.deck.save(r.link); r.settle();
 	check(r.said == "ALREADY SAVED", "and isn't saved twice");
 	r.engine.toggleRecord(); r.run(20, 0.1f); r.engine.toggleRecord(); r.run();
@@ -247,7 +247,7 @@ static void saving() {
 	a.deck.save(a.link); a.run(3); a.work(); a.run(500);
 	for (int i = 0; i < 6; i++) a.files.step();   // copied, now writing
 	a.engine.toggleRecord(); a.run(40, 0.1f); a.engine.toggleRecord(); a.settle();
-	check(a.current() == -1 && a.board.unsaved && a.files.entry(0).state == ReelsFiles::READY, "one after that leaves the take in LIVE, unsaved, and the copy in its slot");
+	check(a.current() == -1 && a.board.unsaved && a.files.entry(0).state == ReelsFiles::READY, "one after that leaves the take in TAKE, unsaved, and the copy in its slot");
 
 	Rig c;
 	c.record(0.5f, 1000); c.deck.save(c.link); c.run(4); c.work(); c.run(4); c.engine.clear(); c.settle();
@@ -330,15 +330,15 @@ static void together() {
 	check(true, "all of it at once for four seconds");
 }
 
-// LIVE kept with the patch
+// TAKE kept with the patch
 static void keeping() {
 	Rig r;
 	r.files.set(3, file("k3.wav", 0.4f));
 	r.board.restore = 3;
 	r.files.restoreLive(file("live.wav", 0.7f, 9600));
-	check(r.board.liveWaiting, "LIVE is on its way");
+	check(r.board.liveWaiting, "TAKE is on its way");
 	r.settle();
-	check(!r.board.liveWaiting && r.engine.takeLength() == 9600 && r.engine.takeOrigin() == r.board.liveId, "LIVE comes back");
+	check(!r.board.liveWaiting && r.engine.takeLength() == 9600 && r.engine.takeOrigin() == r.board.liveId, "TAKE comes back");
 	check(r.current() == 3 && r.plays(0.4f), "without leaving the patch's slot");
 	check(r.board.unsaved, "and counts as unsaved");
 	r.deck.live(); r.settle();

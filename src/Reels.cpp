@@ -46,20 +46,20 @@ static std::vector<std::string> elsewhere(const std::string& path) {
 Reels::Reels() : files(board, kMemory, {saveFolder, fileNames, elsewhere, [this](const std::string& s) { say(s); },
 		[](const std::string& path) { system::remove(path); }}) {
 	config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
-	configButton(LIVE_PARAM, "Live");
+	configButton(TAKE_PARAM, "Take");
 	configButton(PREV_PARAM, "Previous");
 	configButton(NEXT_PARAM, "Next");
-	configButton(SHUFFLE_PARAM, "Shuffle");
+	configButton(RANDOM_PARAM, "Random");
 	configButton(SAVE_PARAM, "Save");
 	configButton(LOAD_PARAM, "Load");
 	configButton(CLEAR_PARAM, "Clear slot");
 	ParamQuantity* select = configParam(SELECT_PARAM, 1.f, kSlots, 1.f, "Select");
 	select->snapEnabled = true;
 	select->randomizeEnabled = false;
-	configInput(LIVE_INPUT, "Live trigger");
+	configInput(TAKE_INPUT, "Take trigger");
 	configInput(PREV_INPUT, "Previous trigger");
 	configInput(NEXT_INPUT, "Next trigger");
-	configInput(SHUFFLE_INPUT, "Shuffle trigger");
+	configInput(RANDOM_INPUT, "Random trigger");
 	configInput(SAVE_INPUT, "Save trigger");
 	configInput(SELECT_INPUT, "Select CV");
 #ifdef METAMODULE
@@ -85,10 +85,10 @@ Reels::~Reels() {
 
 void Reels::press(int button) {
 	switch (button) {
-		case LIVE_PARAM: deck.live(); break;
+		case TAKE_PARAM: deck.live(); break;
 		case PREV_PARAM: deck.step(-1); break;
 		case NEXT_PARAM: deck.step(1); break;
-		case SHUFFLE_PARAM: deck.shuffle(random::u32()); break;
+		case RANDOM_PARAM: deck.shuffle(random::u32()); break;
 		case SAVE_PARAM: deck.save(*this); break;
 		case LOAD_PARAM: dialogRequest.store(FIRST_EMPTY); break;
 		case CLEAR_PARAM: deck.empty(); break;
@@ -180,7 +180,7 @@ void Reels::filterMenuUndoJson(json_t* moduleJ) {
 }
 
 #ifndef METAMODULE
-// LIVE goes in the patch's storage when Rack quits or saves the patch, and
+// TAKE goes in the patch's storage when Rack quits or saves the patch, and
 // comes back when it's opened.
 void Reels::onAdd(const AddEvent& e) {
 	Module::onAdd(e);
@@ -351,14 +351,14 @@ void Reels::filePass() {
 }
 #endif
 
-// The slots, with LIVE, the looper's own recording, above them. The one
+// The slots, with TAKE, the looper's own recording, above them. The one
 // that's playing is filled in; one it's about to switch to is outlined.
 struct ReelsDisplay : shapeui::Screen {
 	Reels* module = nullptr;
 	static constexpr int kRows = kReelsSlots + 1;
 
 	float rowHeight() const { return box.size.y * 0.96f / kRows; }
-	// The slot there, -1 for LIVE
+	// The slot there, -1 for TAKE
 	int slotAt(Vec pos) const {
 		return clamp(int((pos.y - box.size.y * 0.02f) / rowHeight()), 0, kRows - 1) - 1;
 	}
@@ -387,16 +387,16 @@ struct ReelsDisplay : shapeui::Screen {
 	};
 	Row live() const {
 		if (!module)
-			return {"LIVE", "UNSAVED 0:12"};
+			return {"TAKE", "UNSAVED 0:12"};
 		if (!module->attached)
-			return {"LIVE", "NO LOOPER", true};
+			return {"TAKE", "NO LOOPER", true};
 		if (module->recording)
-			return {"LIVE", "RECORDING", false, true};
+			return {"TAKE", "RECORDING", false, true};
 		const uint32_t frames = module->takeFrames;
 		if (frames == 0)
-			return {"LIVE", "EMPTY", true};
+			return {"TAKE", "EMPTY", true};
 		const std::string length = duration(frames / std::max(module->rate.load(), 1.f));
-		return {"LIVE", module->board.saving ? "SAVING" : module->board.unsaved ? "UNSAVED " + length : length};
+		return {"TAKE", module->board.saving ? "SAVING" : module->board.unsaved ? "UNSAVED " + length : length};
 	}
 	Row slot(int i) const {
 		if (!module) {   // in the module browser, an example
@@ -455,7 +455,14 @@ struct ReelsDisplay : shapeui::Screen {
 			std::string name = shapes::screenText(row.name, 200);
 			if (name.size() > fits)
 				name = name.substr(0, fits > 2 ? fits - 2 : fits) + (fits > 2 ? ".." : "");
-			text(vg, i < 0 ? left : nameX, middle, px, NVG_ALIGN_LEFT, row.muted ? muted : shapeui::inkColor(), name);
+			if (i < 0) {   // TAKE isn't a slot: dark on a light label
+				nvgBeginPath(vg);
+				nvgRoundedRect(vg, inset, y + rowH * 0.075f, 2.f * (left - inset) + shapeui::textWidth(px, name.size()), rowH * 0.85f, rowH * 0.13f);
+				nvgFillColor(vg, shapeui::screenColor(nvgRGB(0xa3, 0xab, 0xb4)));
+				nvgFill(vg);
+			}
+			text(vg, i < 0 ? left : nameX, middle, px, NVG_ALIGN_LEFT,
+				i < 0 ? shapeui::backgroundColor() : row.muted ? muted : shapeui::inkColor(), name);
 			text(vg, right, middle, px, NVG_ALIGN_RIGHT, row.alarm ? alarm : muted, row.note);
 		}
 
@@ -523,15 +530,19 @@ struct ReelsWidget : ModuleWidget {
 		addChild(display);
 
 		using R = Reels;
-		static constexpr float x[4] = {9.f, 23.1f, 37.2f, 51.3f};
+		static constexpr float x[4] = {8.3f, 22.3f, 36.3f, 50.3f};
 		static constexpr float control[2] = {70.46f, 102.58f}, jack[2] = {81.96f, 114.08f};
+		// TAKE, PREV, NEXT and SELECT over SAVE, LOAD, CLEAR and RANDOM
+		static constexpr int column[R::kButtons] = {0, 1, 2, 3, 0, 1, 2};   // in ParamId order
 		for (int i = 0; i < R::kButtons; i++) {   // LOAD and CLEAR, the last two, have no jacks
-			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i % 4], control[i / 4])), module, i));
+			const float at = x[column[i]];
+			const int row = i >= R::RANDOM_PARAM;
+			addParam(createParamCentered<VCVButton>(mm2px(Vec(at, control[row])), module, i));
 			if (i < R::kTriggers)
-				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i % 4], jack[i / 4])), module, i));
+				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(at, jack[row])), module, i));
 		}
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(x[3], control[1])), module, R::SELECT_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[3], jack[1])), module, R::SELECT_INPUT));
+		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(x[3], control[0])), module, R::SELECT_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[3], jack[0])), module, R::SELECT_INPUT));
 	}
 
 #ifndef METAMODULE

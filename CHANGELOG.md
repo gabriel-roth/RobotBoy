@@ -6,7 +6,7 @@ What's new in Robot Boy, newest first. For how anything works, see the module ma
 
 - New module: Frames, an expander for Loooop and Löp that saves and recalls keyframes of the playhead knobs.
 - New module: Tape, an expander for Loooop and Löp that starts, stops, slows, and reverses the loop like a tape machine, with tape saturation and wear.
-- New module: Reels, an expander for Loooop and Löp that loads WAV files, switches and shuffles between them, and saves recordings. In VCV Rack, it also keeps the looper's recording with the patch.
+- New module: Reels, an expander for Loooop and Löp that loads WAV files, switches between them, and saves recordings. In VCV Rack, it also keeps the looper's recording with the patch.
 - New for Loooop: a RESET button and trigger input, which trigger all four playheads at once.
 - Initializing Loooop or Löp no longer erases the recording, and sends the playheads back to its start.
 - Fixed an issue where bypassing Loooop or Löp sent a mono input to only one output.
