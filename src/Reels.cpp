@@ -524,14 +524,14 @@ struct ReelsWidget : ModuleWidget {
 		// Positions match panel-specs/reels.yaml. The display is 4:3, to fill
 		// MetaModule's screen
 		ReelsDisplay* display = createWidget<ReelsDisplay>(mm2px(Vec(1.5f, 10.4f)));
-		display->box.size = mm2px(Vec(57.96f, 43.47f));
+		display->box.size = mm2px(Vec(52.88f, 39.66f));
 		display->radiusMm = 2.f;   // as the plates
 		display->module = module;
 		addChild(display);
 
 		using R = Reels;
-		static constexpr float x[4] = {8.3f, 22.3f, 36.3f, 50.3f};
-		static constexpr float control[2] = {70.46f, 102.58f}, jack[2] = {81.96f, 114.08f};
+		static constexpr float x[4] = {8.2f, 21.1f, 34.f, 46.9f};
+		static constexpr float control[2] = {67.5f, 101.3f}, jack[2] = {79.5f, 113.3f};
 		// TAKE, PREV, NEXT and SELECT over SAVE, LOAD, CLEAR and RANDOM
 		static constexpr int column[R::kButtons] = {0, 1, 2, 3, 0, 1, 2};   // in ParamId order
 		for (int i = 0; i < R::kButtons; i++) {   // LOAD and CLEAR, the last two, have no jacks

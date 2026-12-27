@@ -192,9 +192,9 @@ The display lists the slots under **TAKE**, the looper's own recording. The loop
 - **SAVE** — writes the recording to a new WAV file. The file takes the first empty slot, the looper carries on from there, and TAKE is empty again. If there's no empty slot, the file is only saved to disk. During a recording, it saves when the recording ends.
 - **LOAD** — chooses a WAV file for the first empty slot. It doesn't change what's playing.
 - **CLEAR** — empties the current slot and moves to the next loaded one. It doesn't delete the file.
-- **RANDOM** — jumps to another loaded slot at random.
+- **RAND** — jumps to another loaded slot at random.
 
-TAKE, <, >, SAVE, and RANDOM have trigger inputs.
+TAKE, <, >, SAVE, and RAND have trigger inputs.
 
 **In VCV Rack** you can also click a row to play it, click an empty row to load a file, and drop files on the display.
 

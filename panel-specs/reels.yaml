@@ -2,19 +2,19 @@
 # (see panel-specs/README.md for setup):
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/reels.yaml --out res/Reels.svg
 #
-# Expander for Loooop and Löp. 12 HP. Keep every position in sync with
+# Expander for Loooop and Löp. 11 HP. Keep every position in sync with
 # src/Reels.cpp.
 #  - Display 4:3, to fill MetaModule's screen, across the panel. All jacks
 #    are below it, so cables don't cross it.
 #  - One plate with all the controls, in Löp's grey, outlined in the blue of
 #    Loooop's third playhead, and Loooop's lines from each control to its jack (LOAD and CLEAR have
-#    none). Choosing, with SELECT at the end, over files and RANDOM.
+#    none). Choosing, with SELECT at the end, over files and RAND.
 #  - In each row the control is 8.1 below the label's baseline and the jack
-#    11.5 below that. 6.4 between the rows, 4.8 above and below them.
-#  - Four columns 14 apart, a little left of center for RANDOM's length.
+#    12 below that. 7.6 between the rows, 5.6 above and below them.
+#  - Four columns 12.9 apart, 2.3 inside the outline at both sides.
 slug: Reels
 name: REELS
-hp: 12
+hp: 11
 
 theme:
   title_color: "#e8e8e8"  # softer than the white labels (white at 88% over #3d3d3d)
@@ -23,28 +23,28 @@ title:
   size: 9
   valign: center
   dy: 0.2
-  tracking: 2   # clear of the screws
-  x: 31.48   # centers the letters on the panel: half the tracking to the right
+  tracking: 1   # clear of the screws
+  x: 28.44   # centers the letters on the panel: half the tracking to the right
 
 zones:
-  - {x: 1.5, y: 10.4, w: 57.96, h: 43.47, rx: 2, fill: '#0c0e10', opacity: 1.0}
+  - {x: 1.5, y: 10.4, w: 52.88, h: 39.66, rx: 2, fill: '#0c0e10', opacity: 1.0}
   # The outline: a plate in the color (#3f8cff at 80% over #4b4b4b), and Löp's
   # grey (white at 14% over the panel) 0.4 inside it. Stacked plates, not a
   # glyph, so that the MetaModule faceplate has it too.
-  - {x: 1.5, y: 55.42, w: 57.96, h: 67.48, rx: 2, fill: '#417fdb', opacity: 1.0}
-  - {x: 1.9, y: 55.82, w: 57.16, h: 66.68, rx: 1.6, fill: '#585858', opacity: 1.0}
+  - {x: 1.5, y: 51.61, w: 52.88, h: 71.29, rx: 2, fill: '#417fdb', opacity: 1.0}
+  - {x: 1.9, y: 52.01, w: 52.08, h: 70.49, rx: 1.6, fill: '#585858', opacity: 1.0}
 
 glyphs:
-  - {src: glyphs/weaver/step-back.svg, at: [22.3, 61.26], scale: 1.65}
-  - {src: glyphs/weaver/step-forward.svg, at: [36.3, 61.26], scale: 1.65}
+  - {src: glyphs/weaver/step-back.svg, at: [21.1, 58.3], scale: 1.65}
+  - {src: glyphs/weaver/step-forward.svg, at: [34.0, 58.3], scale: 1.65}
 
 grids:
   main:
-    cols: [8.3, 22.3, 36.3, 50.3]
-    rows: {label1: 62.36, control1: 70.46, jack1: 81.96, label2: 94.48, control2: 102.58, jack2: 114.08}
+    cols: [8.2, 21.1, 34.0, 46.9]
+    rows: {label1: 59.4, control1: 67.5, jack1: 79.5, label2: 93.2, control2: 101.3, jack2: 113.3}
 
 elements:
-  - {name: DISPLAY, kind: widget, rect: {x: 1.5, y: 10.4, w: 57.96, h: 43.47}}
+  - {name: DISPLAY, kind: widget, rect: {x: 1.5, y: 10.4, w: 52.88, h: 39.66}}
 
   - row: {grid: main, at: label1}
     place: [TAKE, null, null, SELECT]
@@ -54,11 +54,11 @@ elements:
     place: [{name: TAKE_INPUT}, {name: PREV_INPUT}, {name: NEXT_INPUT}, {name: SELECT_INPUT}]
 
   - row: {grid: main, at: label2}
-    place: [SAVE, LOAD, CLEAR, RANDOM]
+    place: [SAVE, LOAD, CLEAR, RAND]
   - row: {grid: main, at: control2}
     place: [{name: SAVE_PARAM, widget: VCVButton}, {name: LOAD_PARAM, widget: VCVButton}, {name: CLEAR_PARAM, widget: VCVButton}, {name: RANDOM_PARAM, widget: VCVButton}]
-  - {name: SAVE_INPUT, x: 8.3, y: 114.08}
-  - {name: RANDOM_INPUT, x: 50.3, y: 114.08}
+  - {name: SAVE_INPUT, x: 8.2, y: 113.3}
+  - {name: RANDOM_INPUT, x: 46.9, y: 113.3}
 
 connectors:
   - [TAKE_PARAM, TAKE_INPUT]
