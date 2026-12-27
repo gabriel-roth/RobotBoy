@@ -7,9 +7,9 @@ What's new in Robot Boy, newest first. For how anything works, see the module ma
 - New for Mockingbird: a CLOCK output, which copies the CLOCK input or, with nothing patched, sends the internal clock.
 - Mockingbird's TRIGGER input is now labeled CLOCK, its TRIGGER output TRIG, and its STEP TRIG button SET TRIG.
 - Fixed an issue where loading a Mockingbird sequence with some step triggers off didn't show the trigger dots.
-- New module: Frame, an expander for Loooop and Löp that saves and recalls keyframes of the playhead knobs.
+- New module: Frames, an expander for Loooop and Löp that saves and recalls keyframes of the playhead knobs.
 - New module: Tape, an expander for Loooop and Löp that starts, stops, slows, and reverses the loop like a tape machine, with tape saturation and wear.
-- New module: Reels, an expander for Loooop and Löp that loads WAV files, switches and shuffles between them, and saves recordings.
+- New module: Reels, an expander for Loooop and Löp that loads WAV files, switches and shuffles between them, and saves recordings. In VCV Rack, it also keeps the looper's recording with the patch.
 - Initializing Loooop or Löp no longer erases the recording, and sends the playheads back to its start.
 - Fixed an issue where bypassing Loooop or Löp sent a mono input to only one output.
 - On MetaModule, the settings for Loooop and Löp are now in the options menu instead of the list of controls.

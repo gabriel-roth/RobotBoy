@@ -1,9 +1,9 @@
-# Frame panel spec (vcv-panel-gen) - generates res/Frame.svg. Regenerate with
+# Frames panel spec (vcv-panel-gen) - generates res/Frames.svg. Regenerate with
 # (see panel-specs/README.md for setup):
-#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/frame.yaml --out res/Frame.svg
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/frames.yaml --out res/Frames.svg
 #
 # Expander for Loooop and Löp. 14 HP. Keep every position in sync with
-# src/Frame.cpp.
+# src/Frames.cpp.
 #  - Display 4:3, to fill MetaModule's screen, across the panel. All jacks
 #    are below it, so cables don't cross it.
 #  - One plate with all the controls, in Löp's grey, outlined in the purple of
@@ -12,9 +12,10 @@
 #    the right, level with them.
 #  - In each row the control is 7.6 below the label's baseline and the jack 10
 #    below that. 5.0 between the rows, 3.7 above and below them.
-#  - Button columns 12.85 apart; SELECT's is 15.25 on, setting the knobs apart.
-slug: Frame
-name: FRAME
+#  - Editing buttons 12.85 apart; SELECT's column is 15.25 on, setting the knobs
+#    apart. The three recall buttons share the editing buttons' span, 19.275 apart.
+slug: Frames
+name: FRAMES
 hp: 14
 
 theme:
@@ -24,8 +25,8 @@ title:
   size: 9
   valign: center
   dy: 0.2
-  tracking: 3
-  x: 36.92   # centers the letters on the panel
+  tracking: 2   # clear of the screws
+  x: 36.56   # centers the letters on the panel
 
 zones:
   - {x: 1.5, y: 10.4, w: 68.12, h: 51.09, rx: 2, fill: '#0c0e10', opacity: 1.0}
@@ -38,17 +39,20 @@ zones:
 grids:
   main:
     cols: [8.2, 21.05, 33.9, 46.75, 62.0]
-    rows: {label1: 68.86, control1: 76.46, jack1: 86.46, label2: 97.58, control2: 105.18, jack2: 115.18}
+    rows: {label2: 97.58, control2: 105.18, jack2: 115.18}
+  recall:
+    cols: [8.2, 27.475, 46.75, 62.0]
+    rows: {label1: 68.86, control1: 76.46, jack1: 86.46}
 
 elements:
   - {name: DISPLAY, kind: widget, rect: {x: 1.5, y: 10.4, w: 68.12, h: 51.09}}
 
-  - row: {grid: main, at: label1}
-    place: [FIRST, PREV, NEXT, RANDOM, SELECT]
-  - row: {grid: main, at: control1}
-    place: [{name: FIRST_PARAM, widget: VCVButton}, {name: PREV_PARAM, widget: VCVButton}, {name: NEXT_PARAM, widget: VCVButton}, {name: RANDOM_PARAM, widget: VCVButton}, {name: SELECT_PARAM, widget: RoundBlackKnob}]
-  - row: {grid: main, at: jack1}
-    place: [{name: FIRST_INPUT}, {name: PREV_INPUT}, {name: NEXT_INPUT}, {name: RANDOM_INPUT}, {name: SELECT_INPUT}]
+  - row: {grid: recall, at: label1}
+    place: [FIRST, PREV, NEXT, SELECT]
+  - row: {grid: recall, at: control1}
+    place: [{name: FIRST_PARAM, widget: VCVButton}, {name: PREV_PARAM, widget: VCVButton}, {name: NEXT_PARAM, widget: VCVButton}, {name: SELECT_PARAM, widget: RoundBlackKnob}]
+  - row: {grid: recall, at: jack1}
+    place: [{name: FIRST_INPUT}, {name: PREV_INPUT}, {name: NEXT_INPUT}, {name: SELECT_INPUT}]
 
   - row: {grid: main, at: label2}
     place: [SAVE, UPDATE, RESET, DELETE, GLIDE]
@@ -62,7 +66,6 @@ connectors:
   - [FIRST_PARAM, FIRST_INPUT]
   - [PREV_PARAM, PREV_INPUT]
   - [NEXT_PARAM, NEXT_INPUT]
-  - [RANDOM_PARAM, RANDOM_INPUT]
   - [SELECT_PARAM, SELECT_INPUT]
   - [SAVE_PARAM, SAVE_INPUT]
   - [UPDATE_PARAM, UPDATE_INPUT]

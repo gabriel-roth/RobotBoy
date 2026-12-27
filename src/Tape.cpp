@@ -15,7 +15,6 @@ Tape::Tape() {
 	configParam(WEAR_PARAM, 0.f, 1.f, 0.f, "Wear", "%", 0.f, 100.f);
 	configParam(WOW_PARAM, 0.f, 1.f, 0.f, "Wow", "%", 0.f, 10.f);
 	configParam(INERTIA_PARAM, 0.1f, 2.f, 0.5f, "Inertia", " s");
-	configParam(CLICK_PARAM, 0.f, 1.f, 0.25f, "Click level", "%", 0.f, 100.f);
 	configInput(SCRUB_INPUT, "Scrub CV");
 	configInput(SPEED_INPUT, "Speed CV");
 	configInput(PLAY_INPUT, "Play");
@@ -41,10 +40,6 @@ void Tape::setSuperfast(bool on) {
 #endif
 }
 
-void Tape::clunk() {
-	clicks.fetch_add(1, std::memory_order_relaxed);
-}
-
 // Turns the knob to the same speed the other way
 void Tape::reverse() {
 	transport.reverse();
@@ -56,20 +51,15 @@ void Tape::process(const ProcessArgs& args) {
 	if (settling)
 		settleTime -= args.sampleTime;
 
-	bool changed = false;
 	const bool played = playTrigger.process(inputs[PLAY_INPUT].getVoltage(), 0.1f, 1.f);
 	if (!settling && inputs[PLAY_INPUT].isConnected()) {
 		if (playGate.load(std::memory_order_relaxed))
-			changed |= transport.play(playTrigger.isHigh());
+			transport.play(playTrigger.isHigh());
 		else if (played)
-			changed |= transport.play(!transport.playing());
+			transport.play(!transport.playing());
 	}
-	if (reverseTrigger.process(inputs[REVERSE_INPUT].getVoltage(), 0.1f, 1.f) && !settling) {
+	if (reverseTrigger.process(inputs[REVERSE_INPUT].getVoltage(), 0.1f, 1.f) && !settling)
 		reverse();
-		changed = true;
-	}
-	if (changed)
-		clunk();
 
 	if (--countdown <= 0) {
 		countdown = kControlInterval;
@@ -94,16 +84,12 @@ void Tape::control(const ProcessArgs& args, bool settling) {
 	// The looper answers every control block of its own; allow it a few
 	unserved = served.exchange(false, std::memory_order_relaxed) ? 0 : std::min(unserved + 1, 8);
 	attached = unserved < 8;
-	clickLevel.store(params[CLICK_PARAM].getValue(), std::memory_order_relaxed);
 
-	bool changed = false;
 	const bool gated = playGate.load(std::memory_order_relaxed) && inputs[PLAY_INPUT].isConnected();
 	if (playButton.process(params[PLAY_PARAM].getValue() > 0.5f) && !gated)
-		changed |= transport.play(!transport.playing());
-	if (reverseButton.process(params[REVERSE_PARAM].getValue() > 0.5f)) {
+		transport.play(!transport.playing());
+	if (reverseButton.process(params[REVERSE_PARAM].getValue() > 0.5f))
 		reverse();
-		changed = true;
-	}
 
 	// SPEED's CV turns the knob when its voltage moves on, or a cable goes in
 	const bool patched = inputs[SPEED_INPUT].isConnected();
@@ -118,13 +104,11 @@ void Tape::control(const ProcessArgs& args, bool settling) {
 			params[SPEED_PARAM].setValue(float(selector.number()));
 	}
 	speedPatched = patched;
-	changed |= transport.choose(clamp(int(params[SPEED_PARAM].getValue() + 0.5f),
+	transport.choose(clamp(int(params[SPEED_PARAM].getValue() + 0.5f),
 		loooop::tapeFirst(fast), loooop::tapeLast(fast)));
 
 	if (settling)
 		transport.settle();   // a saved tape is already up to speed
-	else if (changed)
-		clunk();
 
 	// 5 V is a full turn of SCRUB. Only movement counts, so the sum needs no
 	// limits, and a cable going in or out isn't movement.
@@ -233,11 +217,10 @@ struct TapeWidget : ModuleWidget {
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.4f, 86.6f)), module, T::DRIVE_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(41.3f, 86.6f)), module, T::WEAR_INPUT));
 
-		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(9.5f, 105.5f)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(25.4f, 105.5f)), module, T::REVERSE_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(41.3f, 105.5f)), module, T::CLICK_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(9.5f, 115.3f)), module, T::PLAY_INPUT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(25.4f, 115.3f)), module, T::REVERSE_INPUT));
+		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<GreenLight>>>(mm2px(Vec(17.45f, 105.5f)), module, T::PLAY_PARAM, T::PLAY_LIGHT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(33.35f, 105.5f)), module, T::REVERSE_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(17.45f, 115.3f)), module, T::PLAY_INPUT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(33.35f, 115.3f)), module, T::REVERSE_INPUT));
 	}
 
 #ifndef METAMODULE

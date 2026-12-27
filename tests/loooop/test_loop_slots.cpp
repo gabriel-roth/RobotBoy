@@ -253,6 +253,43 @@ static void saving() {
 	small->release();
 }
 
+// A recording kept by the patch
+static void restoring() {
+	Rig r;
+	std::vector<float> got;
+	r.e.readTake(got);
+	check(got.empty(), "no recording to keep");
+	LoopSlot* a = ramp(100);
+	const uint32_t id = a->id, before = r.e.takeVersion();
+	check(r.e.restoreTake(a, 0) && r.e.takeLength() == 100 && r.e.playingSlot() == 0, "a kept recording comes back as the recording");
+	check(r.e.takeOrigin() == id && r.e.takeVersion() != before && r.e.framesToCopy() > 0, "and says which it is");
+	r.e.readTake(got);
+	bool right = got.size() == 200;
+	for (int i = 0; right && i < 100; i++) right = near(got[2 * i], float(i)) && near(got[2 * i + 1], float(-i));
+	check(right, "it can be read whole while it's still being copied");
+	right = true;
+	for (int i = 0; i < 250; i++) right &= near(r.step().l, float(i % 100));
+	check(right && r.e.framesToCopy() == 0, "it plays from its start all the while");
+	check(!r.e.restoreTake(ramp(30), 0) && r.e.takeLength() == 100, "never in place of a recording");
+	check(r.e.restoreTake(ramp(50), id) && r.e.takeLength() == 50, "except the same one again, at a new rate");
+	const uint32_t second = r.e.takeOrigin();
+	r.run(20);
+	r.e.toggleRecord(); r.run(5, 0.1f); r.e.toggleRecord(); r.run(2);
+	check(r.e.takeOrigin() == 0 && !r.e.restoreTake(ramp(30), second), "and not once it's been recorded on");
+	r.e.clear();
+	check(!r.e.restoreTake(ramp(30), second) && r.e.takeLength() == 0, "or cleared");
+	r.e.playSlot(ramp(40), Arrive::Restart); r.step();
+	check(r.e.restoreTake(ramp(60), 0) && r.e.playingSlot() != 0 && r.e.loopLength() == 40 && r.e.takeLength() == 60, "a slot plays on while it comes back");
+	r.run(60); r.e.playLive(Arrive::Restart);
+	right = true;
+	for (int i = 0; i < 60; i++) right &= near(r.step().l, float(i));
+	check(right, "and then it's there");
+	r.e.clear();
+	r.e.toggleRecord(); r.run(7, 0.25f);
+	r.e.readTake(got);
+	check(got.size() == 14 && got[13] == 0.25f && !r.e.restoreTake(ramp(5), 0), "a first pass can be read as far as it's got");
+}
+
 static void owning() {
 	loooop::SharedBlock::sweep();
 	check(LoopSlot::bytesUsed() == 0, "every slot was freed");
@@ -281,6 +318,7 @@ int main() {
 	arriving();
 	recording();
 	saving();
+	restoring();
 	owning();
 	std::printf(failures ? "%d FAILED\n" : "all passed\n", failures);
 	return failures != 0;

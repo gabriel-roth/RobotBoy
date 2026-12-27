@@ -59,8 +59,8 @@ target_sources(RobotBoy PRIVATE
     ${SRC}/src/descartes/Fills.cpp
     ${SRC}/src/descartes/GridsResources.cpp
     ${SRC}/src/descartes/PercTables.cpp
-    # Loooop + Löp, and their expanders Frame, Tape and Reels
-    ${SRC}/src/Frame.cpp
+    # Loooop + Löp, and their expanders Frames, Tape and Reels
+    ${SRC}/src/Frames.cpp
     ${SRC}/src/Tape.cpp
     ${SRC}/src/Reels.cpp
     ${SRC}/src/loooop/Loooop.cpp

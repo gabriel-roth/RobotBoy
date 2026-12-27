@@ -180,6 +180,81 @@ void Reels::filterMenuUndoJson(json_t* moduleJ) {
 }
 
 #ifndef METAMODULE
+// LIVE goes in the patch's storage when Rack quits or saves the patch, and
+// comes back when it's opened.
+void Reels::onAdd(const AddEvent& e) {
+	Module::onAdd(e);
+	const std::string path = livePath();
+	if (system::isFile(path))
+		files.restoreLive(path);
+}
+
+// On the UI thread, while the audio may be running
+void Reels::onSave(const SaveEvent& e) {
+	Module::onSave(e);
+	try {
+		keepLive();
+	}
+	catch (std::exception& ex) {
+		WARN("Reels: couldn't keep the live recording: %s", ex.what());
+	}
+}
+
+void Reels::keepLive() {
+	const std::string path = livePath();
+	const bool waiting = board.liveWaiting.load(std::memory_order_acquire);
+	const loooop::LooperHost* looper = loooop::findLooper(this);
+	const LoopEngine* engine = looper ? looper->loop() : nullptr;
+
+	std::vector<float> samples;
+	uint32_t version = 0;
+	int64_t looperId = -1;
+	bool recording = false;
+	if (engine) {
+		version = engine->takeVersion();
+		recording = engine->isRecording();
+		looperId = dynamic_cast<const Module*>(looper)->id;
+		const bool have = looperId == keptLooper && version == keptVersion;
+		const uint32_t origin = engine->takeOrigin();
+		const bool restored = origin != 0 && origin == board.liveId.load(std::memory_order_acquire);
+		if (engine->takeLength() > 0 && !recording && (have || restored) && system::isFile(path))
+			return;
+		// An overdub on a slot is still being copied: a few seconds at most
+		uint32_t left = engine->framesToCopy();
+		for (int still = 0; left > 0 && still < 20;) {
+			std::this_thread::sleep_for(std::chrono::milliseconds(5));
+			const uint32_t now = engine->framesToCopy();
+			still = now == left ? still + 1 : 0;
+			left = now;
+		}
+		engine->readTake(samples);
+	}
+	if (samples.empty()) {
+		if (!waiting) {   // else it's the one still to come back
+			files.forgetLive();
+			system::remove(path);
+		}
+		return;
+	}
+
+	float peak = 0.f;
+	for (float v : samples)
+		if (std::isfinite(v))
+			peak = std::max(peak, std::fabs(v));
+	createPatchStorageDirectory();
+	const std::string unfinished = path + ".tmp";
+	loooop::WavWriter file;
+	const size_t frames = samples.size() / 2;
+	if (!file.open(unfinished, uint32_t(std::lround(APP->engine->getSampleRate())), uint32_t(frames), peak)
+			|| !file.write(samples.data(), frames) || !file.close())
+		throw Exception("can't write %s", unfinished.c_str());
+	system::remove(path);
+	system::rename(unfinished, path);
+	files.forgetLive();
+	keptLooper = looperId;
+	keptVersion = recording || engine->isRecording() ? 0 : version;
+}
+
 struct SlotChange : history::ModuleAction {
 	int slot = 0;
 	std::string before, after;

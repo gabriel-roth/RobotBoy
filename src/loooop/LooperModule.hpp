@@ -52,9 +52,6 @@ struct LooperModule : Module, loooop::LooperHost {
 	bool tapeOn = false;
 	float tapeSpeed = 1.f, tapeSpeedStep = 0.f;
 	float tapeGain = 1.f, tapeGainStep = 0.f;
-	uint32_t clicksSeen = 0;
-	loooop::TapeClick tapeClick;
-	float clickVolts = 0.f;   // the current click's peak
 	loooop::TapeSound tapeSound;
 	static_assert(loooop::TapeSound::kInterval == kExpanderInterval);
 
@@ -62,7 +59,7 @@ struct LooperModule : Module, loooop::LooperHost {
 	loooop::ReelsLink* reel = nullptr;
 	loooop::ReelsServer reelServer;
 
-	// Frame, when one is attached (Keyframes.hpp)
+	// Frames, when one is attached (Keyframes.hpp)
 	loooop::KeyframeLink* keyframes = nullptr;
 	uint32_t recallsSeen = 0;
 	loooop::KeyframeGlide keyframeGlide;
@@ -76,6 +73,8 @@ struct LooperModule : Module, loooop::LooperHost {
 		int speed, speedVOct, position, size, jitter, oneShot;
 		int speedCv, positionCv, sizeCv, jitterCv, trigger, jump;
 	};
+
+	const LoopEngine* loop() const override { return &engine; }
 
 	explicit LooperModule(int numHeads) : engine(numHeads) {
 		engine.reset(48000.f);
@@ -235,8 +234,6 @@ struct LooperModule : Module, loooop::LooperHost {
 		if (foundKeyframes && foundKeyframes != keyframes)
 			recallsSeen = foundKeyframes->recalls.load(std::memory_order_relaxed);
 		keyframes = foundKeyframes;
-		if (foundTape && foundTape != tape)
-			clicksSeen = foundTape->clicks.load(std::memory_order_relaxed);
 		tape = foundTape;
 		reel = foundReels;
 	}
@@ -266,7 +263,7 @@ struct LooperModule : Module, loooop::LooperHost {
 	}
 
 	// The tape's speed, gain and sound for the next control block
-	void updateTape(float sampleRate) {
+	void updateTape() {
 		float speed = 1.f, gain = 1.f;
 		loooop::TapeSoundSettings sound;
 		if (tape) {
@@ -275,13 +272,6 @@ struct LooperModule : Module, loooop::LooperHost {
 			sound = {tape->drive.load(std::memory_order_relaxed), tape->wear.load(std::memory_order_relaxed),
 			         speed, gain, tape->hiss.load(std::memory_order_relaxed)};
 			tape->served.store(true, std::memory_order_relaxed);
-			const uint32_t clicks = tape->clicks.load(std::memory_order_relaxed);
-			if (clicks != clicksSeen) {
-				clicksSeen = clicks;
-				clickVolts = 5.f * tape->clickLevel.load(std::memory_order_relaxed);
-				if (clickVolts > 0.f)
-					tapeClick.fire(sampleRate);
-			}
 			tapeOn = true;
 		}
 		else if (std::fabs(tapeSpeed - 1.f) < 1e-4f && std::fabs(tapeGain - 1.f) < 1e-4f && !tapeSound.active()) {
@@ -319,7 +309,7 @@ struct LooperModule : Module, loooop::LooperHost {
 		if (keyframes)
 			publishKnobs();
 		if (tape || tapeOn)
-			updateTape(args.sampleRate);
+			updateTape();
 		expandersOn = keyframes || tapeOn;
 	}
 
@@ -409,9 +399,8 @@ struct LooperModule : Module, loooop::LooperHost {
 			tapeSound.process(wetL, wetR);
 		float w = mixSmoother.process(loooop::normalizedControl(
 			params[M::DRYWET_PARAM].getValue(), inputs[M::DRYWET_CV_INPUT].getVoltage()));
-		const float click = tapeOn ? tapeClick.next() * clickVolts : 0.f;
-		outputs[M::MIX_L_OUTPUT].setVoltage(robotboy::outputSaturate(loooop::dryWet(in.l, wetL, w) * 5.f + click));
-		outputs[M::MIX_R_OUTPUT].setVoltage(robotboy::outputSaturate(loooop::dryWet(in.r, wetR, w) * 5.f + click));
+		outputs[M::MIX_L_OUTPUT].setVoltage(robotboy::outputSaturate(loooop::dryWet(in.l, wetL, w) * 5.f));
+		outputs[M::MIX_R_OUTPUT].setVoltage(robotboy::outputSaturate(loooop::dryWet(in.r, wetR, w) * 5.f));
 	}
 
 	// The Record light, and the Overdub LED's state color (Lock pulses). On

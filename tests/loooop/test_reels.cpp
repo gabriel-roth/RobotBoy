@@ -330,6 +330,38 @@ static void together() {
 	check(true, "all of it at once for four seconds");
 }
 
+// LIVE kept with the patch
+static void keeping() {
+	Rig r;
+	r.files.set(3, file("k3.wav", 0.4f));
+	r.board.restore = 3;
+	r.files.restoreLive(file("live.wav", 0.7f, 9600));
+	check(r.board.liveWaiting, "LIVE is on its way");
+	r.settle();
+	check(!r.board.liveWaiting && r.engine.takeLength() == 9600 && r.engine.takeOrigin() == r.board.liveId, "LIVE comes back");
+	check(r.current() == 3 && r.plays(0.4f), "without leaving the patch's slot");
+	check(r.board.unsaved, "and counts as unsaved");
+	r.deck.live(); r.settle();
+	check(r.plays(0.7f), "then it plays");
+	r.engine.setSampleRate(44100.f); r.files.setRate(44100.f); r.settle();
+	check(r.engine.takeLength() == 8820 && r.plays(0.7f), "a new sample rate loads it again");
+	r.engine.clear(); r.settle();
+	r.engine.setSampleRate(48000.f); r.files.setRate(48000.f); r.settle();
+	check(r.engine.takeLength() == 0, "but not once it's cleared");
+	r.record(0.2f);
+	r.files.restoreLive(dir + "/live.wav"); r.settle();
+	check(!r.board.liveWaiting && r.plays(0.2f), "and never over a recording");
+	r.engine.clear(); r.settle();
+	r.files.restoreLive(dir + "/gone.wav"); r.settle();
+	check(!r.board.liveWaiting && r.engine.takeLength() == 0, "a missing file isn't waited for");
+	Rig apart;
+	apart.attached = false;
+	apart.files.restoreLive(dir + "/live.wav"); apart.settle();
+	check(apart.board.liveWaiting, "it waits for a looper");
+	apart.attached = true; apart.settle();
+	check(!apart.board.liveWaiting && apart.plays(0.7f), "and goes to it");
+}
+
 int main() {
 	char name[] = "/tmp/reels-test-XXXXXX";
 	dir = mkdtemp(name);
@@ -339,6 +371,7 @@ int main() {
 	limits();
 	recording();
 	saving();
+	keeping();
 	moving();
 	together();
 	SharedBlock::sweep();

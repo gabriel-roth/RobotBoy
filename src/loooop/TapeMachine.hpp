@@ -144,57 +144,11 @@ inline float tapeGain(float speed) {
 	return g < 1.f ? g : 1.f;
 }
 
-// The clunk of a transport button: a burst of noise over two short, damped
-// tones. Costs one comparison when silent.
-class TapeClick {
-public:
-	void fire(float sampleRate) {
-		left_ = int(0.04f * sampleRate);
-		set(low_, 170.f, 0.007f, 0.55f, sampleRate);
-		set(high_, 1900.f, 0.002f, 0.35f, sampleRate);
-		noise_ = 0.35f;
-		noiseDecay_ = std::exp(-1.f / (0.0012f * sampleRate));
-	}
-	// -1..1
-	float next() {
-		if (left_ <= 0)
-			return 0.f;
-		--left_;
-		rng_ = rng_ * 1664525u + 1013904223u;
-		const float white = float(int32_t(rng_)) * (1.f / 2147483648.f);
-		const float v = ring(low_) + ring(high_) + white * noise_;
-		noise_ *= noiseDecay_;
-		return v < 1.f ? (v > -1.f ? v : -1.f) : 1.f;
-	}
-
-private:
-	struct Tone { float a = 0.f, b = 0.f, y1 = 0.f, y2 = 0.f; };
-	static void set(Tone& t, float hz, float decay, float level, float sampleRate) {
-		const float w = 6.2831853f * hz / sampleRate, r = std::exp(-1.f / (decay * sampleRate));
-		t.a = 2.f * r * std::cos(w);
-		t.b = -r * r;
-		t.y1 = 0.f;
-		t.y2 = -level * std::sin(w) / r;   // starts a sine at 0
-	}
-	static float ring(Tone& t) {
-		const float y = t.a * t.y1 + t.b * t.y2;
-		t.y2 = t.y1;
-		t.y1 = y;
-		return y;
-	}
-	Tone low_, high_;
-	float noise_ = 0.f, noiseDecay_ = 0.f;
-	int left_ = 0;
-	uint32_t rng_ = 0x9E3779B9u;
-};
-
 // The link between Tape and a looper (see LooperExpander).
 struct TapeLink : LooperExpander {
 	// Tape to the looper, every control block: what to multiply each
 	// playhead's speed and its output by
 	std::atomic<float> speed{1.f}, gain{1.f};
-	std::atomic<uint32_t> clicks{0};         // one more for each button sound
-	std::atomic<float> clickLevel{0.f};      // 0..1: how loud the looper plays them
 	std::atomic<float> drive{0.f}, wear{0.f};   // 0..1: how the tape sounds (TapeSound.hpp)
 	std::atomic<bool> hiss{true};
 	// The looper sets it every control block; Tape clears it to see

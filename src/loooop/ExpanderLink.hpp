@@ -3,13 +3,16 @@
 #include <atomic>
 #include <cmath>
 
-// What Frame and Tape share in talking to a looper, apart from Rack so
+class LoopEngine;
+
+// What Frames and Tape share in talking to a looper, apart from Rack so
 // the tests can reach it. Finding each other is in ExpanderChain.hpp.
 namespace loooop {
 
 // Marks a looper, so an expander can tell what it's beside.
 struct LooperHost {
 	virtual ~LooperHost() = default;
+	virtual const LoopEngine* loop() const { return nullptr; }
 };
 
 // An expander's side of the link. The two modules can run on two threads (on

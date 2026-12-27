@@ -76,6 +76,10 @@ struct Reels : Module, loooop::ReelsLink, MenuUndoFilter {
 	json_t* dataToJson() override;
 	void dataFromJson(json_t* rootJ) override;
 	void filterMenuUndoJson(json_t* moduleJ) override;
+#ifndef METAMODULE
+	void onAdd(const AddEvent& e) override;
+	void onSave(const SaveEvent& e) override;
+#endif
 
 	void say(const std::string& text) { message.set(text, system::getTime() + 3.0); }
 	// Puts a file in a slot, or empties it with "", with an undo step
@@ -90,7 +94,7 @@ private:
 	int countdown = 0;
 	int unserved = 0;
 	// Seconds after the module starts during which nothing counts as a
-	// trigger or a turn of SELECT (as Frame's)
+	// trigger or a turn of SELECT (as Frames')
 	float settleTime = 0.25f;
 
 	void press(int button);
@@ -100,6 +104,12 @@ private:
 	void filePass();
 	ModuleThread worker{this, [this]() { filePass(); }};
 #else
+	// The recording that's in the patch's storage: whose it is, and which
+	int64_t keptLooper = -1;
+	uint32_t keptVersion = 0;
+	std::string livePath() { return system::join(getPatchStorageDirectory(), "live.wav"); }
+	void keepLive();
+
 	std::atomic<bool> stopWorker{false};
 	std::thread worker;
 #endif

@@ -1,4 +1,4 @@
-#include "Frame.hpp"
+#include "Frames.hpp"
 #include "ShapeGenerator.hpp"
 #include "loooop/ExpanderChain.hpp"
 #include "loooop/LooperModuleDSP.hpp"
@@ -7,12 +7,11 @@
 using loooop::Keyframe;
 using loooop::KeyframeBank;
 
-Frame::Frame() {
+Frames::Frames() {
 	config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 	configButton(FIRST_PARAM, "First");
 	configButton(PREV_PARAM, "Previous");
 	configButton(NEXT_PARAM, "Next");
-	configButton(RANDOM_PARAM, "Random");
 	configButton(SAVE_PARAM, "Save");
 	configButton(UPDATE_PARAM, "Update");
 	configButton(RESET_PARAM, "Reset");
@@ -24,7 +23,6 @@ Frame::Frame() {
 	configInput(FIRST_INPUT, "First trigger");
 	configInput(PREV_INPUT, "Previous trigger");
 	configInput(NEXT_INPUT, "Next trigger");
-	configInput(RANDOM_INPUT, "Random trigger");
 	configInput(SAVE_INPUT, "Save trigger");
 	configInput(UPDATE_INPUT, "Update trigger");
 	configInput(RESET_INPUT, "Reset trigger");
@@ -32,7 +30,7 @@ Frame::Frame() {
 	configInput(GLIDE_INPUT, "Glide CV");
 }
 
-void Frame::findHost() {
+void Frames::findHost() {
 	const loooop::LooperHost* found = loooop::findLooper(this);
 	if (found == host.load(std::memory_order_relaxed))
 		return;
@@ -41,19 +39,18 @@ void Frame::findHost() {
 	host.store(found, std::memory_order_relaxed);
 }
 
-void Frame::recallCurrent() {
+void Frames::recallCurrent() {
 	const int i = bank.current();
 	if (i >= 0)   // the menu can empty the bank from the other thread
 		recall(bank.frame(i));
 }
 
-void Frame::press(int button) {
+void Frames::press(int button) {
 	bool changed = false;
 	switch (button) {
 		case FIRST_PARAM: changed = bank.select(0); break;
 		case PREV_PARAM: changed = bank.step(-1); break;
 		case NEXT_PARAM: changed = bank.step(1); break;
-		case RANDOM_PARAM: changed = bank.random(random::u32()); break;
 		case SAVE_PARAM: bank.save(knobs()); break;
 		case UPDATE_PARAM: bank.update(knobs()); break;
 		case RESET_PARAM: changed = bank.current() >= 0; break;
@@ -64,7 +61,7 @@ void Frame::press(int button) {
 		recallCurrent();
 }
 
-void Frame::process(const ProcessArgs& args) {
+void Frames::process(const ProcessArgs& args) {
 	const bool settling = settleTime > 0.f;
 	if (settling)
 		settleTime -= args.sampleTime;
@@ -92,7 +89,7 @@ void Frame::process(const ProcessArgs& args) {
 		recallCurrent();
 }
 
-void Frame::onReset(const ResetEvent& e) {
+void Frames::onReset(const ResetEvent& e) {
 	Module::onReset(e);
 	bank.clear();
 	recallKnobs = loooop::kAllKnobs;
@@ -100,7 +97,7 @@ void Frame::onReset(const ResetEvent& e) {
 }
 
 // A keyframe is a list of its values: 4 for Löp, 24 for Loooop.
-json_t* Frame::dataToJson() {
+json_t* Frames::dataToJson() {
 	json_t* rootJ = json_object();
 	json_t* framesJ = json_array();
 	for (int i = 0; i < bank.count(); i++) {
@@ -119,7 +116,7 @@ json_t* Frame::dataToJson() {
 	return rootJ;
 }
 
-void Frame::dataFromJson(json_t* rootJ) {
+void Frames::dataFromJson(json_t* rootJ) {
 	json_t* framesJ = json_object_get(rootJ, "keyframes");
 	bank.clear();
 	for (size_t i = 0; i < json_array_size(framesJ); i++) {
@@ -146,20 +143,23 @@ void Frame::dataFromJson(json_t* rootJ) {
 // where a glide is going, or what has been changed since. Below them, the
 // keyframe's number and how many there are, with a dot when the knobs have
 // moved off it.
-struct FrameDisplay : shapeui::Screen {
-	Frame* module = nullptr;
+struct FramesDisplay : shapeui::Screen {
+	Frames* module = nullptr;
 
 	struct Window {
 		float start, size, speed;   // of the track; the speed as the looper takes it
+		float height;               // of the lane, from LEVEL
 		bool operator==(const Window& o) const {
 			return std::fabs(start - o.start) < 0.002f && std::fabs(size - o.size) < 0.002f
-				&& std::fabs(speed - o.speed) < 0.01f;
+				&& std::fabs(speed - o.speed) < 0.01f && std::fabs(height - o.height) < 0.01f;
 		}
 	};
 	static Window window(const Keyframe& f, int head) {
 		const float size = clamp(f.values[f.index(head, loooop::KF_SIZE)], 0.01f, 1.f);
 		return {clamp(f.values[f.index(head, loooop::KF_POSITION)] - size / 2.f, 0.f, 1.f - size), size,
-			loooop::applySpeedNotch(f.values[f.index(head, loooop::KF_SPEED)])};
+			loooop::applySpeedNotch(f.values[f.index(head, loooop::KF_SPEED)]),
+			// The square root gives the default, 25%, half the lane. Löp has no LEVEL
+			f.has(head, loooop::KF_LEVEL) ? std::sqrt(clamp(f.values[f.index(head, loooop::KF_LEVEL)], 0.f, 1.f)) : 1.f};
 	}
 
 	void text(NVGcontext* vg, float x, float y, float px, int align, NVGcolor color, const std::string& s) {
@@ -170,8 +170,14 @@ struct FrameDisplay : shapeui::Screen {
 	}
 
 	// A bar pointed the way it plays, its color fuller the faster. One that
-	// stands still has no point. The track runs from x, w long.
+	// stands still has no point, and one at LEVEL 0 isn't there. The track
+	// runs from x, w long, and the bar is centered in its height.
 	void bar(NVGcontext* vg, float x, float y, float w, float h, const Window& win, const loooop::HeadColor& c, bool outline) {
+		if (win.height <= 0.f)
+			return;
+		const float lane = h;
+		h = std::max(lane * win.height, lane * 0.08f);   // the lowest levels still show
+		y += (lane - h) / 2.f;
 		const float gray = 0.3f * c.r + 0.59f * c.g + 0.11f * c.b;
 		const float fullness = 0.1f + 0.9f * std::min(std::fabs(win.speed) * 0.5f, 1.f);   // full at 2x
 		auto mix = [&](float v) { return (unsigned char) (gray + (v - gray) * fullness); };
@@ -212,7 +218,7 @@ struct FrameDisplay : shapeui::Screen {
 		// In the module browser, an example
 		Keyframe now;
 		now.heads = 4;
-		now.values = {0.5f, 0.25f, 1, 0, 0, 0, 0.2f, 0.7f, -2, 0, 0, 0, 0.35f, 0.5f, 0.5f, 0, 0, 0, 0.12f, 0.12f, -1};
+		now.values = {0.5f, 0.25f, 1, 0, 0, 0.7f, 0.2f, 0.7f, -2, 0, 0, 0.25f, 0.35f, 0.5f, 0.5f, 0, 0, 1, 0.12f, 0.12f, -1, 0, 0, 0.4f};
 		Keyframe saved = now;
 		int current = 2, count = 8;
 		bool edited = false;
@@ -282,31 +288,33 @@ struct FrameDisplay : shapeui::Screen {
 	}
 };
 
-struct FrameWidget : ModuleWidget {
-	FrameWidget(Frame* module) {
+struct FramesWidget : ModuleWidget {
+	FramesWidget(Frames* module) {
 		setModule(module);
-		setPanel(createPanel(asset::plugin(pluginInstance, "res/Frame.svg")));
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Frames.svg")));
 
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, 0)));
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Positions match panel-specs/frame.yaml. The display is 4:3, to
+		// Positions match panel-specs/frames.yaml. The display is 4:3, to
 		// fill MetaModule's screen
-		FrameDisplay* display = createWidget<FrameDisplay>(mm2px(Vec(1.5f, 10.4f)));
+		FramesDisplay* display = createWidget<FramesDisplay>(mm2px(Vec(1.5f, 10.4f)));
 		display->box.size = mm2px(Vec(68.12f, 51.09f));
 		display->radiusMm = 2.f;   // as the plates
 		display->module = module;
 		addChild(display);
 
-		using F = Frame;
-		static constexpr float x[4] = {8.2f, 21.05f, 33.9f, 46.75f}, side = 62.f;
+		using F = Frames;
+		// FIRST, PREV and NEXT over SAVE, UPDATE, RESET and DELETE, which has no jack
+		static constexpr float x[F::kButtons] = {8.2f, 27.475f, 46.75f, 8.2f, 21.05f, 33.9f, 46.75f}, side = 62.f;
 		static constexpr float control[2] = {76.46f, 105.18f}, jack[2] = {86.46f, 115.18f};
-		for (int i = 0; i < F::kButtons; i++) {   // four to a row; DELETE, the last, has no jack
-			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i % 4], control[i / 4])), module, i));
+		for (int i = 0; i < F::kButtons; i++) {
+			const int row = i >= F::SAVE_PARAM;
+			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i], control[row])), module, i));
 			if (i < F::kTriggers)
-				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i % 4], jack[i / 4])), module, i));
+				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i], jack[row])), module, i));
 		}
 		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(side, control[0])), module, F::SELECT_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(side, jack[0])), module, F::SELECT_INPUT));
@@ -315,7 +323,7 @@ struct FrameWidget : ModuleWidget {
 	}
 
 	void appendContextMenu(Menu* menu) override {
-		Frame* module = getModule<Frame>();
+		Frames* module = getModule<Frames>();
 		if (!module)
 			return;
 		menu->addChild(new MenuSeparator);
@@ -343,4 +351,4 @@ struct FrameWidget : ModuleWidget {
 	}
 };
 
-Model* modelFrame = createModel<Frame, FrameWidget>("Frame");
+Model* modelFrames = createModel<Frames, FramesWidget>("Frames");
