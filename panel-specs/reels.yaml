@@ -20,11 +20,11 @@ theme:
   title_color: "#e8e8e8"  # softer than the white labels (white at 88% over #3d3d3d)
 
 title:
-  size: 9
+  size: 6.25
   valign: center
   dy: 0.2
-  tracking: 1   # clear of the screws
-  x: 28.44   # centers the letters on the panel: half the tracking to the right
+  tracking: 1.51   # the same on Frames, Tape and Reels
+  x: 28.648  # centers the letters on the panel
 
 zones:
   - {x: 1.5, y: 10.4, w: 52.88, h: 39.66, rx: 2, fill: '#0c0e10', opacity: 1.0}

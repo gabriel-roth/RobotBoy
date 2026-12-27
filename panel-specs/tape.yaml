@@ -24,12 +24,12 @@ theme:
   title_color: "#e8e8e8"  # softer than the white labels (white at 88% over #3d3d3d)
 
 title:
-  size: 9     # as on Frames
+  size: 6.25
   valign: center
   dy: 0.2
-  tracking: 0.9
+  tracking: 1.51   # the same on Frames, Tape and Reels
   kern: [{pair: TA, em: -0.05}]   # the A's slope leaves a gap
-  x: 25.93    # centers the letters on the panel
+  x: 26.211   # centers the letters on the panel
 
 zones:
   # The outline: a plate in the color (#ff3b30 at 80% over #4b4b4b), and Löp's
@@ -37,7 +37,7 @@ zones:
   # glyph, so that the MetaModule faceplate has it too.
   - {x: 1.5, y: 5.4, w: 47.8, h: 117.5, rx: 2, fill: '#db3e35', opacity: 1.0}
   - {x: 1.9, y: 5.8, w: 47.0, h: 116.7, rx: 1.6, fill: '#585858', opacity: 1.0}
-  - {x: 11.48, y: 5.4, w: 27.84, h: 0.5, rx: 0, fill: '#585858', opacity: 1.0}   # the gap at the title
+  - {x: 13.99, y: 5.4, w: 22.82, h: 0.5, rx: 0, fill: '#585858', opacity: 1.0}   # the gap at the title
 
 glyphs:
   - {src: glyphs/weaver/step-back.svg, at: [11.8, 28.3], scale: 1.8}
