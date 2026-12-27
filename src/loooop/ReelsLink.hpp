@@ -8,6 +8,25 @@ namespace loooop {
 
 constexpr int kReelsSlots = 8;
 
+// SELECT covers the slots with a file, a bit each in `filled`
+inline int countSlots(uint32_t filled) {
+	int n = 0;
+	for (int i = 0; i < kReelsSlots; i++)
+		n += filled >> i & 1;
+	return n;
+}
+// The nth of them, 0-based, or -1
+inline int nthSlot(uint32_t filled, int n) {
+	for (int i = 0; i < kReelsSlots; i++)
+		if ((filled >> i & 1) && n-- == 0)
+			return i;
+	return -1;
+}
+// Where a knob from 0 to 1 points among them, 0-based
+inline float slotAt(uint32_t filled, float knob) {
+	return knob * float(std::max(countSlots(filled) - 1, 0));
+}
+
 // Hands one item at a time from one thread to another
 template <class T>
 class Mailbox {
@@ -147,6 +166,7 @@ struct SlotBoard {
 
 	// The audio thread's
 	std::atomic<uint32_t> loaded{0};             // a bit each
+	std::atomic<uint32_t> filled{0};             // those, and the ones on their way
 	std::atomic<int> current{-1};
 	std::atomic<bool> switching{false};          // to it, once it's loaded or the loop ends
 	std::atomic<uint32_t> toEmpty{0};            // slots to empty, a bit each
@@ -274,6 +294,7 @@ public:
 		for (int i = 0; i < kReelsSlots; i++)
 			mask |= uint32_t(loaded_[i] != nullptr) << i;
 		board_.loaded.store(mask, std::memory_order_relaxed);
+		board_.filled.store(mask | loading, std::memory_order_relaxed);
 		board_.current.store(target_, std::memory_order_relaxed);
 		board_.switching.store(attached && (link.waiting.load(std::memory_order_relaxed) != LoopEngine::kNoSlot
 			|| (target_ >= 0 && !loaded_[target_])), std::memory_order_relaxed);

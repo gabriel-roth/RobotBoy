@@ -68,6 +68,22 @@ struct Reels : Module, loooop::ReelsLink, MenuUndoFilter {
 	enum { NO_DIALOG = -1, FOLDER_DIALOG = -2, FIRST_EMPTY = -3 };
 	std::atomic<int> dialogRequest{NO_DIALOG};
 
+	// SELECT shows the number of the slot it points at
+	struct SelectQuantity : ParamQuantity {
+		uint32_t filled() { return static_cast<Reels*>(module)->board.filled.load(std::memory_order_relaxed); }
+		float getDisplayValue() override {
+			const uint32_t slots = filled();
+			return std::max(loooop::nthSlot(slots, (int) std::round(loooop::slotAt(slots, getValue()))), 0) + 1.f;
+		}
+		// An empty slot's number gets the next one with a file
+		void setDisplayValue(float number) override {
+			const uint32_t slots = filled();
+			const int slot = clamp((int) std::round(number) - 1, 0, kSlots - 1), last = loooop::countSlots(slots) - 1;
+			const int before = loooop::countSlots(slots & ((1u << slot) - 1u));
+			setValue(last > 0 ? float(std::min(before, last)) / last : 0.f);
+		}
+	};
+
 	Reels();
 	~Reels() override;
 	void process(const ProcessArgs& args) override;
@@ -90,7 +106,8 @@ struct Reels : Module, loooop::ReelsLink, MenuUndoFilter {
 private:
 	dsp::BooleanTrigger buttons[kButtons];
 	dsp::SchmittTrigger triggers[kTriggers];
-	loooop::NumberSelector selector{kSlots};
+	loooop::NumberSelector selector{0};
+	uint32_t selectSlots = 0;   // the slots SELECT covers, a bit each
 	int countdown = 0;
 	int unserved = 0;
 	// Seconds after the module starts during which nothing counts as a
