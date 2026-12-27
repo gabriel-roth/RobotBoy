@@ -1,5 +1,6 @@
 #pragma once
 #include "plugin.hpp"
+#include "BeadsExpander.hpp"
 #include "shapes/ScaleQuantizer.hpp"
 #include "shapes/StepSequence.hpp"
 #include "shared/Published.hpp"
@@ -19,14 +20,15 @@
 // a new request every sample, reads the scale each control block, and tells
 // Cuckoo its Range and when it made a sequence (Cuckoo.cpp has the widget).
 //
-// Beside a Particules (left or right, unless a Mockingbird has it): SCALE
+// Beside a Particules (left or right, directly or past a Lucarne, unless a
+// Mockingbird has it): SCALE
 // and ROOT set Particules' Lock pitch (its own 8 modes over SCALE's travel),
 // and RANDOM picks a chord of that mode for the grains to snap to (the
 // menu picks which of button and trigger clear a chord instead, back to the
 // whole mode), voiced
 // over the window RANGE and BASE set inside the Pitch knob's +-24 semitones
 // (Particules.cpp does the work).
-struct Cuckoo : Module {
+struct Cuckoo : Module, BeadsExpander {
 	// Released in 2.7.0: saved patches go by these numbers, so new ones go last
 	enum ParamId {
 		RANDOM_PARAM,

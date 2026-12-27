@@ -38,10 +38,7 @@ static const char* const kNoSource = "";
 #endif
 
 BeadsModule* Lucarne::source() const {
-	// dynamic_cast, not model ==: MetaModule SDK < 2.4 leaves model unset.
-	if (BeadsModule* m = dynamic_cast<BeadsModule*>(leftExpander.module))
-		return m;
-	return dynamic_cast<BeadsModule*>(rightExpander.module);
+	return findBeadsHost<BeadsModule>(this);
 }
 
 int lucarneDefaultScheme[kNumSlots] = {0, 0};
