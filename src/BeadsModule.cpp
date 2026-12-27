@@ -21,8 +21,9 @@ static uint8_t manualGainByte(float db) {
 	return (uint8_t)clamp((int)std::lround(g), 1, 255);
 }
 
-BeadsModule::BeadsModule(beads::Processor::ModeLock mode)
-	: delayMode(mode == beads::Processor::MODE_DELAY) {
+BeadsModule::BeadsModule(beads::Processor::ModeLock mode, int keyframeSource, const int* keyframeParams)
+	: delayMode(mode == beads::Processor::MODE_DELAY), keyframeSource(keyframeSource), keyframeParams(keyframeParams) {
+	keyframeDivider.setDivision(kKeyframeInterval);
 	lightDivider.setDivision(32);
 	expanderDivider.setDivision(256);
 	// The host allocates Beads' delay memory; if that fails it outputs
@@ -59,6 +60,67 @@ BeadsModule::Gates BeadsModule::processGates() {
 	freezeGate.process(inputs[FREEZE_INPUT].getVoltage(), 0.1f, 1.f);
 	seedGate.process(inputs[SEED_INPUT].getVoltage(), 0.1f, 1.f);
 	return {params[FREEZE_PARAM].getValue() > 0.5f || freezeGate.isHigh(), seedGate.isHigh()};
+}
+
+loooop::Keyframe BeadsModule::readKnobs() {
+	loooop::Keyframe f;
+	f.heads = keyframeSource;
+	for (int k = 0; k < loooop::BK_KNOBS; k++)
+		f.values[k] = params[keyframeParams[k]].getValue();
+	return f;
+}
+
+void BeadsModule::publishKnobs() {
+	loooop::KeyframeLink::write(keyframes->now, keyframes->nowHeads, readKnobs());
+	keyframes->gliding.store(keyframeGlide.active(), std::memory_order_relaxed);
+}
+
+// Every 32 samples: finds the Frames, and moves a glide on.
+void BeadsModule::linkKeyframes(const ProcessArgs& args) {
+	loooop::KeyframeLink* found = nullptr;
+	row.readNearest(this, [&](BeadsExpander* e) {
+		loooop::KeyframeLink* k = found ? nullptr : dynamic_cast<loooop::KeyframeLink*>(e);
+		if (k && k->beadsHost.load(std::memory_order_relaxed) == this)
+			found = k;
+	});
+	// What it recalled before now doesn't matter
+	if (found && found != keyframes)
+		recallsSeen = found->recalls.load(std::memory_order_relaxed);
+	keyframes = found;
+	if (keyframeGlide.active())
+		keyframeGlide.step(readKnobs(), kKeyframeInterval * args.sampleTime, [this](int h, int k, float v) {
+			params[keyframeParams[loooop::Keyframe::index(h, k)]].setValue(v);
+		});
+	if (keyframes)
+		publishKnobs();
+}
+
+// Moves the knobs to a keyframe, or sets off a glide to it. One that came
+// from another kind of module does nothing.
+void BeadsModule::recallKeyframe() {
+	recallsSeen = keyframes->recalls.load(std::memory_order_acquire);
+	const loooop::Keyframe f = loooop::KeyframeLink::read(keyframes->target, keyframes->targetHeads);
+	if (f.heads != keyframeSource)
+		return;
+	const int mask = keyframes->recallBeadsKnobs.load(std::memory_order_relaxed);
+	const float seconds = keyframes->glideSeconds.load(std::memory_order_relaxed);
+	if (seconds > 0.f)
+		keyframeGlide.begin(readKnobs(), f, mask, seconds);
+	else {
+		keyframeGlide.stop();
+		for (int k = 0; k < loooop::BK_KNOBS; k++)
+			if (loooop::recalls(mask, k))
+				params[keyframeParams[k]].setValue(f.values[k]);
+	}
+	publishKnobs();
+}
+
+void BeadsModule::processKeyframes(const ProcessArgs& args) {
+	if (keyframeDivider.process())
+		linkKeyframes(args);
+	// The row first: a removed Frames has already left it
+	if (keyframes && row.intact(this) && keyframes->recalls.load(std::memory_order_relaxed) != recallsSeen)
+		recallKeyframe();
 }
 
 robotboy_beads::HostFrameOut BeadsModule::processEngine(const ProcessArgs& args, Gates gates) {
@@ -130,6 +192,7 @@ void BeadsModule::onSampleRateChange(const SampleRateChangeEvent& e) {
 
 void BeadsModule::onReset(const ResetEvent& e) {
 	Module::onReset(e);
+	keyframeGlide.stop();
 	quality = 0;
 	autoGain = true;
 	manualGainDb = 0.f;
