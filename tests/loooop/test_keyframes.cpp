@@ -72,6 +72,26 @@ static void testSelector() {
 	s.process(0.f, NAN);
 	s.process(0.f, NAN);
 	check(s.number() >= 0 && s.number() < KeyframeBank::kMax, "NaN stays in range");
+
+	s.resize(4);
+	s.prime(0.f, 0.f);
+	s.process(0.f, 3.f / 12.f);
+	check(s.process(0.f, 3.f / 12.f) && s.number() == 3, "with four frames, CV reaches the last");
+	any = false;
+	for (int i = 0; i < 4; ++i)
+		any |= s.process(0.f, 10.f / 12.f);
+	check(!any && s.number() == 3, "and a voltage past it changes nothing");
+	s.process(0.f, 2.f / 12.f);
+	check(s.process(0.f, 2.f / 12.f) && s.number() == 2, "coming back counts from the last");
+	s.resize(0);
+	s.prime(0.f, 1.f);
+	check(s.number() == 0 && !s.process(0.f, 2.f) && !s.process(0.f, 2.f), "with no frames there's nothing to pick");
+
+	KeyframeBank b;
+	check(b.at(1.f) == 0.f, "an empty bank's knob stays at the first");
+	for (int i = 0; i < 4; ++i)
+		b.save(frame(i));
+	check(b.at(0.f) == 0.f && b.at(1.f) == 3.f && b.at(1.f / 3.f) == 1.f, "a full turn covers the frames there are");
 }
 
 static void testGlide() {

@@ -15,9 +15,13 @@ Frames::Frames() {
 	configButton(SAVE_PARAM, "Save");
 	configButton(RESET_PARAM, "Reset");
 	configButton(DELETE_PARAM, "Delete");
-	ParamQuantity* select = configParam(SELECT_PARAM, 1.f, KeyframeBank::kMax, 1.f, "Select");
-	select->snapEnabled = true;
+	ParamQuantity* select = configParam<SelectQuantity>(SELECT_PARAM, 0.f, 1.f, 0.f, "Select");
 	select->randomizeEnabled = false;
+#ifdef METAMODULE
+	// It shows a knob's plain value, never getDisplayValue's
+	select->unit = "%";
+	select->displayMultiplier = 100.f;
+#endif
 	configParam<GlideQuantity>(GLIDE_PARAM, 0.f, 1.f, 0.f, "Glide", " s")->randomizeEnabled = false;
 	configInput(FIRST_INPUT, "First trigger");
 	configInput(PREV_INPUT, "Previous trigger");
@@ -79,8 +83,14 @@ void Frames::process(const ProcessArgs& args) {
 	for (int i = 0; i < kButtons; i++)
 		if (buttons[i].process(params[i].getValue() > 0.5f) && live)
 			press(i);
-	const float knob = params[SELECT_PARAM].getValue() - 1.f, cv = inputs[SELECT_INPUT].getVoltage();
-	if (!live)
+	// SELECT covers the keyframes there are. When their number changes, what
+	// it points at does too, but only a turn or a new voltage recalls.
+	const int count = bank.count();
+	const bool resized = count != selectCount;
+	if (resized)
+		selector.resize(selectCount = count);
+	const float knob = bank.at(params[SELECT_PARAM].getValue()), cv = inputs[SELECT_INPUT].getVoltage();
+	if (!live || resized)
 		selector.prime(knob, cv);
 	else if (selector.process(knob, cv) && bank.select(selector.number()))
 		recallCurrent();
@@ -313,7 +323,7 @@ struct FramesWidget : ModuleWidget {
 			if (i < F::kTriggers)
 				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i % 3], jack[row])), module, i));
 		}
-		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(side, control[0])), module, F::SELECT_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(side, control[0])), module, F::SELECT_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(side, jack[0])), module, F::SELECT_INPUT));
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(side, control[1])), module, F::GLIDE_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(side, jack[1])), module, F::GLIDE_INPUT));

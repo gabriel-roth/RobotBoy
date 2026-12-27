@@ -40,7 +40,8 @@ struct Frames : Module, loooop::KeyframeLink {
 	static constexpr float kMaxGlide = 10.f;              // seconds
 
 	loooop::KeyframeBank bank;
-	loooop::NumberSelector selector{loooop::KeyframeBank::kMax};
+	loooop::NumberSelector selector{0};
+	int selectCount = 0;   // the keyframes SELECT covers
 	dsp::BooleanTrigger buttons[kButtons];
 	dsp::SchmittTrigger triggers[kTriggers];
 	int countdown = 0;
@@ -54,6 +55,16 @@ struct Frames : Module, loooop::KeyframeLink {
 	struct GlideQuantity : ParamQuantity {
 		float getDisplayValue() override { return glideAt(getValue()); }
 		void setDisplayValue(float s) override { setValue(std::cbrt(clamp(s, 0.f, kMaxGlide) / kMaxGlide)); }
+	};
+
+	// SELECT shows the number of the keyframe it points at
+	struct SelectQuantity : ParamQuantity {
+		const loooop::KeyframeBank& bank() { return static_cast<Frames*>(module)->bank; }
+		float getDisplayValue() override { return std::round(bank().at(getValue())) + 1.f; }
+		void setDisplayValue(float number) override {
+			const int last = bank().count() - 1;
+			setValue(last > 0 ? (number - 1.f) / last : 0.f);
+		}
 	};
 
 	Frames();

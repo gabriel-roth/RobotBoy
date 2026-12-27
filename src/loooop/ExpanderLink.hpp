@@ -30,7 +30,10 @@ struct LooperExpander {
 // readings, so a voltage on its way somewhere doesn't pick what it passes.
 class NumberSelector {
 public:
-	explicit NumberSelector(int count) : last_(float(count - 1)) {}
+	explicit NumberSelector(int count) { resize(count); }
+
+	// How many numbers there are to choose from. Prime it after a change.
+	void resize(int count) { last_ = float(std::max(count - 1, 0)); }
 
 	// knob: 0-based number. One semitone of CV per number. True when
 	// number() has changed.
@@ -61,7 +64,7 @@ private:
 		const float v = knob + volts * 12.f;
 		return v < last_ ? (v > 0.f ? v : 0.f) : last_;
 	}
-	float last_;
+	float last_ = 0.f;
 	int number_ = 0, pending_ = 0;
 };
 
