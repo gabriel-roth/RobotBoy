@@ -13,7 +13,6 @@ Frames::Frames() {
 	configButton(PREV_PARAM, "Previous");
 	configButton(NEXT_PARAM, "Next");
 	configButton(SAVE_PARAM, "Save");
-	configButton(UPDATE_PARAM, "Update");
 	configButton(RESET_PARAM, "Reset");
 	configButton(DELETE_PARAM, "Delete");
 	ParamQuantity* select = configParam(SELECT_PARAM, 1.f, KeyframeBank::kMax, 1.f, "Select");
@@ -24,7 +23,6 @@ Frames::Frames() {
 	configInput(PREV_INPUT, "Previous trigger");
 	configInput(NEXT_INPUT, "Next trigger");
 	configInput(SAVE_INPUT, "Save trigger");
-	configInput(UPDATE_INPUT, "Update trigger");
 	configInput(RESET_INPUT, "Reset trigger");
 	configInput(SELECT_INPUT, "Select CV");
 	configInput(GLIDE_INPUT, "Glide CV");
@@ -52,7 +50,6 @@ void Frames::press(int button) {
 		case PREV_PARAM: changed = bank.step(-1); break;
 		case NEXT_PARAM: changed = bank.step(1); break;
 		case SAVE_PARAM: bank.save(knobs()); break;
-		case UPDATE_PARAM: bank.update(knobs()); break;
 		case RESET_PARAM: changed = bank.current() >= 0; break;
 		// The keyframe that takes the deleted one's place is recalled
 		case DELETE_PARAM: changed = bank.remove() && bank.count() > 0; break;
@@ -307,14 +304,14 @@ struct FramesWidget : ModuleWidget {
 		addChild(display);
 
 		using F = Frames;
-		// FIRST, PREV and NEXT over SAVE, UPDATE, RESET and DELETE, which has no jack
-		static constexpr float x[F::kButtons] = {8.2f, 27.475f, 46.75f, 8.2f, 21.05f, 33.9f, 46.75f}, side = 62.f;
+		// FIRST, PREV and NEXT over SAVE, RESET and DELETE, which has no jack
+		static constexpr float x[3] = {8.2f, 27.475f, 46.75f}, side = 62.f;
 		static constexpr float control[2] = {76.46f, 105.18f}, jack[2] = {86.46f, 115.18f};
 		for (int i = 0; i < F::kButtons; i++) {
 			const int row = i >= F::SAVE_PARAM;
-			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i], control[row])), module, i));
+			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i % 3], control[row])), module, i));
 			if (i < F::kTriggers)
-				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i], jack[row])), module, i));
+				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i % 3], jack[row])), module, i));
 		}
 		addParam(createParamCentered<RoundBlackSnapKnob>(mm2px(Vec(side, control[0])), module, F::SELECT_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(side, jack[0])), module, F::SELECT_INPUT));

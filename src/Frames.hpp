@@ -5,22 +5,20 @@
 // Frames: a keyframer for Loooop and Löp, on either side of one. A keyframe
 // holds all of the looper's playhead knobs. SAVE adds one; FIRST, PREV, NEXT
 // and SELECT recall one, which moves the looper's knobs, over GLIDE's
-// time if it's up, and restarts its running playheads if it isn't. UPDATE
-// stores the knobs in the current keyframe, RESET goes back to it, DELETE
-// removes it. The looper does the work (LooperModule::processKeyframes); the
-// two talk through KeyframeLink.
+// time if it's up, and restarts its running playheads. RESET
+// goes back to the current keyframe, DELETE removes it. The looper does the
+// work (LooperModule::recallKeyframe); the two talk through KeyframeLink.
 struct Frames : Module, loooop::KeyframeLink {
-	// In panel order (unreleased: no saved patches to keep)
+	// The buttons in panel order, then the knobs
 	enum ParamId {
 		FIRST_PARAM,
 		PREV_PARAM,
 		NEXT_PARAM,
 		SAVE_PARAM,
-		UPDATE_PARAM,
 		RESET_PARAM,
 		DELETE_PARAM,
-		SELECT_PARAM,
 		GLIDE_PARAM,
+		SELECT_PARAM,
 		PARAMS_LEN
 	};
 	enum InputId {
@@ -28,10 +26,9 @@ struct Frames : Module, loooop::KeyframeLink {
 		PREV_INPUT,
 		NEXT_INPUT,
 		SAVE_INPUT,
-		UPDATE_INPUT,
 		RESET_INPUT,
-		SELECT_INPUT,
 		GLIDE_INPUT,
+		SELECT_INPUT,
 		INPUTS_LEN
 	};
 	enum OutputId { OUTPUTS_LEN };

@@ -61,6 +61,7 @@ The bottom row holds the global controls, left to right:
     - **Replace** (red) — new audio **overwrites** the loop as the record head passes. Use this to punch in a new phrase over an old one.
     - **Lock** (flashing magenta) — overdubbing off. The Record button does nothing while a loop exists; the loop is untouchable until you **Clear** it or switch modes.
 - **Clear** — Erases the loop. Initializing the module keeps the loop, resets the controls, and sends every playhead back to the start.
+- **Reset** — Triggers all four playheads at once, just like a trigger at every head's **Trig** input: looping heads restart, and one-shot heads play once.
 - **Grid** — Off (the default), 4, 8, 16, 32, or 64. When set, the loop is divided into that many equal segments, shown as vertical bars on the display, and every head's window snaps to them: **Size** becomes a whole number of segments and **Position** (including CV and **Jitter** offsets) lands on segment boundaries. Record a drum loop, set Grid to 16, and heads slice it cleanly on the beat.
 - **Dry/Wet** — Sets the blend between incoming audio (dry) and loop playback (wet) at the Mix output. Fully clockwise = loop only. While recording the very first pass (before any loop exists), Wet monitors the incoming audio too, so Mix always lets you hear what's being recorded, regardless of this knob's position.
 
@@ -74,6 +75,7 @@ Nearly every knob has an associated **CV input.** Positive or negative CV is add
 
 - **In L / In R** — audio in. Patch one for mono; it feeds both channels.
 - **Record trigger** / **Clear trigger** — a trigger here does the same as clicking the Record / Clear buttons.
+- **Reset trigger** — a trigger here does the same as clicking the Reset button.
 - **Mix L / Mix R** — the combined stereo output of all heads plus the dry/wet blend.
 
 **Per-head jacks:**
@@ -143,18 +145,17 @@ A looper can have one each of Frames, Tape, and Reels, on either side and in any
 A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level (on Löp, the first four). Recalling one moves the knobs and restarts the playheads that are playing. CVs still add to the knobs. There's room for 64 keyframes, which are saved with the patch, and they still work after you record a new loop.
 
 - **SAVE** — adds a keyframe with the current settings after the last one.
-- **UPDATE** — stores the current settings in the current keyframe.
 - **RESET** — goes back to the current keyframe as stored.
 - **DELETE** — removes the current keyframe and recalls the next.
 - **FIRST**, **PREV**, **NEXT** — recall another keyframe. PREV and NEXT wrap around.
 - **SELECT** — recalls a keyframe by number. Its **CV** adds one keyframe per semitone (1/12 V).
-- **GLIDE** — the time the knobs take to reach the new keyframe, up to 10 seconds. Its **CV** adds to the knob, and 10 V covers its whole range. With GLIDE up, the playheads carry on without restarting. A knob you turn during a glide stays where you put it.
+- **GLIDE** — the time the knobs take to reach the new keyframe, up to 10 seconds. Its **CV** adds to the knob, and 10 V covers its whole range. The playheads restart as the glide begins. A knob you turn during a glide stays where you put it.
 
 Every button except DELETE also has a trigger jack.
 
 The display shows each playhead's window as a bar pointing the way it plays, in a stronger color the faster it goes. On Loooop, the bar's height shows Level, and a playhead at 0 has no bar. The bars follow the knobs, so they move during a glide. An outline marks where the keyframe has a bar if that's somewhere else: where the glide is going, or what you've changed since. Below are the keyframe's number and how many there are. A dot after them means the knobs have moved away from the keyframe.
 
-In the options menu, **Recall** picks which knobs a keyframe moves, **Restart playheads** can be turned off, and **Delete all keyframes** clears the list. On MetaModule, a recalled knob won't match the physical knob mapped to it until you turn that knob.
+In the options menu, **Recall** picks which knobs a keyframe moves, **Restart playheads** can be turned off to let them carry on from where they are, and **Delete all keyframes** clears the list. On MetaModule, a recalled knob won't match the physical knob mapped to it until you turn that knob.
 
 ---
 

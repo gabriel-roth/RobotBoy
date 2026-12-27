@@ -12,7 +12,7 @@
         "Blue": ["Blue size", "Blue position", "Blue speed", "Blue jitter", "Blue pan", "Blue level", "Blue size CV In", "Blue position CV In", "Blue speed CV In", "Blue jitter CV In", "Blue pan CV In", "Blue level CV In", "Blue trigger In", "Blue jump In", "Blue L Out", "Blue R Out"],
         "Purple": ["Purple size", "Purple position", "Purple speed", "Purple jitter", "Purple pan", "Purple level", "Purple size CV In", "Purple position CV In", "Purple speed CV In", "Purple jitter CV In", "Purple pan CV In", "Purple level CV In", "Purple trigger In", "Purple jump In", "Purple L Out", "Purple R Out"]
       },
-      "order": ["Red", "Yellow", "Blue", "Purple", "Record", "Overdub mode", "Clear", "Grid", "Dry/wet", "Audio L In", "Audio R In", "Record trigger In", "Clear trigger In", "Dry/wet CV In", "Mix L Out", "Mix R Out", "Display 0"],
+      "order": ["Red", "Yellow", "Blue", "Purple", "Record", "Overdub mode", "Clear", "Reset", "Grid", "Dry/wet", "Audio L In", "Audio R In", "Record trigger In", "Clear trigger In", "Reset trigger In", "Dry/wet CV In", "Mix L Out", "Mix R Out", "Display 0"],
       "names": {
         "Red size": "Size", "Red position": "Position", "Red speed": "Speed", "Red jitter": "Jitter", "Red pan": "Pan", "Red level": "Level", "Red size CV In": "Size CV In", "Red position CV In": "Position CV In", "Red speed CV In": "Speed CV In", "Red jitter CV In": "Jitter CV In", "Red pan CV In": "Pan CV In", "Red level CV In": "Level CV In", "Red trigger In": "Trigger In", "Red jump In": "Jump In",
         "Yellow size": "Size", "Yellow position": "Position", "Yellow speed": "Speed", "Yellow jitter": "Jitter", "Yellow pan": "Pan", "Yellow level": "Level", "Yellow size CV In": "Size CV In", "Yellow position CV In": "Position CV In", "Yellow speed CV In": "Speed CV In", "Yellow jitter CV In": "Jitter CV In", "Yellow pan CV In": "Pan CV In", "Yellow level CV In": "Level CV In", "Yellow trigger In": "Trigger In", "Yellow jump In": "Jump In",
@@ -24,10 +24,10 @@
     { "slug": "Lop", "name": "Löp", "displayName": "Löp",
       "names": { "Display 0": "Display" } },
     { "slug": "Frames", "name": "Frames", "displayName": "Frames",
-      "order": ["Display 0", "First", "Previous", "Next", "Save", "Update", "Reset", "Delete",
+      "order": ["Display 0", "First", "Previous", "Next", "Save", "Reset", "Delete",
                 "Select", "Select CV In", "Glide", "Glide CV In",
                 "First trigger In", "Previous trigger In", "Next trigger In", "Save trigger In",
-                "Update trigger In", "Reset trigger In"],
+                "Reset trigger In"],
       "names": { "Display 0": "Display" } },
     { "slug": "Tape", "name": "Tape", "displayName": "Tape",
       "order": ["Scrub", "Speed", "Play", "Reverse", "Drive", "Wear", "Wow", "Inertia",

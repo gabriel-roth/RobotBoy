@@ -21,8 +21,8 @@ struct Loooop : LooperModule<Loooop> {
 	// Global params first, then the panel knobs in a block of HEAD_PARAMS
 	// per head (index with X1_PARAM + HEAD_PARAMS * h), then the menu-only
 	// params, each a run of four for the per-head ones (X1_PARAM + h).
-	// The menu-only params must stay one run at the end (LooperModule saves
-	// them on MetaModule).
+	// The menu-only params must stay one run, up to kOptionsEnd (LooperModule
+	// saves them on MetaModule). Released: anything new goes at the end.
 	enum ParamId { RECORD_PARAM, OVERDUB_PARAM, CLEAR_PARAM, GRID_PARAM, DRYWET_PARAM,
 	               SIZE1_PARAM, POSITION1_PARAM, SPEED1_PARAM, JITTER1_PARAM, PAN1_PARAM, LEVEL1_PARAM,
 	               SIZE2_PARAM, POSITION2_PARAM, SPEED2_PARAM, JITTER2_PARAM, PAN2_PARAM, LEVEL2_PARAM,
@@ -32,12 +32,15 @@ struct Loooop : LooperModule<Loooop> {
 	               TRIG_MODE1_PARAM, TRIG_MODE2_PARAM, TRIG_MODE3_PARAM, TRIG_MODE4_PARAM,
 	               SPEED_VOCT1_PARAM, SPEED_VOCT2_PARAM, SPEED_VOCT3_PARAM, SPEED_VOCT4_PARAM,
 	               EXCLUDE_GRID1_PARAM, EXCLUDE_GRID2_PARAM, EXCLUDE_GRID3_PARAM, EXCLUDE_GRID4_PARAM,
+	               RESET_PARAM,
 	               PARAMS_LEN };
+	static constexpr int kOptionsEnd = RESET_PARAM;
 	enum InputId { AUDIO_L_INPUT, AUDIO_R_INPUT, RECORD_TRIG_INPUT, CLEAR_TRIG_INPUT, DRYWET_CV_INPUT,
 	               SIZE1_CV_INPUT, POSITION1_CV_INPUT, SPEED1_CV_INPUT, JITTER1_CV_INPUT, PAN1_CV_INPUT, LEVEL1_CV_INPUT, TRIG1_INPUT, JUMP1_INPUT,
 	               SIZE2_CV_INPUT, POSITION2_CV_INPUT, SPEED2_CV_INPUT, JITTER2_CV_INPUT, PAN2_CV_INPUT, LEVEL2_CV_INPUT, TRIG2_INPUT, JUMP2_INPUT,
 	               SIZE3_CV_INPUT, POSITION3_CV_INPUT, SPEED3_CV_INPUT, JITTER3_CV_INPUT, PAN3_CV_INPUT, LEVEL3_CV_INPUT, TRIG3_INPUT, JUMP3_INPUT,
 	               SIZE4_CV_INPUT, POSITION4_CV_INPUT, SPEED4_CV_INPUT, JITTER4_CV_INPUT, PAN4_CV_INPUT, LEVEL4_CV_INPUT, TRIG4_INPUT, JUMP4_INPUT,
+	               RESET_INPUT,
 	               INPUTS_LEN };
 	enum OutputId { MIX_L_OUTPUT, MIX_R_OUTPUT,
 	                HEAD1_L_OUTPUT, HEAD1_R_OUTPUT, HEAD2_L_OUTPUT, HEAD2_R_OUTPUT,
@@ -51,6 +54,7 @@ struct Loooop : LooperModule<Loooop> {
 	// The HEAD_PARAMS are in KeyframeKnob order
 	static constexpr int keyframeParam(int head, int knob) { return SIZE1_PARAM + HEAD_PARAMS * head + knob; }
 
+	dsp::SchmittTrigger resetButton, resetTrigger;
 	robotboy::OnePoleSmoother panSmoother[LoopEngine::NUM_HEADS];
 
 	Loooop() : LooperModule(LoopEngine::NUM_HEADS) {
@@ -90,6 +94,7 @@ struct Loooop : LooperModule<Loooop> {
 			return std::string("Record: ") + (lights[RECORD_LIGHT].getBrightness() > 0.f ? "Recording" : "Stopped");
 		};
 		configButton(CLEAR_PARAM, "Clear");
+		configButton(RESET_PARAM, "Reset");
 		// Mode switches opt out of Randomize too: Lock gates the Record
 		// button, and a randomized Grid or Crossfade reads as broken, not as
 		// an inspiring variation.
@@ -109,6 +114,7 @@ struct Loooop : LooperModule<Loooop> {
 		configInput(AUDIO_R_INPUT, "Audio R");
 		configInput(RECORD_TRIG_INPUT, "Record trigger");
 		configInput(CLEAR_TRIG_INPUT, "Clear trigger");
+		configInput(RESET_INPUT, "Reset trigger");
 		configInput(DRYWET_CV_INPUT, "Dry/wet CV");
 		configOutput(MIX_L_OUTPUT, "Mix L");
 		configOutput(MIX_R_OUTPUT, "Mix R");
@@ -125,6 +131,8 @@ struct Loooop : LooperModule<Loooop> {
 	void process(const ProcessArgs& args) override {
 		processExpanders(args);
 		int od = processTransport();
+		const bool resetPressed = resetButton.process(params[RESET_PARAM].getValue());
+		triggerAll = resetTrigger.process(inputs[RESET_INPUT].getVoltage(), kTriggerLow, kTriggerHigh) || resetPressed;
 
 		for (int h = 0; h < LoopEngine::NUM_HEADS; ++h) {
 			const int p = HEAD_PARAMS * h, in = HEAD_INPUTS * h;
@@ -216,17 +224,19 @@ struct LoooopWidget : ModuleWidget {
 		}
 
 		// Bottom row: In L/R, Record + trigger, Overdub, Clear + trigger,
-		// Grid, Dry/wet + CV, Mix L/R.
+		// Reset + trigger, Grid, Dry/wet + CV, Mix L/R.
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(7.35, 116.05)), module, Loooop::AUDIO_L_INPUT));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(17.05, 116.05)), module, Loooop::AUDIO_R_INPUT));
-		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<RedLight>>>(mm2px(Vec(36.452, 116.05)), module, Loooop::RECORD_PARAM, Loooop::RECORD_LIGHT));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(47.302, 116.05)), module, Loooop::RECORD_TRIG_INPUT));
-		addParam(createOverdubParamCentered(mm2px(Vec(69.543, 116.05)), module));
-		addParam(createParamCentered<VCVButton>(mm2px(Vec(91.785, 116.05)), module, Loooop::CLEAR_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(102.64, 116.05)), module, Loooop::CLEAR_TRIG_INPUT));
-		addParam(createParamCentered<RoundSmallBlackSnapKnob>(mm2px(Vec(122.69, 116.05)), module, Loooop::GRID_PARAM));
-		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(143.49, 116.05)), module, Loooop::DRYWET_PARAM));
-		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(155.84, 116.05)), module, Loooop::DRYWET_CV_INPUT));
+		addParam(createLightParamCentered<VCVLightButton<MediumSimpleLight<RedLight>>>(mm2px(Vec(32.845, 116.05)), module, Loooop::RECORD_PARAM, Loooop::RECORD_LIGHT));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(43.695, 116.05)), module, Loooop::RECORD_TRIG_INPUT));
+		addParam(createOverdubParamCentered(mm2px(Vec(60.04, 116.05)), module));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(75.42, 116.05)), module, Loooop::CLEAR_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(86.27, 116.05)), module, Loooop::CLEAR_TRIG_INPUT));
+		addParam(createParamCentered<VCVButton>(mm2px(Vec(102.065, 116.05)), module, Loooop::RESET_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(112.915, 116.05)), module, Loooop::RESET_INPUT));
+		addParam(createParamCentered<RoundSmallBlackSnapKnob>(mm2px(Vec(129.5, 116.05)), module, Loooop::GRID_PARAM));
+		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(146.87, 116.05)), module, Loooop::DRYWET_PARAM));
+		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(159.22, 116.05)), module, Loooop::DRYWET_CV_INPUT));
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(175.99, 116.05)), module, Loooop::MIX_L_OUTPUT));
 		addOutput(createOutputCentered<PJ301MPort>(mm2px(Vec(185.69, 116.05)), module, Loooop::MIX_R_OUTPUT));
 	}

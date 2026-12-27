@@ -71,13 +71,6 @@ public:
 		return true;
 	}
 
-	bool update(const Keyframe& f) {
-		if (current() < 0)
-			return false;
-		frames_[current()] = f;
-		return true;
-	}
-
 	// Deletes the current frame; the next one takes its number, or the one
 	// before when it was the last.
 	bool remove() {
@@ -176,7 +169,7 @@ struct KeyframeLink : LooperExpander {
 	std::atomic<uint32_t> recalls{0};
 	std::atomic<float> glideSeconds{0.f};
 	// Menu: the knobs a recall moves, a bit each, and whether it restarts
-	// the running playheads. A glide never restarts them.
+	// the running playheads.
 	std::atomic<int> recallKnobs{kAllKnobs};
 	std::atomic<bool> restart{true};
 

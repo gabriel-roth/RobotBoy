@@ -18,7 +18,7 @@
 // What Loooop and Löp share: the record/clear transport, a
 // playhead's controls, the dry/wet mix, the lights, their widgets and their
 // common menu items. M is the module itself; its enums supply the ids, which
-// differ between the two. The menu-only params come last in both.
+// differ between the two. The menu-only params run up to kOptionsEnd in both.
 template <class M>
 struct LooperModule : Module, loooop::LooperHost {
 	static constexpr float kSmoothingTau = 0.002f;   // pan and dry/wet smoothing, seconds
@@ -32,6 +32,7 @@ struct LooperModule : Module, loooop::LooperHost {
 	LoopEngine engine;
 	dsp::SchmittTrigger recordButton, recordTrigger, clearButton, clearTrigger;
 	dsp::SchmittTrigger headTrigger[LoopEngine::NUM_HEADS];
+	bool triggerAll = false;   // this sample counts as a trigger at every playhead (Loooop's Reset)
 	loooop::RecordGateHelper recordGate;
 	bool recordGateSynced = false;
 	float lastJumpV[LoopEngine::NUM_HEADS] = {};
@@ -126,7 +127,7 @@ struct LooperModule : Module, loooop::LooperHost {
 	json_t* dataToJson() override {
 		json_t* rootJ = json_object();
 		json_t* optionsJ = json_array();
-		for (int id = M::REC_GATE_MODE_PARAM; id < M::PARAMS_LEN; id++)
+		for (int id = M::REC_GATE_MODE_PARAM; id < M::kOptionsEnd; id++)
 			json_array_append_new(optionsJ, json_integer(params[id].getValue() > 0.5f));
 		json_object_set_new(rootJ, "options", optionsJ);
 		return rootJ;
@@ -135,7 +136,7 @@ struct LooperModule : Module, loooop::LooperHost {
 
 	void dataFromJson(json_t* rootJ) override {
 		json_t* optionsJ = json_object_get(rootJ, "options");
-		for (int id = M::REC_GATE_MODE_PARAM; id < M::PARAMS_LEN; id++) {
+		for (int id = M::REC_GATE_MODE_PARAM; id < M::kOptionsEnd; id++) {
 			json_t* j = json_array_get(optionsJ, id - M::REC_GATE_MODE_PARAM);
 			if (j)
 				params[id].setValue(json_integer_value(j) ? 1.f : 0.f);
@@ -248,12 +249,17 @@ struct LooperModule : Module, loooop::LooperHost {
 		const loooop::Keyframe f = loooop::KeyframeLink::read(keyframes->target, keyframes->targetHeads);
 		const int knobs = keyframes->recallKnobs.load(std::memory_order_relaxed);
 		const float seconds = keyframes->glideSeconds.load(std::memory_order_relaxed);
-		if (seconds > 0.f)
+		const bool restart = keyframes->restart.load(std::memory_order_relaxed);
+		keyframeMoveHeads = std::min(M::kHeads, f.heads);
+		if (seconds > 0.f) {
+			// The playheads restart as the glide sets off
 			keyframeGlide.begin(readKnobs(), f, knobs, seconds);
+			if (restart)
+				keyframeMove = MOVE_RESTART;
+		}
 		else {
 			keyframeGlide.stop();
-			keyframeMove = keyframes->restart.load(std::memory_order_relaxed) ? MOVE_RESTART : MOVE_RECALL;
-			keyframeMoveHeads = std::min(M::kHeads, f.heads);
+			keyframeMove = restart ? MOVE_RESTART : MOVE_RECALL;
 			for (int h = 0; h < keyframeMoveHeads; h++)
 				for (int k = 0; k < loooop::KF_KNOBS; k++)
 					if ((knobs >> k & 1) && f.has(h, k) && (M::kHeads > 1 || k <= loooop::KF_JITTER))
@@ -365,7 +371,7 @@ struct LooperModule : Module, loooop::LooperHost {
 
 		bool oneShot = params[id.oneShot].getValue() > 0.5f;
 		engine.setOneShot(h, oneShot);
-		if (headTrigger[h].process(inputs[id.trigger].getVoltage(), kTriggerLow, kTriggerHigh)) {
+		if (headTrigger[h].process(inputs[id.trigger].getVoltage(), kTriggerLow, kTriggerHigh) || triggerAll) {
 			if (oneShot)
 				engine.triggerOneShot(h);
 			else
