@@ -151,11 +151,11 @@ A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level 
 - **DELETE** — removes the current keyframe.
 - **FIRST**, **&lt;**, **&gt;** — recall the first, previous or next keyframe.
 - **SELECT** — recalls a keyframe by number.
-- **GLIDE** — the time the knobs take to reach the new keyframe, up to 10 seconds.
+- **GLIDE** — the time the knobs take to reach the new keyframe, up to 10 seconds. Speed takes the shorter way around: 1.5x glides to -1.5x by way of 2x and -2x, not through a stop. With [Particules](Particules.md), Density and Size do the same.
 
 Every button except DELETE also has a trigger jack.
 
-In the options menu, **Recall** picks which knobs a keyframe moves, **Restart playheads** can be turned off to let them carry on from where they are, and **Delete all keyframes** clears the list.
+In the options menu, **Recall** picks which knobs a keyframe moves, **Restart playheads** can be turned off to let them carry on from where they are, **Glide past knob ends** can be turned off, and **Delete all keyframes** clears the list.
 
 ---
 

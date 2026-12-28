@@ -90,6 +90,9 @@ TEST_CASE("Pot channel starts at its first reading, then smooths") {
   CHECK(pot.Process(0.8f) == 0.8f);
   const float after = pot.Process(0.0f);
   CHECK_THAT(after, WithinAbs(0.8f * 0.95f, 1e-6));
+  pot.Jump();
+  CHECK(pot.Process(0.1f) == 0.1f);  // a jump isn't smoothed
+  CHECK_THAT(pot.Process(0.0f), WithinAbs(0.1f * 0.95f, 1e-6));  // the rest is
 }
 
 TEST_CASE("Mix parameter: knob scaling, attenuverted CV, clamping") {

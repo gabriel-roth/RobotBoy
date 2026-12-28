@@ -29,13 +29,13 @@ static void testKeyframes() {
 	check(a.matches(looper, kAllKnobs) && !a.has(0, KF_SIZE), "and shares nothing with it");
 	KeyframeGlide g;
 	auto none = [](int, int, float) {};
-	g.begin(a, looper, kAllBeadsKnobs, 1.f);
+	g.begin(a, looper, kAllBeadsKnobs, 1.f, true);
 	check(!g.active(), "so there's nothing to glide to");
 
 	Keyframe now = a, to = a;
 	for (int k = 0; k < BK_KNOBS; ++k)
 		to.values[k] = 1.f;
-	g.begin(now, to, kAllBeadsKnobs & ~(1 << BK_PITCH), 1.f);
+	g.begin(now, to, kAllBeadsKnobs & ~(1 << BK_PITCH), 1.f, true);
 	auto set = [&](int h, int k, float v) { now.values[Keyframe::index(h, k)] = v; };
 	g.step(now, 0.5f, set);
 	check(std::fabs(now.values[BK_TIME] - 0.75f) < 1e-5f && std::fabs(now.values[BK_DRY_WET_CV] - 0.5f) < 1e-5f

@@ -129,6 +129,7 @@ void Frames::onReset(const ResetEvent& e) {
 	for (std::atomic<int>& mask : recallBeadsKnobs)
 		mask = loooop::kAllBeadsKnobs;
 	restart = true;
+	glidePastEnds = true;
 }
 
 // Six decimals, to keep the patch small
@@ -166,6 +167,7 @@ json_t* Frames::dataToJson() {
 	json_object_set_new(rootJ, "recallParticules", json_integer(beadsRecall(loooop::kFromParticules)));
 	json_object_set_new(rootJ, "recallRetours", json_integer(beadsRecall(loooop::kFromRetours)));
 	json_object_set_new(rootJ, "restart", json_boolean(restart));
+	json_object_set_new(rootJ, "glidePastEnds", json_boolean(glidePastEnds));
 	return rootJ;
 }
 
@@ -197,6 +199,8 @@ void Frames::dataFromJson(json_t* rootJ) {
 		beadsRecall(loooop::kFromRetours) = (int) json_integer_value(j) & loooop::kAllBeadsKnobs;
 	if (json_t* j = json_object_get(rootJ, "restart"))
 		restart = json_is_true(j);
+	if (json_t* j = json_object_get(rootJ, "glidePastEnds"))
+		glidePastEnds = json_is_true(j);
 }
 
 // Each playhead's window as the knobs have it now, so it moves during a glide.
@@ -546,6 +550,11 @@ struct FramesWidget : ModuleWidget {
 				[=](bool on) {
 					withMenuUndo(module, "change playhead restart", [=]() { module->restart = on; });
 				}));
+		menu->addChild(createBoolMenuItem("Glide past knob ends", "",
+			[=]() { return module->glidePastEnds.load(); },
+			[=](bool on) {
+				withMenuUndo(module, "change glide past knob ends", [=]() { module->glidePastEnds = on; });
+			}));
 		menu->addChild(new MenuSeparator);
 		menu->addChild(createMenuItem("Delete all keyframes", "",
 			[=]() { withMenuUndo(module, "delete all keyframes", [=]() { module->banks.active().clear(); }); },

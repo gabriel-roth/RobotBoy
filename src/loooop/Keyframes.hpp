@@ -1,6 +1,7 @@
 #pragma once
 #include "dsp/LoopEngine.hpp"
 #include "ExpanderLink.hpp"
+#include "LooperModuleDSP.hpp"
 #include <algorithm>
 #include <array>
 #include <atomic>
@@ -43,6 +44,16 @@ inline bool recalls(int mask, int beadsKnob) {
 inline float beadsKnobClamp(int from, int knob, float v) {
 	const float lo = (knob == BK_SIZE && from == kFromParticules) || knob >= BK_TIME_AR ? -1.f : 0.f;
 	return v < 1.f ? (v > lo ? v : lo) : 1.f;
+}
+
+// Whether the ends of a keyframe's value i are alike and its middle isn't:
+// SPEED (fast either way, stopped), DENSITY (dense, no grains), Particules'
+// SIZE (long either way, tiny) and INTERVAL (short, the longest). GLIDE takes
+// these past the ends, as if they met, where that's shorter.
+inline bool endsMeet(int heads, int i) {
+	if (heads < 0)
+		return i == BK_DENSITY || (i == BK_SIZE && heads == kFromParticules);
+	return i % KF_KNOBS == KF_SPEED;
 }
 
 // Every playhead knob's value, and which looper they came from: 1 playhead
@@ -190,13 +201,17 @@ public:
 	bool active() const { return moving_ != 0; }
 	void stop() { moving_ = 0; }
 
-	void begin(const Keyframe& from, const Keyframe& to, int mask, float seconds) {
-		moving_ = 0;
-		for (int i = 0; i < kKeyframeValues; ++i)
-			if (from.shares(to, i, mask))
-				moving_ |= 1u << i;
+	// pastEnds: whether the knobs whose ends meet may go past them
+	void begin(const Keyframe& from, const Keyframe& to, int mask, float seconds, bool pastEnds) {
+		moving_ = around_ = jumped_ = 0;
 		from_ = last_ = from.values;
 		to_ = to.values;
+		for (int i = 0; i < kKeyframeValues; ++i)
+			if (from.shares(to, i, mask)) {
+				moving_ |= 1u << i;
+				if (pastEnds && endsMeet(to.heads, i))
+					goAround(to.heads, i);
+			}
 		time_ = 0.f;
 		rate_ = 1.f / seconds;
 	}
@@ -204,9 +219,11 @@ public:
 	// Moves on by dt seconds. now: the knobs as they are. Calls
 	// set(head, knob, value) for each knob still moving. Particules'
 	// and Retours' come as
-	// if they were a looper's: Keyframe::index() gives which.
+	// if they were a looper's: Keyframe::index() gives which. With dt 0, only
+	// the knobs that start by going from one end to the other move.
 	template <class Set>
 	void step(const Keyframe& now, float dt, Set&& set) {
+		jumped_ = 0;
 		time_ += dt * rate_;
 		const bool done = time_ >= 1.f;
 		for (int h = 0; h < kKeyframeHeads; ++h)
@@ -218,17 +235,55 @@ public:
 					moving_ &= ~(1u << i);
 					continue;
 				}
-				last_[i] = done ? to_[i] : from_[i] + (to_[i] - from_[i]) * time_;
-				set(h, k, last_[i]);
+				const float v = done ? to_[i] : at(i);
+				if ((around_ >> i & 1) && std::fabs(v - last_[i]) > range_[i])
+					jumped_ |= 1u << i;
+				last_[i] = v;
+				set(h, k, v);
 			}
 		if (done)
 			moving_ = 0;
 	}
+	// The values that went from one end to the other in the last step, a bit each
+	uint32_t jumped() const { return jumped_; }
 
 private:
+	// Where a value is by now, before the end
+	float at(int i) const {
+		if (!(around_ >> i & 1))
+			return from_[i] + (to_[i] - from_[i]) * time_;
+		// range_ is half the knob's travel, and its middle is that far below hi_
+		const float whole = 2.f * range_[i], hi = hi_[i];
+		const float d = to_[i] - from_[i];
+		const float v = from_[i] + (d > range_[i] ? d - whole : d < -range_[i] ? d + whole : d) * time_;
+		return v > hi ? v - whole : v < hi - whole ? v + whole : v;
+	}
+
+	// Sends a value past its knob's ends if that's the shorter way. One that
+	// starts at an end starts from the other instead.
+	void goAround(int heads, int i) {
+		const bool speed = heads > 0;
+		const float hi = speed ? keyframeClamp(KF_SPEED, 1e9f) : beadsKnobClamp(heads, i, 1e9f);
+		const float lo = speed ? keyframeClamp(KF_SPEED, -1e9f) : beadsKnobClamp(heads, i, -1e9f);
+		const float half = (hi - lo) * 0.5f;
+		// SPEED locks to 1 and -1 near them, and those two are as far either way
+		const float a = speed ? applySpeedNotch(from_[i]) : from_[i];
+		const float b = speed ? applySpeedNotch(to_[i]) : to_[i];
+		if (std::fabs(b - a) <= half + 1e-4f)
+			return;
+		around_ |= 1u << i;
+		range_[i] = half;
+		hi_[i] = hi;
+		if (from_[i] == hi)
+			from_[i] = lo;
+		else if (from_[i] == lo)
+			from_[i] = hi;
+	}
+
 	static_assert(kKeyframeValues <= 32);
 	uint32_t moving_ = 0;   // a bit per value
-	std::array<float, kKeyframeValues> from_{}, to_{}, last_{};
+	uint32_t around_ = 0, jumped_ = 0;
+	std::array<float, kKeyframeValues> from_{}, to_{}, last_{}, range_{}, hi_{};
 	float time_ = 0.f, rate_ = 1.f;
 };
 
@@ -261,6 +316,7 @@ struct KeyframeLink : LooperExpander {
 	std::atomic<int> recallBeadsKnobs[2] = {{kAllBeadsKnobs}, {kAllBeadsKnobs}};   // Particules', Retours'
 	std::atomic<int>& beadsRecall(int from) { return recallBeadsKnobs[from == kFromRetours]; }
 	std::atomic<bool> restart{true};
+	std::atomic<bool> glidePastEnds{true};   // menu; see endsMeet()
 
 	void recall(const Keyframe& f) {
 		write(target, targetHeads, f);

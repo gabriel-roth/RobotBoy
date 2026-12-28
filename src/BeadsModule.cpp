@@ -88,11 +88,16 @@ void BeadsModule::linkKeyframes(const ProcessArgs& args) {
 		recallsSeen = found->recalls.load(std::memory_order_relaxed);
 	keyframes = found;
 	if (keyframeGlide.active())
-		keyframeGlide.step(readKnobs(), kKeyframeInterval * args.sampleTime, [this](int h, int k, float v) {
-			params[keyframeParams[loooop::Keyframe::index(h, k)]].setValue(v);
-		});
+		stepKeyframeGlide(kKeyframeInterval * args.sampleTime);
 	if (keyframes)
 		publishKnobs();
+}
+
+void BeadsModule::stepKeyframeGlide(float dt) {
+	keyframeGlide.step(readKnobs(), dt, [this](int h, int k, float v) {
+		params[keyframeParams[loooop::Keyframe::index(h, k)]].setValue(v);
+	});
+	knobJumps |= keyframeGlide.jumped();
 }
 
 // Moves the knobs to a keyframe, or sets off a glide to it. One that came
@@ -104,8 +109,10 @@ void BeadsModule::recallKeyframe() {
 		return;
 	const int mask = keyframes->beadsRecall(keyframeSource).load(std::memory_order_relaxed);
 	const float seconds = keyframes->glideSeconds.load(std::memory_order_relaxed);
-	if (seconds > 0.f)
-		keyframeGlide.begin(readKnobs(), f, mask, seconds);
+	if (seconds > 0.f) {
+		keyframeGlide.begin(readKnobs(), f, mask, seconds, keyframes->glidePastEnds.load(std::memory_order_relaxed));
+		stepKeyframeGlide(0.f);
+	}
 	else {
 		keyframeGlide.stop();
 		for (int k = 0; k < loooop::BK_KNOBS; k++)

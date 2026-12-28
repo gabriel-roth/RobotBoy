@@ -244,6 +244,12 @@ struct LooperModule : Module, loooop::LooperHost {
 		keyframes->gliding.store(keyframeGlide.active(), std::memory_order_relaxed);
 	}
 
+	void stepKeyframeGlide(float dt) {
+		keyframeGlide.step(readKnobs(), dt, [this](int h, int k, float v) {
+			params[M::keyframeParam(h, k)].setValue(v);
+		});
+	}
+
 	void recallKeyframe() {
 		recallsSeen = keyframes->recalls.load(std::memory_order_acquire);
 		const loooop::Keyframe f = loooop::KeyframeLink::read(keyframes->target, keyframes->targetHeads);
@@ -253,7 +259,8 @@ struct LooperModule : Module, loooop::LooperHost {
 		keyframeMoveHeads = std::min(M::kHeads, f.heads);
 		if (seconds > 0.f) {
 			// The playheads restart as the glide sets off
-			keyframeGlide.begin(readKnobs(), f, knobs, seconds);
+			keyframeGlide.begin(readKnobs(), f, knobs, seconds, keyframes->glidePastEnds.load(std::memory_order_relaxed));
+			stepKeyframeGlide(0.f);   // for a SPEED that flips, before they do
 			if (restart)
 				keyframeMove = MOVE_RESTART;
 		}
@@ -306,9 +313,7 @@ struct LooperModule : Module, loooop::LooperHost {
 		reelServer.serve(engine, reel);
 		engine.setSmoothJumps(keyframes || keyframeGlide.active() || reelServer.active());
 		if (keyframeGlide.active()) {
-			keyframeGlide.step(readKnobs(), kExpanderInterval * args.sampleTime, [this](int h, int k, float v) {
-				params[M::keyframeParam(h, k)].setValue(v);
-			});
+			stepKeyframeGlide(kExpanderInterval * args.sampleTime);
 			keyframeMove = MOVE_WINDOW;
 			keyframeMoveHeads = M::kHeads;
 		}

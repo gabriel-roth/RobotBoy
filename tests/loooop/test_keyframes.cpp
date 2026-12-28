@@ -117,7 +117,7 @@ static void testGlide() {
 	Keyframe now = frame(0.f);
 	const Keyframe to = frame(1.f);
 	auto set = [&](int h, int k, float v) { now.values[Keyframe::index(h, k)] = v; };
-	g.begin(now, to, kAllKnobs & ~(1 << KF_SPEED), 1.f);
+	g.begin(now, to, kAllKnobs & ~(1 << KF_SPEED), 1.f, true);
 	for (int i = 0; i < 5; ++i)
 		g.step(now, 0.1f, set);
 	check(std::fabs(now.values[0] - 0.5f) < 1e-5f && now.values[KF_SPEED] == 0.f, "halfway at half time, excluded knob still");
@@ -126,6 +126,91 @@ static void testGlide() {
 		g.step(now, 0.1f, set);
 	check(now.values[0] == 1.f && !g.active(), "lands exactly, then stops");
 	check(now.values[KF_POSITION] == 0.2f, "a knob turned meanwhile stays put");
+}
+
+// Runs a glide in ten steps. Returns the knob's value after each.
+static std::array<float, 10> glideKnob(int heads, int i, float from, float to, bool pastEnds, uint32_t* jumps = nullptr) {
+	KeyframeGlide g;
+	Keyframe now = frame(0.f, heads), target = frame(0.f, heads);
+	now.values[i] = from, target.values[i] = to;
+	auto set = [&](int h, int k, float v) { now.values[Keyframe::index(h, k)] = v; };
+	if (jumps)
+		*jumps = 0;
+	g.begin(now, target, kFromParticules == heads || kFromRetours == heads ? kAllBeadsKnobs : kAllKnobs, 1.f, pastEnds);
+	std::array<float, 10> path{};
+	for (float& v : path) {
+		g.step(now, 0.1f, set);
+		if (jumps)
+			*jumps |= g.jumped();
+		v = now.values[i];
+	}
+	g.step(now, 0.1f, set);
+	check(now.values[i] == to && !g.active(), "  lands exactly");
+	return path;
+}
+
+static float closestTo(const std::array<float, 10>& path, float x) {
+	float d = 1e9f;
+	for (float v : path)
+		d = std::min(d, std::fabs(v - x));
+	return d;
+}
+
+static void testGlidePastEnds() {
+	const int speed = Keyframe::index(2, KF_SPEED);
+	auto p = glideKnob(4, speed, 1.5f, -1.5f, true);
+	check(closestTo(p, 0.f) > 1.4f && std::fabs(p[3] - 1.9f) < 1e-4f && std::fabs(p[6] + 1.8f) < 1e-4f, "1.5x to -1.5x goes past 2x");
+	p = glideKnob(4, speed, -1.5f, 1.5f, true);
+	check(closestTo(p, 0.f) > 1.4f && std::fabs(p[3] + 1.9f) < 1e-4f, "and the same way back");
+	p = glideKnob(4, speed, 1.5f, -1.5f, false);
+	check(closestTo(p, 0.f) < 0.01f, "with the setting off, through the stop");
+	p = glideKnob(4, speed, 0.5f, -0.5f, true);
+	check(closestTo(p, 0.f) < 0.01f && closestTo(p, 2.f) > 1.4f, "0.5x to -0.5x goes through the stop");
+	p = glideKnob(4, speed, 1.f, -1.f, true);
+	check(closestTo(p, 0.f) < 0.01f, "1x to -1x goes through the stop");
+	p = glideKnob(4, speed, 1.04f, -1.03f, true);
+	check(closestTo(p, 0.f) < 0.01f, "also from anywhere in the notches");
+	p = glideKnob(4, speed, 2.f, 1.f, true);
+	check(closestTo(p, -2.f) > 2.9f, "2x to 1x stays on its side");
+
+	p = glideKnob(4, speed, 2.f, -2.f, true);
+	bool all = true;
+	for (float v : p)
+		all &= v == -2.f;
+	check(all, "2x to -2x flips at once and stays");
+	p = glideKnob(4, speed, 1.9f, -2.f, true);
+	check(p[0] > 1.9f && p[8] > 1.9f && p[8] <= 2.f, "1.9x to -2x flips at the end");
+
+	// Before any time has passed, so a restart knows the new direction
+	KeyframeGlide g;
+	Keyframe now = frame(0.f), to = frame(0.f);
+	now.values[speed] = 2.f, to.values[speed] = -1.5f;
+	auto set = [&](int h, int k, float v) { now.values[Keyframe::index(h, k)] = v; };
+	g.begin(now, to, kAllKnobs, 1.f, true);
+	g.step(now, 0.f, set);
+	check(now.values[speed] == -2.f && g.active(), "from an end it sets off on the far side");
+	g.step(now, 0.5f, set);
+	check(std::fabs(now.values[speed] + 1.75f) < 1e-5f, "and carries on from there");
+
+	uint32_t jumps;
+	p = glideKnob(kFromParticules, BK_DENSITY, 0.9f, 0.1f, true, &jumps);
+	check(closestTo(p, 0.5f) > 0.39f && jumps == 1u << BK_DENSITY, "dense random to dense regular stays dense");
+	p = glideKnob(kFromParticules, BK_DENSITY, 0.6f, 0.4f, true, &jumps);
+	check(closestTo(p, 0.5f) < 0.01f && jumps == 0, "sparse to sparse goes through none");
+	p = glideKnob(kFromParticules, BK_SIZE, 0.9f, -0.9f, true, &jumps);
+	check(closestTo(p, 0.f) > 0.89f && jumps == 1u << BK_SIZE, "long to long reversed grains stay long");
+	p = glideKnob(kFromRetours, BK_INTERVAL, 0.05f, 0.95f, true, &jumps);
+	check(closestTo(p, 0.5f) > 0.44f && jumps == 1u << BK_INTERVAL, "Retours' short intervals stay short");
+	p = glideKnob(kFromRetours, BK_FILTER, 0.05f, 0.95f, true, &jumps);
+	check(closestTo(p, 0.5f) < 0.06f && jumps == 0, "its filter goes through the middle");
+
+	bool others = true;
+	for (int heads : {4, kFromParticules, kFromRetours})
+		for (int i = 0; i < (heads == 4 ? kKeyframeValues : int(BK_KNOBS)); ++i) {
+			const bool joined = heads == 4 ? i % KF_KNOBS == KF_SPEED : i == BK_DENSITY || (i == BK_SIZE && heads == kFromParticules);
+			others &= endsMeet(heads, i) == joined;
+		}
+	check(others, "only those knobs' ends meet");
 }
 
 // A loud sine loop; the largest step between samples around a recall
@@ -195,6 +280,7 @@ int main() {
 	testMatches();
 	testSelector();
 	testGlide();
+	testGlidePastEnds();
 	testFade();
 	testOneShot();
 	return failures ? 1 : 0;

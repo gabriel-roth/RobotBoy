@@ -59,6 +59,15 @@ struct BeadsModule : Module, robotboy_beads::ControlSource, loooop::KeyframeHost
 	loooop::KeyframeLink* keyframes = nullptr;
 	uint32_t recallsSeen = 0;
 	loooop::KeyframeGlide keyframeGlide;
+	// The knobs a glide has taken from one end to the other, a bit each by
+	// BeadsKnob, since ReadControls last took them. Their smoothing would
+	// sweep through the middle, so it starts over.
+	uint32_t knobJumps = 0;
+	bool takeKnobJump(int knob) {
+		const bool jumped = knobJumps >> knob & 1;
+		knobJumps &= ~(1u << knob);
+		return jumped;
+	}
 	dsp::ClockDivider keyframeDivider;
 
 	// Input level for the gain menu (+-5 V = 1.0).
@@ -103,6 +112,7 @@ private:
 	void publishKnobs();
 	void linkKeyframes(const ProcessArgs& args);
 	void recallKeyframe();
+	void stepKeyframeGlide(float dt);
 };
 
 // Pitch knob: Beads' notched +-24 semitone law, shown in semitones.

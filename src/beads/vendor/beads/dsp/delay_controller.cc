@@ -181,6 +181,12 @@ void DelayController::RenderInternal(
       &fm_,
       SemitonesToRatio(-fm_filter_.Process(exponential_fm) * 60.0f),
       size);
+  // RobotBoy: the knob only gets from one end to the other within a block
+  // when a glide takes it past them. Interpolating would sweep the delay
+  // through its longest time.
+  if (fabsf(density - density_) > 0.5f) {
+    density_ = density;
+  }
   ParameterInterpolator modulated_density(
       &density_,
       density_filter_.Process(density),

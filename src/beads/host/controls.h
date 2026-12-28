@@ -95,6 +95,9 @@ class PotChannel {
 
   float value() const { return hysteresis_filter_.value(); }
 
+  // The next reading is taken as it is, with no smoothing from the last.
+  void Jump() { primed_ = false; }
+
  private:
   PotLaw law_ = PotLaw::kNormal;
   float lp_coefficient_ = 1.0f;
@@ -177,6 +180,8 @@ class RandomizedChannel {
     p.has_cv = cv_patched;
     return p;
   }
+
+  void JumpKnob() { knob_.Jump(); }
 
  private:
   PotChannel knob_;

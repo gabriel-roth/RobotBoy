@@ -195,6 +195,8 @@ struct Retours : BeadsModule {
 		c->parameters.monophonic_mode = false;
 		c->parameters.pitch_lock = nullptr;
 
+		if (takeKnobJump(loooop::BK_INTERVAL))
+			intervalPot.Jump();
 		c->density.base = intervalPot.Process(knob(INTERVAL_PARAM));
 		// beads.cc zeroes an unpatched Density CV, to ignore ADC noise.
 		c->density.cv = patched(INTERVAL_INPUT) ? intervalCv.Process(cv(INTERVAL_INPUT)) : 0.f;

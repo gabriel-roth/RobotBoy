@@ -292,6 +292,10 @@ struct Particules : BeadsModule {
 		auto patched = [&](int id) { return inputs[id].isConnected(); };
 		auto cv = [&](int id) { return inputs[id].getVoltage() * 0.2f; };
 
+		if (takeKnobJump(loooop::BK_SIZE))
+			size.JumpKnob();
+		if (takeKnobJump(loooop::BK_DENSITY))
+			densityPot.Jump();
 		c->parameters.time = time.Process(knob(TIME_PARAM), bipolar(TIME_AR_PARAM), patched(TIME_INPUT), cv(TIME_INPUT));
 		c->parameters.size = size.Process(bipolar(SIZE_PARAM), bipolar(SIZE_AR_PARAM), patched(SIZE_INPUT), cv(SIZE_INPUT));
 		c->parameters.shape = shape.Process(knob(SHAPE_PARAM), bipolar(SHAPE_AR_PARAM), patched(SHAPE_INPUT), cv(SHAPE_INPUT));
