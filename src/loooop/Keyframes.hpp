@@ -129,6 +129,29 @@ public:
 		return true;
 	}
 
+	// Puts a deleted frame back at its number, or at the end if there are
+	// fewer now, and makes it current. False when full.
+	bool insert(int i, const Keyframe& f) {
+		const int n = count();
+		if (n >= kMax)
+			return false;
+		i = std::clamp(i, 0, n);
+		for (int j = n; j > i; --j)
+			frames_[j] = frames_[j - 1];
+		frames_[i] = f;
+		count_.store(n + 1, std::memory_order_relaxed);
+		current_.store(i, std::memory_order_relaxed);
+		return true;
+	}
+
+	// Deletes frame i as remove() does, but only if it's still this one
+	bool removeAt(int i, const Keyframe& f) {
+		if (i < 0 || i >= count() || !frames_[i].matches(f, ~0))
+			return false;
+		select(i);
+		return remove();
+	}
+
 	// Makes a frame current, the nearest if there's no such number. False
 	// when there are none.
 	bool select(int i) {

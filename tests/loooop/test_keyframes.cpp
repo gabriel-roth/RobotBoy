@@ -44,6 +44,32 @@ static void testBank() {
 	check(b.count() == KeyframeBank::kMax, "a full bank refuses more");
 }
 
+static void testUndoDelete() {
+	KeyframeBank b;
+	for (int i = 0; i < 4; ++i)
+		b.save(frame(i));
+	auto holds = [&](std::initializer_list<float> want) {
+		int i = 0;
+		bool same = b.count() == int(want.size());
+		for (float v : want)
+			same = same && b.frame(i++).values[0] == v;
+		return same;
+	};
+	b.select(1);
+	b.remove();
+	b.save(frame(9));
+	check(b.insert(1, frame(1)) && holds({0, 1, 2, 3, 9}) && b.current() == 1,
+	      "undoing a delete puts it back in its place, current, and keeps what was saved since");
+	b.select(4);
+	check(b.removeAt(1, frame(1)) && holds({0, 2, 3, 9}) && b.current() == 1, "redo deletes the same one");
+	check(!b.removeAt(1, frame(1)) && !b.removeAt(7, frame(1)) && holds({0, 2, 3, 9}), "but not another in its place");
+	b.clear();
+	check(b.insert(0, frame(5)) && holds({5}) && b.current() == 0, "the only one comes back");
+	check(b.insert(3, frame(6)) && holds({5, 6}) && b.current() == 1, "a place past the end is the end");
+	while (b.save(frame(1))) {}
+	check(!b.insert(0, frame(7)) && b.frame(0).values[0] == 5, "a full bank has no room for it");
+}
+
 static void testBanks() {
 	KeyframeBanks b;
 	check(b.serves(1) && !b.serves(0), "no module is no kind");
@@ -276,6 +302,7 @@ static void testOneShot() {
 
 int main() {
 	testBank();
+	testUndoDelete();
 	testBanks();
 	testMatches();
 	testSelector();

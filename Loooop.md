@@ -148,7 +148,7 @@ A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level 
 
 - **SAVE** — adds a keyframe with the current settings.
 - **RESET** — reverts the settings to the current keyframe.
-- **DELETE** — removes the current keyframe.
+- **DELETE** — removes the current keyframe. In VCV Rack, Undo brings it back.
 - **FIRST**, **&lt;**, **&gt;** — recall the first, previous or next keyframe.
 - **SELECT** — recalls a keyframe by number.
 - **GLIDE** — the time the knobs take to reach the new keyframe, up to 10 seconds. Speed takes the shorter way around: 1.5x glides to -1.5x by way of 2x and -2x, not through a stop. With [Particules](Particules.md), Density and Size do the same.

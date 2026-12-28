@@ -17,6 +17,8 @@
 // draws the grains or echoes they make (GrainPortrait.hpp, EchoPortrait.hpp).
 // Particules.md mentions it; with Retours it's an easter egg, in no manual.
 struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
+	using Keyframe = loooop::Keyframe;
+
 	// The buttons in panel order, then the knobs
 	enum ParamId {
 		FIRST_PARAM,
@@ -53,6 +55,20 @@ struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 	dsp::BooleanTrigger buttons[kButtons];
 	dsp::SchmittTrigger triggers[kTriggers];
 	int countdown = 0;
+
+#ifndef METAMODULE
+	// A keyframe DELETE removed, for Rack's undo. MetaModule has none.
+	struct Deletion {
+		int index = 0;
+		Keyframe frame;
+		Keyframe knobs;      // as they were, with any changes since the frame was recalled
+		bool redo = false;   // in edits: delete it again, rather than put it back
+	};
+	dsp::RingBuffer<Deletion, 16> deletions;   // from the audio thread, for the widget to add to the history
+	dsp::RingBuffer<Deletion, 64> edits;       // from the history, for the audio thread to carry out
+	void applyEdits();
+	void processBypass(const ProcessArgs& args) override;
+#endif
 	// Seconds after the module starts during which nothing counts as a
 	// trigger or a turn of SELECT, so voltages already there as a patch opens
 	// don't change its keyframe (as Mockingbird's settleTime)

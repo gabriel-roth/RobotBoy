@@ -78,12 +78,66 @@ void Frames::press(int button) {
 			break;
 		}
 		case RESET_PARAM: changed = bank.current() >= 0; break;
-		// The keyframe that takes the deleted one's place is recalled
-		case DELETE_PARAM: changed = bank.remove() && bank.count() > 0; break;
+		case DELETE_PARAM: {
+			if (bank.current() < 0)
+				break;
+#ifndef METAMODULE
+			Deletion d;
+			d.index = bank.current();
+			d.frame = d.knobs = bank.frame(d.index);
+			const Keyframe now = knobs();
+			// During a glide the knobs are only on their way to the keyframe
+			if (now.heads == d.frame.heads && !gliding.load(std::memory_order_relaxed))
+				d.knobs = now;
+			if (!deletions.full())
+				deletions.push(d);
+#endif
+			// The keyframe that takes the deleted one's place is recalled
+			changed = bank.remove() && bank.count() > 0;
+			break;
+		}
 	}
 	if (changed)
 		recallCurrent();
 }
+
+#ifndef METAMODULE
+// Undo and redo of DELETE. The knobs only move beside the kind of module the
+// keyframe is from.
+void Frames::applyEdits() {
+	while (!edits.empty()) {
+		const Deletion d = edits.shift();
+		loooop::KeyframeBank* bank = banks.of(d.frame.heads);
+		if (!bank)
+			continue;
+		const bool live = attached() && banks.serves(d.frame.heads);
+		if (!d.redo) {
+			if (bank->insert(d.index, d.frame) && live)
+				recall(d.knobs);
+		}
+		else if (bank->removeAt(d.index, d.frame) && live)
+			recallCurrent();
+	}
+}
+
+void Frames::processBypass(const ProcessArgs& args) {
+	Module::processBypass(args);
+	applyEdits();
+}
+
+struct KeyframeDeleteAction : history::ModuleAction {
+	Frames::Deletion deletion;
+	void send(bool redo) {
+		Frames* m = dynamic_cast<Frames*>(APP->engine->getModule(moduleId));
+		if (!m || m->edits.full())
+			return;
+		deletion.redo = redo;
+		m->edits.push(deletion);
+	}
+	void undo() override { send(false); }
+	void redo() override { send(true); }
+};
+#endif
 
 void Frames::process(const ProcessArgs& args) {
 	const bool settling = settleTime > 0.f;
@@ -102,6 +156,9 @@ void Frames::process(const ProcessArgs& args) {
 	countdown = kControlInterval;
 	findHost();
 	banks.serve(nowHeads.load(std::memory_order_relaxed));   // live from the next block
+#ifndef METAMODULE
+	applyEdits();
+#endif
 	const float glide = clamp(params[GLIDE_PARAM].getValue() + inputs[GLIDE_INPUT].getVoltage() * 0.1f, 0.f, 1.f);
 	glideSeconds.store(glide < 0.01f ? 0.f : glideAt(glide), std::memory_order_relaxed);
 	for (int i = 0; i < kButtons; i++)
@@ -518,6 +575,20 @@ struct FramesWidget : ModuleWidget {
 		addParam(createParamCentered<RoundBlackKnob>(mm2px(Vec(side, control[1])), module, F::GLIDE_PARAM));
 		addInput(createInputCentered<PJ301MPort>(mm2px(Vec(side, jack[1])), module, F::GLIDE_INPUT));
 	}
+
+#ifndef METAMODULE
+	void step() override {
+		ModuleWidget::step();
+		Frames* m = getModule<Frames>();
+		while (m && !m->deletions.empty()) {
+			KeyframeDeleteAction* h = new KeyframeDeleteAction;
+			h->name = "delete keyframe";
+			h->moduleId = m->id;
+			h->deletion = m->deletions.shift();
+			APP->history->push(h);
+		}
+	}
+#endif
 
 	void appendContextMenu(Menu* menu) override {
 		Frames* module = getModule<Frames>();
