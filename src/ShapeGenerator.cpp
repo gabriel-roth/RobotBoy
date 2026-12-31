@@ -141,9 +141,18 @@ void Screen::draw(const DrawArgs& args) {
 
 void Screen::drawLayer(const DrawArgs& args, int layer) {
 	if (layer == 1) {
+		nvgSave(args.vg);
+#ifndef METAMODULE
+		// Rack dims a bypassed module in ModuleWidget::draw(), which doesn't
+		// reach the light layer; match its 0.33
+		app::ModuleWidget* mw = getAncestorOfType<app::ModuleWidget>();
+		if (mw && mw->module && mw->module->isBypassed())
+			nvgAlpha(args.vg, 0.33f);
+#endif
 		nvgScissor(args.vg, 0, 0, box.size.x, box.size.y);
 		drawScreen(args.vg);
 		nvgResetScissor(args.vg);
+		nvgRestore(args.vg);
 	}
 	Widget::drawLayer(args, layer);
 }
