@@ -611,7 +611,10 @@ struct Weaver : Module {
 		// From here on a cycle is SPEED's
 		shapes::CycleSpeed::Step sped = speed.process(step.cycle, step.pos, step.reset, step.wrapped);
 		shapes::OneShot::Step played = shot.process(oneShot, idleOutput, sped.t, step.reset, sped.wrapped);
-		sped.t = played.t;
+		// Each one-shot plays a later cycle, so the random waves and trims don't
+		// give them all the same values. Every ratio is a multiple of 1/8, so
+		// 8 cycles on, the operators line up just as they do at 0.
+		sped.t = played.t + 8.0 * (double) shot.count();
 		sped.wrapped = played.wrapped;
 		if (step.reset || played.armed) {
 			engine.reset();

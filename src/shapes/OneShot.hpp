@@ -63,7 +63,7 @@ public:
 private:
 	// Added to a time held just short of a cycle's end, a larger count would
 	// round it up into the next cycle
-	static constexpr int64_t kMaxShots = 1 << 20;
+	static constexpr int64_t kMaxShots = 1 << 17;
 
 	// The cycle that played ends just short of the boundary at t
 	void stopAt(double t) {
