@@ -15,8 +15,8 @@ Frames::Frames() {
 	configButton(FIRST_PARAM, "First");
 	configButton(PREV_PARAM, "Previous");
 	configButton(NEXT_PARAM, "Next");
+	configButton(NEW_PARAM, "New");
 	configButton(SAVE_PARAM, "Save");
-	configButton(RESET_PARAM, "Reset");
 	configButton(DELETE_PARAM, "Delete");
 	ParamQuantity* select = configParam<SelectQuantity>(SELECT_PARAM, 0.f, 1.f, 0.f, "Select");
 	select->randomizeEnabled = false;
@@ -29,8 +29,8 @@ Frames::Frames() {
 	configInput(FIRST_INPUT, "First trigger");
 	configInput(PREV_INPUT, "Previous trigger");
 	configInput(NEXT_INPUT, "Next trigger");
+	configInput(NEW_INPUT, "New trigger");
 	configInput(SAVE_INPUT, "Save trigger");
-	configInput(RESET_INPUT, "Reset trigger");
 	configInput(SELECT_INPUT, "Select CV");
 	configInput(GLIDE_INPUT, "Glide CV");
 }
@@ -57,41 +57,62 @@ void Frames::findHost() {
 	beadsHost.store(grains, std::memory_order_relaxed);
 }
 
+void Frames::moveKnobs(const Keyframe& f) {
+	recall(f);
+	recallWait = kControlInterval;
+}
+
 void Frames::recallCurrent() {
 	const loooop::KeyframeBank& bank = banks.active();
 	const int i = bank.current();
 	if (i >= 0)   // the menu can empty the bank from the other thread
-		recall(bank.frame(i));
+		moveKnobs(bank.frame(i));
 }
 
-void Frames::press(int button) {
+// For Rack's undo: the current keyframe is about to go or change
+void Frames::noteEdit(bool deleted, const Keyframe& knobs) {
+#ifndef METAMODULE
+	Edit e;
+	e.deleted = deleted;
+	e.index = banks.active().current();
+	e.frame = banks.active().frame(e.index);
+	e.knobs = knobs;
+	if (!edits.full())
+		edits.push(e);
+#endif
+}
+
+void Frames::press(int button, bool byHand) {
 	loooop::KeyframeBank& bank = banks.active();
 	bool changed = false;
 	switch (button) {
 		case FIRST_PARAM: changed = bank.select(0); break;
 		case PREV_PARAM: changed = bank.step(-1); break;
 		case NEXT_PARAM: changed = bank.step(1); break;
-		case SAVE_PARAM: {
+		case NEW_PARAM: {
 			const Keyframe f = knobs();
 			if (banks.serves(f.heads))
 				bank.save(f);
 			break;
 		}
-		case RESET_PARAM: changed = bank.current() >= 0; break;
+		case SAVE_PARAM: {
+			const Keyframe f = knobs();
+			// Right after a recall the knobs may still be the last keyframe's
+			if (bank.current() < 0 || !banks.serves(f.heads) || recallWait > 0)
+				break;
+			const Keyframe was = bank.frame(bank.current());
+			// Triggers stay out of the history: a clock would fill it
+			if (byHand && !was.matches(f, ~0))
+				noteEdit(false, f);
+			bank.replace(bank.current(), was, f);
+			break;
+		}
 		case DELETE_PARAM: {
 			if (bank.current() < 0)
 				break;
-#ifndef METAMODULE
-			Deletion d;
-			d.index = bank.current();
-			d.frame = d.knobs = bank.frame(d.index);
-			const Keyframe now = knobs();
+			const Keyframe now = knobs(), &frame = bank.frame(bank.current());
 			// During a glide the knobs are only on their way to the keyframe
-			if (now.heads == d.frame.heads && !gliding.load(std::memory_order_relaxed))
-				d.knobs = now;
-			if (!deletions.full())
-				deletions.push(d);
-#endif
+			noteEdit(true, now.heads == frame.heads && recallWait <= 0 && !gliding.load(std::memory_order_relaxed) ? now : frame);
 			// The keyframe that takes the deleted one's place is recalled
 			changed = bank.remove() && bank.count() > 0;
 			break;
@@ -102,37 +123,39 @@ void Frames::press(int button) {
 }
 
 #ifndef METAMODULE
-// Undo and redo of DELETE. The knobs only move beside the kind of module the
-// keyframe is from.
-void Frames::applyEdits() {
-	while (!edits.empty()) {
-		const Deletion d = edits.shift();
-		loooop::KeyframeBank* bank = banks.of(d.frame.heads);
+// Undo and redo of DELETE and SAVE. SAVE's leave the knobs alone, and DELETE's
+// only move them beside the kind of module the keyframe is from.
+void Frames::replayEdits() {
+	while (!replays.empty()) {
+		const Edit e = replays.shift();
+		loooop::KeyframeBank* bank = banks.of(e.frame.heads);
 		if (!bank)
 			continue;
-		const bool live = attached() && banks.serves(d.frame.heads);
-		if (!d.redo) {
-			if (bank->insert(d.index, d.frame) && live)
-				recall(d.knobs);
+		const bool live = attached() && banks.serves(e.frame.heads);
+		if (!e.deleted)
+			bank->replace(e.index, e.redo ? e.frame : e.knobs, e.redo ? e.knobs : e.frame);
+		else if (!e.redo) {
+			if (bank->insert(e.index, e.frame) && live)
+				moveKnobs(e.knobs);
 		}
-		else if (bank->removeAt(d.index, d.frame) && live)
+		else if (bank->removeAt(e.index, e.frame) && live)
 			recallCurrent();
 	}
 }
 
 void Frames::processBypass(const ProcessArgs& args) {
 	Module::processBypass(args);
-	applyEdits();
+	replayEdits();
 }
 
-struct KeyframeDeleteAction : history::ModuleAction {
-	Frames::Deletion deletion;
+struct KeyframeEditAction : history::ModuleAction {
+	Frames::Edit edit;
 	void send(bool redo) {
 		Frames* m = dynamic_cast<Frames*>(APP->engine->getModule(moduleId));
-		if (!m || m->edits.full())
+		if (!m || m->replays.full())
 			return;
-		deletion.redo = redo;
-		m->edits.push(deletion);
+		edit.redo = redo;
+		m->replays.push(edit);
 	}
 	void undo() override { send(false); }
 	void redo() override { send(true); }
@@ -147,9 +170,14 @@ void Frames::process(const ProcessArgs& args) {
 	// The triggers and buttons are followed all the time, but only count
 	// while there's a looper
 	const bool live = attached() && !settling;
-	for (int i = 0; i < kTriggers; i++)
+	if (recallWait > 0)
+		recallWait--;
+	// SAVE goes first: along with a recall, it's for the keyframe being left
+	for (int n = 0; n < kTriggers; n++) {
+		const int i = n == 0 ? int(SAVE_INPUT) : n - 1;
 		if (triggers[i].process(inputs[i].getVoltage(), 0.1f, 1.f) && live)
-			press(i);
+			press(i, false);
+	}
 
 	if (--countdown > 0)
 		return;
@@ -157,13 +185,13 @@ void Frames::process(const ProcessArgs& args) {
 	findHost();
 	banks.serve(nowHeads.load(std::memory_order_relaxed));   // live from the next block
 #ifndef METAMODULE
-	applyEdits();
+	replayEdits();
 #endif
 	const float glide = clamp(params[GLIDE_PARAM].getValue() + inputs[GLIDE_INPUT].getVoltage() * 0.1f, 0.f, 1.f);
 	glideSeconds.store(glide < 0.01f ? 0.f : glideAt(glide), std::memory_order_relaxed);
 	for (int i = 0; i < kButtons; i++)
 		if (buttons[i].process(params[i].getValue() > 0.5f) && live)
-			press(i);
+			press(i, true);
 	// SELECT covers the keyframes there are. When their number changes, what
 	// it points at does too, but only a turn or a new voltage recalls.
 	loooop::KeyframeBank& bank = banks.active();
@@ -447,7 +475,7 @@ struct FramesDisplay : shapeui::Screen {
 				message = "Place beside\nLoooop or Löp";
 #endif
 			else if (current < 0)
-				message = "SAVE adds\na keyframe";
+				message = "NEW adds\na keyframe";
 			else {
 				now = module->knobs();
 				const Keyframe& f = bank.frame(current);
@@ -561,11 +589,11 @@ struct FramesWidget : ModuleWidget {
 		addChild(display);
 
 		using F = Frames;
-		// FIRST, PREV and NEXT over SAVE, RESET and DELETE, which has no jack
+		// FIRST, PREV and NEXT over NEW, SAVE and DELETE, which has no jack
 		static constexpr float x[3] = {8.2f, 21.1f, 34.f}, side = 46.9f;
 		static constexpr float control[2] = {67.5f, 101.3f}, jack[2] = {79.5f, 113.3f};
 		for (int i = 0; i < F::kButtons; i++) {
-			const int row = i >= F::SAVE_PARAM;
+			const int row = i >= F::NEW_PARAM;
 			addParam(createParamCentered<VCVButton>(mm2px(Vec(x[i % 3], control[row])), module, i));
 			if (i < F::kTriggers)
 				addInput(createInputCentered<PJ301MPort>(mm2px(Vec(x[i % 3], jack[row])), module, i));
@@ -580,11 +608,11 @@ struct FramesWidget : ModuleWidget {
 	void step() override {
 		ModuleWidget::step();
 		Frames* m = getModule<Frames>();
-		while (m && !m->deletions.empty()) {
-			KeyframeDeleteAction* h = new KeyframeDeleteAction;
-			h->name = "delete keyframe";
+		while (m && !m->edits.empty()) {
+			KeyframeEditAction* h = new KeyframeEditAction;
+			h->edit = m->edits.shift();
+			h->name = h->edit.deleted ? "delete keyframe" : "save keyframe";
 			h->moduleId = m->id;
-			h->deletion = m->deletions.shift();
 			APP->history->push(h);
 		}
 	}

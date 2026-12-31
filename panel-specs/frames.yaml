@@ -56,11 +56,11 @@ elements:
     place: [{name: FIRST_INPUT}, {name: PREV_INPUT}, {name: NEXT_INPUT}, {name: SELECT_INPUT}]
 
   - row: {grid: main, at: label2}
-    place: [SAVE, RESET, DELETE, GLIDE]
+    place: [NEW, SAVE, DELETE, GLIDE]
   - row: {grid: main, at: control2}
-    place: [{name: SAVE_PARAM, widget: VCVButton}, {name: RESET_PARAM, widget: VCVButton}, {name: DELETE_PARAM, widget: VCVButton}, {name: GLIDE_PARAM, widget: RoundBlackKnob}]
+    place: [{name: NEW_PARAM, widget: VCVButton}, {name: SAVE_PARAM, widget: VCVButton}, {name: DELETE_PARAM, widget: VCVButton}, {name: GLIDE_PARAM, widget: RoundBlackKnob}]
   - row: {grid: main, at: jack2}
-    place: [{name: SAVE_INPUT}, {name: RESET_INPUT}]
+    place: [{name: NEW_INPUT}, {name: SAVE_INPUT}]
   - {name: GLIDE_INPUT, x: 46.9, y: 113.3}
 
 connectors:
@@ -68,6 +68,6 @@ connectors:
   - [PREV_PARAM, PREV_INPUT]
   - [NEXT_PARAM, NEXT_INPUT]
   - [SELECT_PARAM, SELECT_INPUT]
+  - [NEW_PARAM, NEW_INPUT]
   - [SAVE_PARAM, SAVE_INPUT]
-  - [RESET_PARAM, RESET_INPUT]
   - [GLIDE_PARAM, GLIDE_INPUT]

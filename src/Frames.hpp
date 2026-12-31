@@ -4,10 +4,10 @@
 #include "loooop/Keyframes.hpp"
 
 // Frames: a keyframer for Loooop and Löp, on either side of one. A keyframe
-// holds all of the looper's playhead knobs. SAVE adds one; FIRST, PREV, NEXT
+// holds all of the looper's playhead knobs. NEW adds one; FIRST, PREV, NEXT
 // and SELECT recall one, which moves the looper's knobs, over GLIDE's
-// time if it's up, and restarts its running playheads. RESET
-// goes back to the current keyframe, DELETE removes it. The looper does the
+// time if it's up, and restarts its running playheads. SAVE stores the knobs in
+// the current keyframe, DELETE removes it. The looper does the
 // work (LooperModule::recallKeyframe); the two talk through KeyframeLink.
 //
 // Each kind of module has its own list of keyframes. Beside another kind they
@@ -24,8 +24,8 @@ struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 		FIRST_PARAM,
 		PREV_PARAM,
 		NEXT_PARAM,
+		NEW_PARAM,
 		SAVE_PARAM,
-		RESET_PARAM,
 		DELETE_PARAM,
 		GLIDE_PARAM,
 		SELECT_PARAM,
@@ -35,8 +35,8 @@ struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 		FIRST_INPUT,
 		PREV_INPUT,
 		NEXT_INPUT,
+		NEW_INPUT,
 		SAVE_INPUT,
-		RESET_INPUT,
 		GLIDE_INPUT,
 		SELECT_INPUT,
 		INPUTS_LEN
@@ -45,7 +45,7 @@ struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 	enum LightId { LIGHTS_LEN };
 
 	static constexpr int kButtons = DELETE_PARAM + 1;     // the first params, all buttons
-	static constexpr int kTriggers = RESET_INPUT + 1;     // the first inputs, for the first buttons
+	static constexpr int kTriggers = SAVE_INPUT + 1;     // the first inputs, for the first buttons
 	static constexpr int kControlInterval = 32;           // samples between button and knob reads
 	static constexpr float kMaxGlide = 10.f;              // seconds
 
@@ -55,18 +55,21 @@ struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 	dsp::BooleanTrigger buttons[kButtons];
 	dsp::SchmittTrigger triggers[kTriggers];
 	int countdown = 0;
+	int recallWait = 0;   // samples until the knobs are sure to show the last recall
 
 #ifndef METAMODULE
-	// A keyframe DELETE removed, for Rack's undo. MetaModule has none.
-	struct Deletion {
+	// A keyframe the DELETE or SAVE button removed or changed, for Rack's undo.
+	// MetaModule has none.
+	struct Edit {
+		bool deleted = false;   // else changed
 		int index = 0;
-		Keyframe frame;
-		Keyframe knobs;      // as they were, with any changes since the frame was recalled
-		bool redo = false;   // in edits: delete it again, rather than put it back
+		Keyframe frame;         // before
+		Keyframe knobs;         // as they were at the press
+		bool redo = false;      // in replays: do it again, rather than undo it
 	};
-	dsp::RingBuffer<Deletion, 16> deletions;   // from the audio thread, for the widget to add to the history
-	dsp::RingBuffer<Deletion, 64> edits;       // from the history, for the audio thread to carry out
-	void applyEdits();
+	dsp::RingBuffer<Edit, 16> edits;     // from the audio thread, for the widget to add to the history
+	dsp::RingBuffer<Edit, 64> replays;   // from the history, for the audio thread to carry out
+	void replayEdits();
 	void processBypass(const ProcessArgs& args) override;
 #endif
 	// Seconds after the module starts during which nothing counts as a
@@ -106,6 +109,8 @@ struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 
 private:
 	void findHost();
+	void moveKnobs(const Keyframe& f);
 	void recallCurrent();
-	void press(int button);
+	void press(int button, bool byHand);
+	void noteEdit(bool deleted, const Keyframe& knobs);
 };

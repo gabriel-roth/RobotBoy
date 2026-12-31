@@ -144,6 +144,14 @@ public:
 		return true;
 	}
 
+	// Changes frame i, if it's still `was`
+	bool replace(int i, const Keyframe& was, const Keyframe& f) {
+		if (i < 0 || i >= count() || !frames_[i].matches(was, ~0))
+			return false;
+		frames_[i] = f;
+		return true;
+	}
+
 	// Deletes frame i as remove() does, but only if it's still this one
 	bool removeAt(int i, const Keyframe& f) {
 		if (i < 0 || i >= count() || !frames_[i].matches(f, ~0))

@@ -70,6 +70,17 @@ static void testUndoDelete() {
 	check(!b.insert(0, frame(7)) && b.frame(0).values[0] == 5, "a full bank has no room for it");
 }
 
+static void testReplace() {
+	KeyframeBank b;
+	check(!b.replace(0, frame(0), frame(9)) && !b.replace(-1, frame(0), frame(9)) && b.count() == 0, "SAVE with no keyframes does nothing");
+	for (int i = 0; i < 3; ++i)
+		b.save(frame(i));
+	check(b.replace(1, frame(1), frame(9)) && b.frame(0).values[0] == 0 && b.frame(1).values[0] == 9 && b.frame(2).values[0] == 2
+	      && b.count() == 3 && b.current() == 2, "SAVE changes one keyframe and nothing else");
+	check(b.replace(1, frame(9), frame(1)) && b.frame(1).values[0] == 1, "and undoing it puts the old one back");
+	check(!b.replace(1, frame(9), frame(5)) && b.frame(1).values[0] == 1, "but not over another in its place");
+}
+
 static void testBanks() {
 	KeyframeBanks b;
 	check(b.serves(1) && !b.serves(0), "no module is no kind");
@@ -303,6 +314,7 @@ static void testOneShot() {
 int main() {
 	testBank();
 	testUndoDelete();
+	testReplace();
 	testBanks();
 	testMatches();
 	testSelector();
