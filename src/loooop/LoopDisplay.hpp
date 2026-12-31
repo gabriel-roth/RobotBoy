@@ -2,6 +2,7 @@
 #include "plugin.hpp"
 #include "dsp/LoopEngine.hpp"
 #include "display/LoopWaveformRenderer.hpp"
+#include "shared/BypassDim.hpp"
 #include <cmath>
 #include <vector>
 
@@ -48,6 +49,7 @@ struct LoopDisplayWidget : Widget {
 
 	void drawLayer(const DrawArgs& args, int layer) override {
 		if (layer == 1) {
+			BypassDim dim(args.vg, this);
 			const int w = LoopWaveformRenderer::cappedWidth(
 				std::max(1, (int)std::round(box.size.x)) * kOversample);
 			const int h = std::max(1, (int)std::round(box.size.y)) * kOversample;

@@ -1,4 +1,5 @@
 #include "plugin.hpp"
+#include "shared/BypassDim.hpp"
 #include "host/ondes_voice.h"
 #include "stmlib/dsp/hysteresis_quantizer.h"
 
@@ -149,6 +150,7 @@ struct WavetableDisplay : LedDisplay {
 
 	void drawLayer(const DrawArgs& args, int layer) override {
 		if (layer == 1) {
+			BypassDim dim(args.vg, this);
 			float trace[kTableSize];
 			if (module)
 				waveTrace(clamp(module->displayBank.load(std::memory_order_relaxed), 0, kNumBanks - 1),

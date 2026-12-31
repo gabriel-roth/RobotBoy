@@ -1,5 +1,6 @@
 #include "Comte.hpp"
 #include "comte/ComteScheme.hpp"
+#include "shared/BypassDim.hpp"
 #include "shared/ScreenInk.hpp"
 
 #include <algorithm>
@@ -146,6 +147,7 @@ struct ComteDisplay : widget::Widget {
 	// like any display; the playing column's cells add their glow on top.
 	void drawLayer(const DrawArgs& args, int layer) override {
 		if (layer == 1) {
+			BypassDim dim(args.vg, this);
 			colors = comte::colors(module ? module->colorScheme.load() : 0);
 			NVGcontext* vg = args.vg;
 			nvgSave(vg);

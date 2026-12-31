@@ -14,7 +14,7 @@ What's new in Robot Boy, newest first. For how anything works, see the module ma
 - Initializing Loooop or Löp no longer erases the recording, and sends the playheads back to its start.
 - Fixed an issue where bypassing Loooop or Löp sent a mono input to only one output.
 - Fixed an issue where Skylark's DRIFT, Weaver's random waves, and both modules' random trimpots did the same thing on every reset with One-shot on Reset on.
-- Fixed an issue where bypassing Skylark, Weaver, Lyrebird, Tune, Mockingbird, Chick, or Cuckoo in VCV Rack didn't dim the display.
+- Fixed an issue where bypassing a module in VCV Rack didn't dim its display.
 - On MetaModule, the settings for Loooop and Löp are now in the options menu instead of the list of controls.
 - New features for Cuckoo: a NOTES control that limits how many different notes a random sequence uses, a BIAS control that favors low or high notes, and a display that shows both.
 - Cuckoo is wider, and shows scale names in full.

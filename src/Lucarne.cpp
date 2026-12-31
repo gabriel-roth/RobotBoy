@@ -1,6 +1,7 @@
 #include "Lucarne.hpp"
 #include "BeadsModule.hpp"
 #include "lucarne/ColorScheme.hpp"
+#include "shared/BypassDim.hpp"
 #include "shared/DisplayBoost.hpp"
 #include "lucarne/GrainLayout.hpp"
 #include "lucarne/KeyLayout.hpp"
@@ -102,6 +103,7 @@ struct LucarneDisplay : widget::Widget {
 
 	void drawLayer(const DrawArgs& args, int layer) override {
 		if (layer == 1) {
+			BypassDim dim(args.vg, this);
 			const double now = system::getTime();
 			const float dt = lastTime < 0.0 ? 0.f : float(std::clamp(now - lastTime, 0.0, 0.5));
 			lastTime = now;
