@@ -13,6 +13,7 @@ What's new in Robot Boy, newest first. For how anything works, see the module ma
 - New for Loooop: a RESET button and trigger input, which trigger all four playheads at once.
 - Initializing Loooop or Löp no longer erases the recording, and sends the playheads back to its start.
 - Fixed an issue where bypassing Loooop or Löp sent a mono input to only one output.
+- Fixed an issue where Skylark's DRIFT and random trimpots did the same thing on every reset with One-shot on Reset on.
 - On MetaModule, the settings for Loooop and Löp are now in the options menu instead of the list of controls.
 - New features for Cuckoo: a NOTES control that limits how many different notes a random sequence uses, a BIAS control that favors low or high notes, and a display that shows both.
 - Cuckoo is wider, and shows scale names in full.

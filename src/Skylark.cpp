@@ -305,7 +305,9 @@ struct Skylark : Module {
 		// Variation held for it lands there
 		if (cycleStart || --untilEval <= 0) {
 			untilEval = shapes::kControlInterval;
-			evaluate(sped.t, cycleStart);
+			// Each one-shot counts as another cycle, so DRIFT and the random
+			// trims don't give them all the same values
+			evaluate(sped.t + (double) shot.count(), cycleStart);
 		}
 
 		double volts = slew.process(played.zero ? 0.0 : ramp.next());
@@ -323,8 +325,8 @@ struct Skylark : Module {
 		}
 	}
 
-	// The controls and the shape, at control rate, at t cycles since reset:
-	// sets OUT's next ramp
+	// The controls and the shape, at control rate, at t cycles since reset
+	// (or since one-shot was turned on): sets OUT's next ramp
 	void evaluate(double t, bool cycleStart) {
 		if (prevTrigger.process(params[SHAPE_PREV_PARAM].getValue() > 0.5f))
 			stepShape(-1);

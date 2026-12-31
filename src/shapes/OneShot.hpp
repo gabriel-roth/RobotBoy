@@ -1,5 +1,6 @@
 #pragma once
 #include <cmath>
+#include <cstdint>
 
 namespace shapes {
 
@@ -32,10 +33,15 @@ public:
 		if (armed) {
 			stopped = true;
 			heldFirst = heldLast = 0.0;
+			shots = 0;
 			return {0.0, false, false, idle == IdleOutput::Zero, true};
 		}
-		if (!on)
+		if (!on) {
 			stopped = false;
+			shots = 0;
+		}
+		else if (reset)
+			shots = (shots + 1) % kMaxShots;
 		if (reset)
 			stopped = false;
 		else if (on && !stopped && wrapped) {
@@ -48,7 +54,17 @@ public:
 		return {t, wrapped, false, false, false};
 	}
 
+	// Shots since it was turned on; 0 while it's off. Every shot plays the
+	// same cycle, so random values chosen per cycle go by this too.
+	int64_t count() const {
+		return shots;
+	}
+
 private:
+	// Added to a time held just short of a cycle's end, a larger count would
+	// round it up into the next cycle
+	static constexpr int64_t kMaxShots = 1 << 20;
+
 	// The cycle that played ends just short of the boundary at t
 	void stopAt(double t) {
 		heldFirst = std::floor(t) - 1.0;
@@ -61,6 +77,7 @@ private:
 
 	bool applied = false;
 	bool stopped = false;
+	int64_t shots = 0;
 	double heldFirst = 0.0;
 	double heldLast = 0.0;
 };
