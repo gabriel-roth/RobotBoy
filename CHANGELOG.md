@@ -4,20 +4,24 @@ What's new in Robot Boy, newest first. For how anything works, see the module ma
 
 ## Unreleased
 
-- New for Mockingbird: a CLOCK output, which copies the CLOCK input or, with nothing patched, sends the internal clock.
-- Mockingbird's TRIGGER input is now labeled CLOCK, its TRIGGER output TRIG, and its STEP TRIG button SET TRIG.
-- Fixed an issue where loading a Mockingbird sequence with some step triggers off didn't show the trigger dots.
-- New module: Cels, an expander for Loooop and Löp that saves and recalls keyframes of the playhead knobs.
-- New module: Tape, an expander for Loooop and Löp that starts, stops, slows, and reverses the loop like a tape machine, with tape saturation and wear.
-- New module: Reels, an expander for Loooop and Löp that loads WAV files, switches between them, and saves recordings. In VCV Rack, it also keeps the looper's recording with the patch.
-- New for Loooop: a RESET button and trigger input, which trigger all four playheads at once.
-- Initializing Loooop or Löp no longer erases the recording, and sends the playheads back to its start.
-- Fixed an issue where bypassing Loooop or Löp sent a mono input to only one output.
-- Fixed an issue where Skylark's DRIFT, Weaver's random waves, and both modules' random trimpots did the same thing on every reset with One-shot on Reset on.
+- New modules:
+	- Cels, an expander for Loooop and Löp that saves and recalls keyframes of the playhead knobs. (Also works with Particules.)
+	- Tape, an expander for Loooop and Löp that starts, stops, slows, and reverses the loop like a tape machine, with tape saturation and wear.
+	- Reels, an expander for Loooop and Löp that loads WAV files, switches between them, and saves recordings.
+- Mockingbird:
+	- Adds a CLOCK output, which copies the CLOCK input or, with nothing patched, sends the internal clock.
+	- The TRIGGER input is now labeled CLOCK, the TRIGGER output TRIG, and the STEP TRIG button SET TRIG.
+	- Fixed an issue where loading a sequence with some step triggers off didn't show the trigger dots.
+- Cuckoo:
+	- Adds a NOTES control that limits how many different notes a random sequence uses, a BIAS control that favors low or high notes, and a display that shows both.
+- Loooop/Löp:
+	- Loooop adds a RESET button and trigger input, which trigger all four playheads at once.
+	- On MetaModule, the settings are now in the options menu instead of the list of controls.
+	- Initializing no longer erases the recording, and sends the playheads back to its start.
+	- Fixed an issue where bypassing sent a mono input to only one output.
+- Skylark/Weaver:
+	- Fixed an issue where Skylark's DRIFT, Weaver's random waves, and both modules' random trimpots did the same thing on every reset with One-shot on Reset on.
 - Fixed an issue where bypassing a module in VCV Rack didn't dim its display.
-- On MetaModule, the settings for Loooop and Löp are now in the options menu instead of the list of controls.
-- New features for Cuckoo: a NOTES control that limits how many different notes a random sequence uses, a BIAS control that favors low or high notes, and a display that shows both.
-- Cuckoo is wider, and shows scale names in full.
 
 ## [2.7.3] — 2026-12-26
 
