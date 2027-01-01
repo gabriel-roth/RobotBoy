@@ -2,7 +2,7 @@
 #include "shared/ExpanderRow.hpp"
 
 // Marks what can stand in a row beside Particules or Retours, in any order and
-// on either side: Lucarne, Cuckoo and Frames.
+// on either side: Lucarne, Cuckoo and Cels.
 struct BeadsExpander {
 	virtual ~BeadsExpander() = default;
 };

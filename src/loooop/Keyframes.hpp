@@ -7,7 +7,7 @@
 #include <atomic>
 #include <cmath>
 
-// Frames' keyframes, apart from Rack so the tests can reach them.
+// Cels' keyframes, apart from Rack so the tests can reach them.
 namespace loooop {
 
 // A playhead's knobs, in the order both loopers have them. Löp's playhead
@@ -184,7 +184,7 @@ private:
 	std::atomic<int> current_{-1};
 };
 
-// A list for each kind of module, so that Frames shows only the keyframes made
+// A list for each kind of module, so that Cels shows only the keyframes made
 // on the kind it's beside and keeps the others until it's back with them. A
 // kind goes by its keyframes' heads.
 class KeyframeBanks {
@@ -318,13 +318,13 @@ private:
 	float time_ = 0.f, rate_ = 1.f;
 };
 
-// Marks Particules and Retours, the other modules Frames works for.
+// Marks Particules and Retours, the other modules Cels works for.
 struct KeyframeHost {
 	virtual ~KeyframeHost() = default;
 };
 
-// The link between Frames and a looper (see LooperExpander) or one of these,
-// which does the same as a looper here. The looper fills `now`; Frames
+// The link between Cels and a looper (see LooperExpander) or one of these,
+// which does the same as a looper here. The looper fills `now`; Cels
 // fills `target`, then counts the recall. If two recalls overlap, the second
 // one's count makes the looper read again.
 struct KeyframeLink : LooperExpander {
@@ -332,11 +332,11 @@ struct KeyframeLink : LooperExpander {
 
 	// The Particules or Retours it has chosen, in place of a looper
 	std::atomic<const KeyframeHost*> beadsHost{nullptr};
-	// Looper to Frames, every control block. 0 heads: nothing yet
+	// Looper to Cels, every control block. 0 heads: nothing yet
 	Values now{};
 	std::atomic<int> nowHeads{0};
 	std::atomic<bool> gliding{false};
-	// Frames to the looper
+	// Cels to the looper
 	Values target{};
 	std::atomic<int> targetHeads{0};
 	std::atomic<uint32_t> recalls{0};

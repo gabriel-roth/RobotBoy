@@ -12,7 +12,7 @@ void init_RobotBoy(Plugin* p) {
 	pluginInstance = p;
 	p->addModel(modelLoooop);
 	p->addModel(modelLop);
-	p->addModel(modelFrames);
+	p->addModel(modelCels);
 	p->addModel(modelTape);
 	p->addModel(modelReels);
 	p->addModel(modelMF20Filter);
@@ -40,7 +40,7 @@ void init(Plugin* p) {
 	pluginInstance = p;
 	p->addModel(modelLoooop);
 	p->addModel(modelLop);
-	p->addModel(modelFrames);
+	p->addModel(modelCels);
 	p->addModel(modelTape);
 	p->addModel(modelReels);
 	p->addModel(modelMF20Filter);

@@ -2,7 +2,7 @@
   "MetaModuleBrandName": "Robot Boy",
   "MetaModuleBrandSlug": "RobotBoy",
   "MetaModulePluginMaintainer": "Gabriel Roth",
-  "MetaModuleDescription": "Combined plugin: Loooop and Löp loopers with their Frames keyframe, Tape tape transport and Reels WAV file expanders, MF-20, Onbetap, and Vespid filters, Particules granular texture synth, Ondes wavetable oscillator, Retours delay, Lucarne display expander for Particules and Retours, Skylark, Weaver and Lyrebird shape modulators, Mockingbird step recorder/sequencer with its Chick and Cuckoo expanders, Tune tuner, and Descartes drum sequencer with its Comte display expander.",
+  "MetaModuleDescription": "Combined plugin: Loooop and Löp loopers with their Cels keyframe, Tape tape transport and Reels WAV file expanders, MF-20, Onbetap, and Vespid filters, Particules granular texture synth, Ondes wavetable oscillator, Retours delay, Lucarne display expander for Particules and Retours, Skylark, Weaver and Lyrebird shape modulators, Mockingbird step recorder/sequencer with its Chick and Cuckoo expanders, Tune tuner, and Descartes drum sequencer with its Comte display expander.",
   "MetaModuleIncludedModules": [
     {
       "slug": "Loooop", "name": "Loooop", "displayName": "Loooop",
@@ -23,7 +23,7 @@
     },
     { "slug": "Lop", "name": "Löp", "displayName": "Löp",
       "names": { "Display 0": "Display" } },
-    { "slug": "Frames", "name": "Frames", "displayName": "Frames",
+    { "slug": "Cels", "name": "Cels", "displayName": "Cels",
       "order": ["Display 0", "First", "Previous", "Next", "New", "Save", "Delete",
                 "Select", "Select CV In", "Glide", "Glide CV In",
                 "First trigger In", "Previous trigger In", "Next trigger In", "New trigger In",

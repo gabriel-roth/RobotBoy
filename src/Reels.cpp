@@ -126,7 +126,7 @@ void Reels::process(const ProcessArgs& args) {
 		deck.live();
 	else if (click >= 0)
 		deck.select(click);
-	// As Frames': SELECT covers the slots with files, and when those change,
+	// As Cels': SELECT covers the slots with files, and when those change,
 	// what it points at does too, but only a turn or a new voltage chooses.
 	// The CV adds to the knob, 10 V for all of it.
 	const uint32_t slots = board.filled.load(std::memory_order_relaxed);

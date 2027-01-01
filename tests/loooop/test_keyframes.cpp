@@ -1,4 +1,4 @@
-// Frames: the keyframe bank, SELECT, GLIDE, and the engine's recall fade.
+// Cels: the keyframe bank, SELECT, GLIDE, and the engine's recall fade.
 #include "../../src/loooop/Keyframes.hpp"
 #include <cstdio>
 #include <cmath>

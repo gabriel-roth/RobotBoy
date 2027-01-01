@@ -51,7 +51,7 @@ struct BeadsModule : Module, robotboy_beads::ControlSource, loooop::KeyframeHost
 	// The expanders around it (BeadsExpander.hpp), read every 32 samples
 	BeadsRow row;
 
-	// The nearest Frames that has chosen this module. It saves the knobs as
+	// The nearest Cels that has chosen this module. It saves the knobs as
 	// keyframes and recalls them, as a looper's (LooperModule.hpp).
 	static constexpr int kKeyframeInterval = 32;   // samples between looks at the row
 	const int keyframeSource;           // kFromParticules or kFromRetours
@@ -91,7 +91,7 @@ struct BeadsModule : Module, robotboy_beads::ControlSource, loooop::KeyframeHost
 	void configQuality();
 
 	// A module's process() calls processGates(), handles its own buttons,
-	// calls processKeyframes() to let a Frames move the knobs, then calls
+	// calls processKeyframes() to let a Cels move the knobs, then calls
 	// processEngine(), which runs the host and writes the outputs.
 	Gates processGates();
 	void processKeyframes(const ProcessArgs& args);

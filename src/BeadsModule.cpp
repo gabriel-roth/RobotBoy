@@ -75,7 +75,7 @@ void BeadsModule::publishKnobs() {
 	keyframes->gliding.store(keyframeGlide.active(), std::memory_order_relaxed);
 }
 
-// Every 32 samples: finds the Frames, and moves a glide on.
+// Every 32 samples: finds the Cels, and moves a glide on.
 void BeadsModule::linkKeyframes(const ProcessArgs& args) {
 	loooop::KeyframeLink* found = nullptr;
 	row.readNearest(this, [&](BeadsExpander* e) {
@@ -125,7 +125,7 @@ void BeadsModule::recallKeyframe() {
 void BeadsModule::processKeyframes(const ProcessArgs& args) {
 	if (keyframeDivider.process())
 		linkKeyframes(args);
-	// The row first: a removed Frames has already left it
+	// The row first: a removed Cels has already left it
 	if (keyframes && row.intact(this) && keyframes->recalls.load(std::memory_order_relaxed) != recallsSeen)
 		recallKeyframe();
 }

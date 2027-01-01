@@ -43,9 +43,9 @@ These modules split the Mutable Instruments Beads [source code](https://github.c
 <a id="loopers"></a>
 ## Loooop + Löp
 
-<img src="screenshots/Loooop.png" alt="Loooop module" height="300"> <img src="screenshots/Lop.png" alt="Löp module" height="300"> <img src="screenshots/Tape.png" alt="Tape module" height="300"> <img src="screenshots/Reels.png" alt="Reels module" height="300"> <img src="screenshots/Frames.png" alt="Frames module" height="300">
+<img src="screenshots/Loooop.png" alt="Loooop module" height="300"> <img src="screenshots/Lop.png" alt="Löp module" height="300"> <img src="screenshots/Tape.png" alt="Tape module" height="300"> <img src="screenshots/Reels.png" alt="Reels module" height="300"> <img src="screenshots/Cels.png" alt="Cels module" height="300">
 
-Capture a loop and play it back with four independent playheads, each with its own speed, position, length, and jitter. Löp is the single-playhead version. They have three expanders: **Tape** turns them into tape emulators, **Reels** saves and loads WAV files, and **Frames** lets you morph between keyframes of the knob settings. [**[Manual]**](Loooop.md)
+Capture a loop and play it back with four independent playheads, each with its own speed, position, length, and jitter. Löp is the single-playhead version. They have three expanders: **Tape** turns them into tape emulators, **Reels** saves and loads WAV files, and **Cels** lets you morph between keyframes of the knob settings. [**[Manual]**](Loooop.md)
 
 <a id="modulators"></a>
 ## Complex modulators

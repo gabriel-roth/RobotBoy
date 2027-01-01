@@ -3,7 +3,7 @@
 #include "BeadsExpander.hpp"
 #include "loooop/Keyframes.hpp"
 
-// Frames: a keyframer for Loooop and Löp, on either side of one. A keyframe
+// Cels: a keyframer for Loooop and Löp, on either side of one. A keyframe
 // holds all of the looper's playhead knobs. NEW adds one; FIRST, PREV, NEXT
 // and SELECT recall one, which moves the looper's knobs, over GLIDE's
 // time if it's up, and restarts its running playheads. SAVE stores the knobs in
@@ -11,12 +11,12 @@
 // work (LooperModule::recallKeyframe); the two talk through KeyframeLink.
 //
 // Each kind of module has its own list of keyframes. Beside another kind they
-// stay out of sight, saved with the patch, until Frames is back.
+// stay out of sight, saved with the patch, until Cels is back.
 //
 // Beside Particules or Retours it does the same for that module's knobs, and
 // draws the grains or echoes they make (GrainPortrait.hpp, EchoPortrait.hpp).
 // Particules.md mentions it; with Retours it's an easter egg, in no manual.
-struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
+struct Cels : Module, loooop::KeyframeLink, BeadsExpander {
 	using Keyframe = loooop::Keyframe;
 
 	// The buttons in panel order, then the knobs
@@ -86,7 +86,7 @@ struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 
 	// SELECT shows the number of the keyframe it points at
 	struct SelectQuantity : ParamQuantity {
-		const loooop::KeyframeBank& bank() { return static_cast<Frames*>(module)->banks.active(); }
+		const loooop::KeyframeBank& bank() { return static_cast<Cels*>(module)->banks.active(); }
 		float getDisplayValue() override { return std::round(bank().at(getValue())) + 1.f; }
 		void setDisplayValue(float number) override {
 			const int last = bank().count() - 1;
@@ -94,7 +94,7 @@ struct Frames : Module, loooop::KeyframeLink, BeadsExpander {
 		}
 	};
 
-	Frames();
+	Cels();
 	void process(const ProcessArgs& args) override;
 	void onReset(const ResetEvent& e) override;
 	json_t* dataToJson() override;

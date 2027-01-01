@@ -111,7 +111,7 @@ private:
 	int countdown = 0;
 	int unserved = 0;
 	// Seconds after the module starts during which nothing counts as a
-	// trigger or a turn of SELECT (as Frames')
+	// trigger or a turn of SELECT (as Cels')
 	float settleTime = 0.25f;
 
 	void press(int button);

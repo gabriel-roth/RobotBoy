@@ -60,7 +60,7 @@ struct LooperModule : Module, loooop::LooperHost {
 	loooop::ReelsLink* reel = nullptr;
 	loooop::ReelsServer reelServer;
 
-	// Frames, when one is attached (Keyframes.hpp)
+	// Cels, when one is attached (Keyframes.hpp)
 	loooop::KeyframeLink* keyframes = nullptr;
 	uint32_t recallsSeen = 0;
 	loooop::KeyframeGlide keyframeGlide;

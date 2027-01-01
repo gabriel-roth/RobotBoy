@@ -4,7 +4,7 @@
 
 <img src="screenshots/Loooop.png" alt="Loooop module" height="500">
 
-A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document, along with three expanders: **[Tape](#tape)** turns the looper into a tape emulator, **[Reels](#reels)** saves and loads WAV files, and **[Frames](#frames)** lets you morph between keyframes of the knob settings.
+A smaller single-playhead version, **Löp**, is described [at the end](#löp) of this document, along with three expanders: **[Tape](#tape)** turns the looper into a tape emulator, **[Reels](#reels)** saves and loads WAV files, and **[Cels](#cels)** lets you morph between keyframes of the knob settings.
 
 ---
 
@@ -131,20 +131,20 @@ Its **Speed** knob controls playback rate (`1` = normal, below zero = backward);
 
 ## Using the expanders
 
-A looper can have one each of Frames, Tape, and Reels, on either side and in any order.
+A looper can have one each of Cels, Tape, and Reels, on either side and in any order.
 
 - **VCV Rack:** place them side by side, touching the looper or each other.
 - **MetaModule:** a module's **Expanders** menu has one place on its left and one on its right, and every expander has that menu too. To use all three on one side, attach the first on the looper's right, the second on the first one's right, and the third on the second one's right. Or go left all the way.
 
 ---
 
-## Frames
+## Cels
 
-**Frames** is an expander for Loooop and Löp that saves the playhead knobs as **keyframes** and recalls them from buttons, triggers, or CV. 
+**Cels** is an expander for Loooop and Löp that saves the playhead knobs as **keyframes** and recalls them from buttons, triggers, or CV. 
 
-<img src="screenshots/Frames.png" alt="Frames module" height="500">
+<img src="screenshots/Cels.png" alt="Cels module" height="500">
 
-A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level (on Löp, the first four). Recalling one moves the knobs and restarts the playheads that are playing. CVs still add to the knobs. There's room for 64 keyframes, which are saved with the patch, and they still work after you record a new loop. Loooop and Löp each have their own: move Frames from one to the other and it shows only the keyframes made there. The others come back when you move it back.
+A keyframe holds every playhead's Size, Position, Speed, Jitter, Pan, and Level (on Löp, the first four). Recalling one moves the knobs and restarts the playheads that are playing. CVs still add to the knobs. There's room for 64 keyframes, which are saved with the patch, and they still work after you record a new loop. Loooop and Löp each have their own: move Cels from one to the other and it shows only the keyframes made there. The others come back when you move it back.
 
 - **NEW** — adds a keyframe with the current settings.
 - **SAVE** — updates the current keyframe with the current settings.

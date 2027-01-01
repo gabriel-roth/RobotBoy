@@ -2,7 +2,7 @@
 #include "Keyframes.hpp"
 #include "GrainPortrait.hpp"
 
-// Frames' display beside Retours: a picture of the echoes its knobs make.
+// Cels' display beside Retours: a picture of the echoes its knobs make.
 // Apart from Rack so the tests can reach it.
 namespace loooop {
 

@@ -1,7 +1,7 @@
 #pragma once
 #include "Keyframes.hpp"
 
-// Frames' display beside Particules: a picture of the grains its knobs make.
+// Cels' display beside Particules: a picture of the grains its knobs make.
 // Apart from Rack so the tests can reach it.
 namespace loooop {
 

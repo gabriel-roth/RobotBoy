@@ -5,7 +5,7 @@
 
 class LoopEngine;
 
-// What Frames and Tape share in talking to a looper, apart from Rack so
+// What Cels and Tape share in talking to a looper, apart from Rack so
 // the tests can reach it. Finding each other is in ExpanderChain.hpp.
 namespace loooop {
 

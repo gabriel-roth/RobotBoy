@@ -1,4 +1,4 @@
-#include "Frames.hpp"
+#include "Cels.hpp"
 #include "ShapeGenerator.hpp"
 #include "loooop/ExpanderChain.hpp"
 #include "loooop/LooperModuleDSP.hpp"
@@ -10,7 +10,7 @@
 using loooop::Keyframe;
 using loooop::KeyframeBank;
 
-Frames::Frames() {
+Cels::Cels() {
 	config(PARAMS_LEN, INPUTS_LEN, OUTPUTS_LEN, LIGHTS_LEN);
 	configButton(FIRST_PARAM, "First");
 	configButton(PREV_PARAM, "Previous");
@@ -35,7 +35,7 @@ Frames::Frames() {
 	configInput(GLIDE_INPUT, "Glide CV");
 }
 
-void Frames::findHost() {
+void Cels::findHost() {
 	// A looper, or Particules or Retours, on the left, else on the right
 	const loooop::LooperHost* looper = nullptr;
 	const loooop::KeyframeHost* grains = nullptr;
@@ -57,12 +57,12 @@ void Frames::findHost() {
 	beadsHost.store(grains, std::memory_order_relaxed);
 }
 
-void Frames::moveKnobs(const Keyframe& f) {
+void Cels::moveKnobs(const Keyframe& f) {
 	recall(f);
 	recallWait = kControlInterval;
 }
 
-void Frames::recallCurrent() {
+void Cels::recallCurrent() {
 	const loooop::KeyframeBank& bank = banks.active();
 	const int i = bank.current();
 	if (i >= 0)   // the menu can empty the bank from the other thread
@@ -70,7 +70,7 @@ void Frames::recallCurrent() {
 }
 
 // For Rack's undo: the current keyframe is about to go or change
-void Frames::noteEdit(bool deleted, const Keyframe& knobs) {
+void Cels::noteEdit(bool deleted, const Keyframe& knobs) {
 #ifndef METAMODULE
 	Edit e;
 	e.deleted = deleted;
@@ -82,7 +82,7 @@ void Frames::noteEdit(bool deleted, const Keyframe& knobs) {
 #endif
 }
 
-void Frames::press(int button, bool byHand) {
+void Cels::press(int button, bool byHand) {
 	loooop::KeyframeBank& bank = banks.active();
 	bool changed = false;
 	switch (button) {
@@ -125,7 +125,7 @@ void Frames::press(int button, bool byHand) {
 #ifndef METAMODULE
 // Undo and redo of DELETE and SAVE. SAVE's leave the knobs alone, and DELETE's
 // only move them beside the kind of module the keyframe is from.
-void Frames::replayEdits() {
+void Cels::replayEdits() {
 	while (!replays.empty()) {
 		const Edit e = replays.shift();
 		loooop::KeyframeBank* bank = banks.of(e.frame.heads);
@@ -143,15 +143,15 @@ void Frames::replayEdits() {
 	}
 }
 
-void Frames::processBypass(const ProcessArgs& args) {
+void Cels::processBypass(const ProcessArgs& args) {
 	Module::processBypass(args);
 	replayEdits();
 }
 
 struct KeyframeEditAction : history::ModuleAction {
-	Frames::Edit edit;
+	Cels::Edit edit;
 	void send(bool redo) {
-		Frames* m = dynamic_cast<Frames*>(APP->engine->getModule(moduleId));
+		Cels* m = dynamic_cast<Cels*>(APP->engine->getModule(moduleId));
 		if (!m || m->replays.full())
 			return;
 		edit.redo = redo;
@@ -162,7 +162,7 @@ struct KeyframeEditAction : history::ModuleAction {
 };
 #endif
 
-void Frames::process(const ProcessArgs& args) {
+void Cels::process(const ProcessArgs& args) {
 	const bool settling = settleTime > 0.f;
 	if (settling)
 		settleTime -= args.sampleTime;
@@ -207,7 +207,7 @@ void Frames::process(const ProcessArgs& args) {
 		recallCurrent();
 }
 
-void Frames::onReset(const ResetEvent& e) {
+void Cels::onReset(const ResetEvent& e) {
 	Module::onReset(e);
 	banks.clear();
 	recallKnobs = loooop::kAllKnobs;
@@ -226,7 +226,7 @@ static json_t* knobToJson(float v) {
 static const char* const kKindNames[loooop::KeyframeBanks::kKinds] = {"lop", "loooop", "particules", "retours"};
 
 // Every kind's keyframes, each a list of its values, and which is current.
-json_t* Frames::dataToJson() {
+json_t* Cels::dataToJson() {
 	json_t* rootJ = json_object();
 	json_t* banksJ = json_object();
 	for (int b = 0; b < loooop::KeyframeBanks::kKinds; b++) {
@@ -256,7 +256,7 @@ json_t* Frames::dataToJson() {
 	return rootJ;
 }
 
-void Frames::dataFromJson(json_t* rootJ) {
+void Cels::dataFromJson(json_t* rootJ) {
 	banks.clear();
 	json_t* banksJ = json_object_get(rootJ, "banks");
 	for (int b = 0; b < loooop::KeyframeBanks::kKinds; b++) {
@@ -293,8 +293,8 @@ void Frames::dataFromJson(json_t* rootJ) {
 // where a glide is going, or what has been changed since. Below them, the
 // keyframe's number and how many there are, with a dot when the knobs have
 // moved off it.
-struct FramesDisplay : shapeui::Screen {
-	Frames* module = nullptr;
+struct CelsDisplay : shapeui::Screen {
+	Cels* module = nullptr;
 
 	struct Window {
 		float start, size, speed;   // of the track; the speed as the looper takes it
@@ -544,10 +544,10 @@ struct FramesDisplay : shapeui::Screen {
 
 #ifndef METAMODULE
 // Beside Particules or Retours, the plate's outline takes on the color of that
-// module's plate, over the one in the panel (panel-specs/frames.yaml). VCV only: MetaModule's faceplate
+// module's plate, over the one in the panel (panel-specs/cels.yaml). VCV only: MetaModule's faceplate
 // is a picture.
-struct FramesOutline : TransparentWidget {
-	Frames* module = nullptr;
+struct CelsOutline : TransparentWidget {
+	Cels* module = nullptr;
 
 	void draw(const DrawArgs& args) override {
 		if (!module || !module->beadsHost.load(std::memory_order_relaxed))
@@ -563,13 +563,13 @@ struct FramesOutline : TransparentWidget {
 };
 #endif
 
-struct FramesWidget : ModuleWidget {
-	FramesWidget(Frames* module) {
+struct CelsWidget : ModuleWidget {
+	CelsWidget(Cels* module) {
 		setModule(module);
-		setPanel(createPanel(asset::plugin(pluginInstance, "res/Frames.svg")));
+		setPanel(createPanel(asset::plugin(pluginInstance, "res/Cels.svg")));
 
 #ifndef METAMODULE
-		FramesOutline* outline = createWidget<FramesOutline>(mm2px(Vec(1.5f, 51.61f)));
+		CelsOutline* outline = createWidget<CelsOutline>(mm2px(Vec(1.5f, 51.61f)));
 		outline->box.size = mm2px(Vec(52.88f, 71.29f));
 		outline->module = module;
 		addChild(outline);
@@ -580,15 +580,15 @@ struct FramesWidget : ModuleWidget {
 		addChild(createWidget<ScrewBlack>(Vec(RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 		addChild(createWidget<ScrewBlack>(Vec(box.size.x - 2 * RACK_GRID_WIDTH, RACK_GRID_HEIGHT - RACK_GRID_WIDTH)));
 
-		// Positions match panel-specs/frames.yaml. The display is 4:3, to
+		// Positions match panel-specs/cels.yaml. The display is 4:3, to
 		// fill MetaModule's screen
-		FramesDisplay* display = createWidget<FramesDisplay>(mm2px(Vec(1.5f, 10.4f)));
+		CelsDisplay* display = createWidget<CelsDisplay>(mm2px(Vec(1.5f, 10.4f)));
 		display->box.size = mm2px(Vec(52.88f, 39.66f));
 		display->radiusMm = 2.f;   // as the plates
 		display->module = module;
 		addChild(display);
 
-		using F = Frames;
+		using F = Cels;
 		// FIRST, PREV and NEXT over NEW, SAVE and DELETE, which has no jack
 		static constexpr float x[3] = {8.2f, 21.1f, 34.f}, side = 46.9f;
 		static constexpr float control[2] = {67.5f, 101.3f}, jack[2] = {79.5f, 113.3f};
@@ -607,7 +607,7 @@ struct FramesWidget : ModuleWidget {
 #ifndef METAMODULE
 	void step() override {
 		ModuleWidget::step();
-		Frames* m = getModule<Frames>();
+		Cels* m = getModule<Cels>();
 		while (m && !m->edits.empty()) {
 			KeyframeEditAction* h = new KeyframeEditAction;
 			h->edit = m->edits.shift();
@@ -619,7 +619,7 @@ struct FramesWidget : ModuleWidget {
 #endif
 
 	void appendContextMenu(Menu* menu) override {
-		Frames* module = getModule<Frames>();
+		Cels* module = getModule<Cels>();
 		if (!module)
 			return;
 		menu->addChild(new MenuSeparator);
@@ -661,4 +661,4 @@ struct FramesWidget : ModuleWidget {
 	}
 };
 
-Model* modelFrames = createModel<Frames, FramesWidget>("Frames");
+Model* modelCels = createModel<Cels, CelsWidget>("Cels");

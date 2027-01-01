@@ -1,9 +1,9 @@
-# Frames panel spec (vcv-panel-gen) - generates res/Frames.svg. Regenerate with
+# Cels panel spec (vcv-panel-gen) - generates res/Cels.svg. Regenerate with
 # (see panel-specs/README.md for setup):
-#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/frames.yaml --out res/Frames.svg
+#   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/cels.yaml --out res/Cels.svg
 #
 # Expander for Loooop and Löp. 11 HP. Keep every position in sync with
-# src/Frames.cpp.
+# src/Cels.cpp.
 #  - Display 4:3, to fill MetaModule's screen, across the panel. All jacks
 #    are below it, so cables don't cross it.
 #  - One plate with all the controls, in Löp's grey, outlined in the purple of
@@ -13,8 +13,8 @@
 #  - Rows and columns as on Reels, the same size: the control is 8.1 below the
 #    label's baseline and the jack 12 below that. 7.6 between the rows, 5.6
 #    above and below them. Four columns 12.9 apart.
-slug: Frames
-name: FRAMES
+slug: Cels
+name: CELS
 hp: 11
 
 theme:
@@ -24,8 +24,7 @@ title:
   size: 6.25
   valign: center
   dy: 0.2
-  tracking: 1.51   # the same on Frames, Tape and Reels
-  kern: [{pair: FR, em: -0.016}, {pair: RA, em: -0.021}, {pair: AM, em: -0.021}, {pair: ME, em: -0.017}, {pair: ES, em: -0.019}]
+  tracking: 1.51   # the same on Cels, Tape and Reels
   x: 28.648  # centers the letters on the panel
 
 zones:

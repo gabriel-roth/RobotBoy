@@ -1,4 +1,4 @@
-// Frames beside Particules: its keyframes and the picture of the grains.
+// Cels beside Particules: its keyframes and the picture of the grains.
 #include "../../src/loooop/GrainPortrait.hpp"
 #include <cstdio>
 

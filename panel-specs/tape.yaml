@@ -2,11 +2,11 @@
 # (see panel-specs/README.md for setup):
 #   ~/Dev/vcv-panel-gen/.venv/bin/python ~/Dev/vcv-panel-gen/panelgen.py panel-specs/tape.yaml --out res/Tape.svg
 #
-# Expander for Loooop and Löp. 11 HP, as Frames and Reels. Keep every position in sync with
+# Expander for Loooop and Löp. 11 HP, as Cels and Reels. Keep every position in sync with
 # src/Tape.cpp.
 #  - One plate with all the controls, in Löp's grey, outlined in the red of
 #    Loooop's first playhead. The outline starts under the title, level with
-#    the displays of Frames and Reels. And Loooop's lines from each control to
+#    the displays of Cels and Reels. And Loooop's lines from each control to
 #    its jack.
 #  - From the top, how the tape moves: SCRUB, large, between arrows for its two
 #    directions, its jack level with SPEED and INERTIA, which start beside the
@@ -28,7 +28,7 @@ title:
   size: 6.25
   valign: center
   dy: 0.2
-  tracking: 1.51   # the same on Frames, Tape and Reels
+  tracking: 1.51   # the same on Cels, Tape and Reels
   kern: [{pair: TA, em: -0.05}]   # the A's slope leaves a gap
   x: 28.751   # centers the letters on the panel
 

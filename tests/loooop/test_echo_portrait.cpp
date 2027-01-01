@@ -1,4 +1,4 @@
-// Frames beside Retours: the picture of the echoes.
+// Cels beside Retours: the picture of the echoes.
 #include "../../src/loooop/EchoPortrait.hpp"
 #include <cstdio>
 
