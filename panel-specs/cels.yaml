@@ -24,8 +24,8 @@ title:
   size: 6.25
   valign: center
   dy: 0.2
-  tracking: 1.51   # the same on Cels, Tape and Reels
-  x: 28.648  # centers the letters on the panel
+  tracking: 1.36   # a little tighter than Tape and Reels (1.51), to look the same on a short name
+  x: 28.615  # centers the letters on the panel
 
 zones:
   - {x: 1.5, y: 10.4, w: 52.88, h: 39.66, rx: 2, fill: '#0c0e10', opacity: 1.0}

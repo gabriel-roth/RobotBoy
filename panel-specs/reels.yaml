@@ -23,7 +23,7 @@ title:
   size: 6.25
   valign: center
   dy: 0.2
-  tracking: 1.51   # the same on Cels, Tape and Reels
+  tracking: 1.51   # the same on Tape and Reels; Cels is 1.36
   x: 28.648  # centers the letters on the panel
 
 zones:
