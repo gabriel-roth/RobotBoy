@@ -5,15 +5,15 @@ What's new in Robot Boy, newest first. For how anything works, see the module ma
 ## Unreleased
 
 - New modules:
-	- Cels, an expander for Loooop and Löp that saves and recalls keyframes of the playhead knobs. (Also works with Particules.)
-	- Tape, an expander for Loooop and Löp that starts, stops, slows, and reverses the loop like a tape machine, with tape saturation and wear.
-	- Reels, an expander for Loooop and Löp that loads WAV files, switches between them, and saves recordings.
+	- **Cels,** an expander for Loooop and Löp that saves and recalls keyframes of the playhead knobs. (Also works with Particules and Retours.)
+	- **Tape,** an expander for Loooop and Löp that starts, stops, slows, and reverses the loop like a tape machine, with tape saturation and wear.
+	- **Reels,** an expander for Loooop and Löp that loads WAV files, switches between them, and saves recordings.
 - Mockingbird:
 	- Adds a CLOCK output, which copies the CLOCK input or, with nothing patched, sends the internal clock.
 	- The TRIGGER input is now labeled CLOCK, the TRIGGER output TRIG, and the STEP TRIG button SET TRIG.
 	- Fixed an issue where loading a sequence with some step triggers off didn't show the trigger dots.
 - Cuckoo:
-	- Adds a NOTES control that limits how many different notes a random sequence uses, a BIAS control that favors low or high notes, and a display that shows both.
+	- Adds a NOTES control that limits how many different notes a random sequence uses, a BIAS control that favors low or high notes, and a display.
 - Loooop/Löp:
 	- Loooop adds a RESET button and trigger input, which trigger all four playheads at once.
 	- On MetaModule, the settings are now in the options menu instead of the list of controls.
