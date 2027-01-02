@@ -51,14 +51,18 @@ browser):
 ## Theme
 
 House defaults are read automatically from `~/.config/vcv-panel-gen/theme.yaml`;
-no flag needed for a normal RobotBoy generate. Per-panel overrides live in the spec's own `theme:` block (see
+no flag needed for a normal RobotBoy generate. The house theme itself is
+[`theme.yaml`](theme.yaml) here; copy it to that path once, or pass
+`--theme panel-specs/theme.yaml`. Per-panel overrides live in the spec's own `theme:` block (see
 `vespid-gold.yaml` for an example).
 
 ## More
 
-- Layout judgment (grid math, spacing recipes, control clustering) lives in
-  the `vcv-panel` skill, not here — read that before writing or editing a
-  spec.
+- RobotBoy's house style (plates, palette, title treatment, spacing) is in
+  [`.claude/skills/robotboy-panel-design/SKILL.md`](../.claude/skills/robotboy-panel-design/SKILL.md).
+  Read it before writing or editing a spec.
+- General layout judgment (grid math, spacing recipes, control clustering) lives in
+  vcv-panel-gen's `vcv-panel` skill, which is style-neutral.
 - Tool internals and the full spec-format reference:
   `~/Dev/vcv-panel-gen/README.md` and `~/Dev/vcv-panel-gen/AGENTS.md`.
 
