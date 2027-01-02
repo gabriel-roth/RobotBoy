@@ -1,0 +1,9 @@
+# RobotBoy's house theme for vcv-panel-gen. To use it, copy it to
+# ~/.config/vcv-panel-gen/theme.yaml, or pass `--theme panel-specs/theme.yaml`
+# to panelgen.py or variants.py. Per-panel overrides go in a spec's own `theme:` block.
+background: "#3d3d3d"
+text_color: "#ffffff"
+casing: upper
+screws: dark
+font: [Futura]                       # labels
+title_font: [Shuttleblock Test Demi] # module title only
