@@ -91,8 +91,15 @@ Center to center, in mm:
 - CV trims with a random/feedback function carry end-of-travel glyphs, 4.0 out and
   1.9 down from the trim (Skylark, Weaver). Reuse `panel-specs/glyphs/` before drawing
   new ones.
-- Signal-flow arrows on plate edges, at the tool's default size, and large tone-on-tone
-  plate names (size 5.0, 18% darker than the plate) are Lyrebird's.
+- Signal flow between plates is shown with small triangles folded into the plate's own
+  outline, in its own fill: zone `arrows:` at the tool's default size (3.0 wide, 1.4
+  deep), pointing into the 2 mm gap. Center them on the edge or on the row they target.
+  Where an arrow targets a specific jack row on the next plate, cut a matching
+  `notches:` into that plate instead. Don't use separate glyphs, chevrons or larger tabs.
+- Small displays and readouts inside a rounded plate get square corners (`rx: 0`), so
+  there is no rounded rect within a rounded rect. Main displays on the bare panel keep
+  rounded corners to match the plates.
+- Large tone-on-tone plate names (size 5.0, 18% darker than the plate) are Lyrebird's.
 
 ## Spec habits
 
